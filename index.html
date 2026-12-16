@@ -1,0 +1,1774 @@
+<!doctype html>
+<title>أزو نت</title>
+<meta name="claude:search" content="تطبيق عربي لإدارة مشتركي الإنترنت: الاشتراكات والديون والتسديدات واستيراد المشتركين من اللوحات والأجهزة والإحصائيات. ISP subscriber and billing manager.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+#app,.sheet{max-width:640px;margin:0 auto}
+#top,#view{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#top{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5;padding-block:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#top h1{font-size:20px;margin:0;flex:1;min-width:0}
+#view{padding-bottom:150px}
+#nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:6}
+#nav button{border:0;background:none;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;border-radius:16px}
+#nav button.on{color:var(--accent);background:var(--soft);font-weight:700}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button,a.btn{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+button.danger{color:var(--bad)}
+button.square{width:46px;height:46px;border-radius:14px;padding:0}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+select.pill{width:auto;flex:1;border-radius:99px}
+textarea{min-height:120px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:8px}
+.check{display:flex;gap:8px;align-items:center}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none}
+input.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0}
+input.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:var(--mute)}
+input.switch:checked{background:var(--accent)}
+input.switch:checked::after{inset-inline-start:26px;background:#fff}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
+.chips button{white-space:nowrap}
+.chips button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{border:0;border-radius:0;background:none;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+.seg{display:flex;border:1px solid var(--line);border-radius:99px;background:var(--card);overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;padding:8px 16px}
+.seg button.on{background:var(--soft);color:var(--accent)}
+.list,.card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;margin-bottom:12px}
+.card{padding:14px 16px}
+.row{display:flex;gap:12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;margin:0;color:var(--fg);font-size:15px}
+.row:last-child{border-bottom:0}
+.tap{cursor:pointer}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.sub{font-size:13px;color:var(--mute)}
+.num{font-variant-numeric:tabular-nums;font-weight:700}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.dot::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-inline-end:6px}
+.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;background:var(--accent);flex:none;font-weight:700}
+.c1{background:#3d6fc4}.c2{background:#5b5fc7}.c3{background:#c0443a}.c4{background:#3c8a55}.c5{background:#4a5568}.c6{background:#b3741c}
+.badge{background:var(--soft);border-radius:99px;padding:1px 10px;font-size:12px;display:inline-flex;gap:4px;align-items:center}
+.badge svg.i{width:14px;height:14px}
+.person{display:flex;gap:12px;align-items:stretch;padding:10px 0;border-bottom:1px solid var(--line)}
+.tile{width:74px;min-height:88px;border-radius:14px;background:linear-gradient(150deg,var(--accent2),var(--accent));color:#fff;display:grid;place-items:center;text-align:center;font-size:13px;font-weight:700;flex:none;padding:4px}
+.tile.over{background:#8a3b34}
+.lan{align-self:center;text-align:center;color:var(--mute);font-size:12px;min-width:56px}
+.fab{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);box-shadow:0 4px 18px rgba(0,0,0,.2);padding:10px 28px;z-index:4}
+.hero{background:linear-gradient(150deg,var(--accent2),var(--accent));color:#fff;border-radius:24px;padding:18px 20px;margin-bottom:12px;overflow-wrap:anywhere}
+.hero small{opacity:.8;display:block}
+.hero b{font-size:26px;display:block}
+.hero a,.hero .btn,.hero button{color:#fff;background:rgba(255,255,255,.15);border-color:transparent}
+.wide{width:100%;padding:12px;margin-top:8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
+.stats div{border:1px solid var(--line);border-radius:14px;padding:6px;text-align:center;font-size:12px;color:var(--mute)}
+.stats b{display:block;font-size:15px;color:var(--fg)}
+.day{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font-weight:700}
+.day::after{content:"";flex:1;height:1px;background:var(--line)}
+.meter{display:flex;gap:4px;height:8px;margin-block:4px}
+.meter i{border-radius:9px;background:var(--line)}
+.meter i:first-child{background:var(--fg)}.meter i:nth-child(2){background:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.bars{display:flex;gap:6px;align-items:flex-end;height:120px;padding:10px 12px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:11px;color:var(--mute)}
+.bars i{background:var(--accent);border-radius:4px 4px 0 0;display:block}
+h2{font-size:15px;margin:14px 0 8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-block:10px}
+.note{font-size:13px;color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px}
+.pre{white-space:pre-line;margin-block:6px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;overflow:auto;padding-top:env(safe-area-inset-top,0px)}
+.sheet{background:var(--bg);min-height:100%;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.head{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.head h2{margin:0;flex:1}
+#toast{position:fixed;bottom:90px;left:16px;right:16px;max-width:600px;margin:auto;background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 14px;z-index:30}
+@media print{#nav,#top,.actions,.chips,.noprint,.fab,#modal,#toast{display:none!important}body{background:#fff;color:#000}#view{padding:0}}
+.choice{display:flex;gap:6px;margin-bottom:12px}
+.choice label{flex:1;margin:0;cursor:pointer}
+.choice input{position:absolute;opacity:0;width:1px;height:1px}
+.choice span{display:block;text-align:center;padding:10px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+.choice input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+.choice input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+<div id="app" dir="rtl" lang="ar">
+  <header id="top"></header>
+  <main id="view"></main>
+  <nav id="nav"></nav>
+</div>
+<div id="modal" dir="rtl" lang="ar" hidden></div>
+<div id="toast" dir="rtl" role="status" hidden></div>
+<script>
+// إعدادات Firebase لمشروع ahmed-f644f (مفتاح الويب عام ومحمي بقواعد Firestore)
+window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
+</script>
+<script>
+// منطق صرف بدون واجهة: التواريخ والمبالغ وتحليل الاستيراد والدمج
+(function (g) {
+  const DAY = 864e5;
+  const digits = s => String(s ?? '')
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const toNumber = s => {
+    const t = digits(s).replace(/[^\d.-]/g, '');
+    return t === '' || isNaN(Number(t)) ? null : Math.round(Number(t));
+  };
+  // يقبل 2026-12-31 أو 31/12/2026. يحفظ الوقت إن وجد، وإلا نهاية اليوم
+  const parseDate = s => {
+    const t = digits(s).trim();
+    let y, m, d, x;
+    // رقم التاريخ التسلسلي في Excel
+    if (/^[3-7]\d{4}(\.\d+)?$/.test(t)) {
+      const u = new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * DAY);
+      return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 23, 59).getTime();
+    }
+    if ((x = t.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/))) [, y, m, d] = x;
+    else if ((x = t.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/))) [, d, m, y] = x;
+    else return null;
+    const time = t.match(/[ T](\d{1,2}):(\d{2})/);
+    const r = new Date(+y, m - 1, +d, time ? +time[1] : 23, time ? +time[2] : 59, 0);
+    return r.getMonth() === m - 1 && r.getDate() === +d ? r.getTime() : null;
+  };
+  const remaining = (expiry, now = Date.now()) => {
+    if (!expiry) return { state: 'none', text: 'بدون تاريخ' };
+    const diff = expiry - now;
+    if (diff <= 0) return { state: 'expired', text: 'منتهي' };
+    const d = Math.floor(diff / DAY), h = Math.floor((diff % DAY) / 36e5);
+    return { d, h, state: diff <= 3 * DAY ? 'soon' : 'active', text: d ? `${d} يوم و ${h} ساعة` : `${h} ساعة` };
+  };
+  // التجديد يبدأ من تاريخ الانتهاء إن لم ينتهِ بعد، وإلا من الآن
+  const renewedExpiry = (expiry, months, now = Date.now()) =>
+    Math.max(expiry || 0, now) + months * 30 * DAY;
+
+  const splitLine = (line, sep) => {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (c === sep && !q) { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  const HEADERS = {
+    name: ['الاسم', 'اسم المشترك', 'الاسم الكامل', 'name', 'fullname', 'full name'],
+    firstname: ['الاسم الأول', 'firstname', 'first name'],
+    lastname: ['اللقب', 'الاسم الأخير', 'lastname', 'last name'],
+    username: ['اليوزر', 'المستخدم', 'اسم المستخدم', 'username', 'user', 'user name', 'login'],
+    phone: ['الهاتف', 'رقم الهاتف', 'الموبايل', 'phone', 'mobile', 'mobile number', 'phone number'],
+    plan: ['الباقة', 'الخطة', 'plan', 'profile', 'package'],
+    price: ['السعر', 'price'],
+    expiry: ['تاريخ الانتهاء', 'الانتهاء', 'expiry', 'expiration', 'expiration date', 'expire', 'expire date'],
+    debt: ['الدين', 'الديون', 'debt', 'debts'],
+    ip: ['ip', 'العنوان'],
+    manager: ['المدير', 'manager', 'parent', 'owner'],
+    online: ['الاتصال', 'الحالة', 'online', 'status']
+  };
+  const ORDER = ['name', 'username', 'phone', 'plan', 'price', 'expiry', 'debt'];
+
+  const normalize = raw => {
+    const r = {};
+    const full = [raw.firstname, raw.lastname].filter(Boolean).join(' ').trim();
+    if (!raw.name && full) raw = { ...raw, name: full };
+    for (const k of Object.keys(HEADERS).filter(k => k !== 'firstname' && k !== 'lastname')) {
+      let v = raw[k];
+      if (v === undefined || v === null || String(v).trim() === '') continue;
+      if (k === 'price' || k === 'debt') v = toNumber(v);
+      else if (k === 'expiry') v = typeof v === 'number' ? v : parseDate(v);
+      else if (k === 'online') v = typeof v === 'boolean' ? v : /^(متصل|online|true|1)$/i.test(String(v).trim());
+      else v = digits(v).trim();
+      if (v !== null) r[k] = v;
+    }
+    return r;
+  };
+  // يقرأ النص إلى صفوف خام ويخمّن معنى كل عمود
+  const readTable = text => {
+    const lines = String(text).split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length) return { rows: [], header: false, map: [] };
+    const sep = ['\t', ';', ',', '،', '|'].find(s => lines[0].includes(s)) || ',';
+    const rows = lines.map(l => splitLine(l, sep));
+    const guess = rows[0].map(h => Object.keys(HEADERS).find(k => HEADERS[k].includes(h.trim().toLowerCase())) || '');
+    const header = guess.some(Boolean);
+    const width = Math.max(...rows.map(r => r.length));
+    const map = Array.from({ length: width }, (_, i) => (header ? guess[i] : ORDER[i]) || '');
+    return { rows, header, map };
+  };
+  const toRecords = ({ rows, header, map }) => rows.slice(header ? 1 : 0).map(cells => {
+    const raw = {};
+    cells.forEach((v, i) => { if (map[i]) raw[map[i]] = v; });
+    return normalize(raw);
+  });
+  const parseTable = text => toRecords(readTable(text));
+
+  const key = s => (s.username ? 'u:' + s.username.toLowerCase() : s.phone ? 'p:' + s.phone : '');
+  // يدمج بدون تكرار. الحقول الغائبة لا تمسح الموجود
+  const merge = (list, rows, { useDebt = false, newId }) => {
+    const out = list.map(s => ({ ...s }));
+    const index = new Map();
+    out.forEach(s => key(s) && index.set(key(s), s));
+    const res = { list: out, added: [], updated: 0, skipped: 0 };
+    for (const row of rows) {
+      const k = key(row);
+      if (!k) { res.skipped++; continue; }
+      const old = index.get(k);
+      if (old) {
+        let changed = false;
+        for (const [f, v] of Object.entries(row)) {
+          if (f === 'debt' && !useDebt) continue;
+          if (old[f] !== v) { old[f] = v; changed = true; }
+        }
+        changed ? res.updated++ : res.skipped++;
+      } else {
+        const s = { id: newId(), name: row.username || row.phone, username: '', phone: '', plan: '', price: 0,
+          expiry: null, debt: 0, ip: '', manager: '', telegram: '', online: false, ...row };
+        out.push(s); index.set(k, s); res.added.push(s);
+      }
+    }
+    return res;
+  };
+
+  const api = { DAY, digits, toNumber, parseDate, remaining, renewedExpiry, parseTable, readTable, toRecords, normalize, merge };
+  if (typeof module !== 'undefined') module.exports = api; else g.Logic = api;
+})(globalThis);
+</script>
+<script>
+// الحالة والحفظ وكل العمليات التي تغيّر البيانات
+const Store = (() => {
+  const KEY = 'isp-manager-v1';
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const MODULES = { edit: 'المشتركين', delete: 'حذف مشترك', money: 'التسديد والديون', sync: 'المزامنة', panels: 'اللوحات',
+    devices: 'الأجهزة', alerts: 'التنبيهات', log: 'سجل العمليات', stats: 'الإحصائيات', team: 'الفريق', settings: 'الإعدادات' };
+  // 2 كامل، 1 قراءة، 0 ممنوع
+  const preset = (label, levels) => ({ label, perms: Object.fromEntries(Object.keys(MODULES).map(k => [k, levels[k] ?? 0])) });
+  const ROLES = {
+    admin: preset('مدير', Object.fromEntries(Object.keys(MODULES).map(k => [k, 2]))),
+    accountant: preset('محاسب', { edit: 2, money: 2, sync: 2, alerts: 2, log: 1, stats: 1, devices: 1 }),
+    tech: preset('فني', { edit: 1, devices: 2, sync: 2, alerts: 1 })
+  };
+  const ALERTS = {
+    start: 'بدء الاشتراك', before72: 'قبل 72 ساعة', before48: 'قبل 48 ساعة', before24: 'قبل 24 ساعة',
+    expired: 'انتهاء الاشتراك', payment: 'التسديد / الإيداع', renew: 'تمديد الاشتراك',
+    debt: 'إضافة دين', lan: 'خلل كابل النانو / انخفاض سرعة LAN'
+  };
+
+  function seed() {
+    const now = Date.now(), D = Logic.DAY;
+    const s = (name, username, plan, price, days, debt, online, ip, telegram = '') =>
+      ({ id: uid(), name, username, phone: '', plan, price, expiry: now + days * D, debt, online, ip, manager: 'المدير', telegram });
+    return {
+      demo: true, theme: '', currentUser: 'u1', prices: {}, lanBad: {},
+      subs: [
+        s('مشترك تجريبي ١', 'demo1', '20 ميغا', 25000, 18, 0, true, '10.0.0.11'),
+        s('مشترك تجريبي ٢', 'demo2', '50 ميغا', 40000, 1.5, 15000, true, '10.0.0.12'),
+        s('مشترك تجريبي ٣', 'demo3', '20 ميغا', 25000, -2, 25000, false, '10.0.0.13')
+      ],
+      log: [], alerts: [], sent: {}, expenses: [],
+      toggles: Object.fromEntries(Object.keys(ALERTS).map(k => [k, true])),
+      panels: [{ id: 'p1', name: 'لوحة تجريبية', type: 'demo', enabled: true, useDebt: false, lastSync: null }],
+      team: [{ id: 'u1', name: 'المدير', role: 'admin' }],
+      devices: [
+        { id: 'd1', type: 'ping', name: 'البوابة (مثال)', ip: '10.0.0.1', status: null, latency: null },
+        { id: 'd2', type: 'switch', name: 'سويتش البرج (مثال)', ip: '10.0.0.2', ports: 8, lanSpeed: 1000 },
+        { id: 'd3', type: 'link', name: 'لنك رئيسي (مثال)', ip: '10.0.0.3', signal: -55, lanSpeed: 100 },
+        { id: 'd4', type: 'sector', name: 'سكتر شمالي (مثال)', ip: '10.0.0.4', signal: -62, clients: 24, lanSpeed: 1000 }
+      ]
+    };
+  }
+
+  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [] });
+  let data;
+  try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
+  if (!data || !data.subs) data = seed();
+  data.expenses ||= [];
+
+  let saveFailed = false;
+  function saveLocal() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); saveFailed = false; }
+    catch { saveFailed = true; }
+  }
+  function save() { saveLocal(); typeof Cloud !== 'undefined' && Cloud.changed(); }
+
+  const user = () => data.team.find(u => u.id === data.currentUser) || data.team[0];
+  const perms = u => u.perms || ROLES[u.role].perms;
+  const can = p => perms(user())[p] === 2;
+  const sees = p => perms(user())[p] >= 1;
+  const priceOf = s => s.price || data.prices?.[s.plan] || 0;
+  const sub = id => data.subs.find(s => s.id === id);
+  const iqd = n => `${Number(n || 0).toLocaleString('en-US')} د.ع`;
+
+  function log(type, text, extra = {}) {
+    const s = extra.subId && sub(extra.subId);
+    data.log.unshift({ id: uid(), ts: Date.now(), type, text, userId: user().id, userName: user().name,
+      ...(s && { subName: s.name, balanceAfter: s.debt }), ...extra });
+  }
+
+  function message(type, s) {
+    const end = s.expiry ? new Date(s.expiry).toLocaleDateString('en-GB') : '-';
+    const debt = s.debt > 0 ? `الدين المستحق: ${iqd(s.debt)}` : s.debt < 0 ? `رصيدك: ${iqd(-s.debt)}` : 'لا يوجد دين';
+    const head = {
+      start: 'تم بدء اشتراكك', before72: 'ينتهي اشتراكك خلال 72 ساعة', before48: 'ينتهي اشتراكك خلال 48 ساعة',
+      before24: 'ينتهي اشتراكك خلال 24 ساعة', expired: 'انتهى اشتراكك', payment: 'استلمنا دفعتك',
+      renew: 'تم تمديد اشتراكك', debt: 'تمت إضافة دين على حسابك', reminder: 'تذكير بالتسديد'
+    }[type] || type;
+    return `مرحباً ${s.name}\n${head}.\nتاريخ الانتهاء: ${end}\n${debt}`;
+  }
+
+  // التنبيه يبقى "بانتظار الإرسال" حتى يُرسل فعلاً
+  function queue(type, s, text) {
+    if (type !== 'reminder' && !data.toggles[type]) return null;
+    const a = { id: uid(), ts: Date.now(), type, subId: s?.id || null, name: s?.name || '', phone: s?.phone || '', text: text || message(type, s),
+      status: 'pending', error: '' };
+    data.alerts.unshift(a);
+    return a;
+  }
+
+  // ينشئ تنبيهات الوقت مرة واحدة لكل تاريخ انتهاء
+  function scan(now = Date.now()) {
+    if (typeof Cloud !== 'undefined' && Cloud.waiting()) return;
+    for (const s of data.subs) {
+      if (!s.expiry) continue;
+      const left = s.expiry - now;
+      const type = left <= 5 * 60000 ? 'expired' : left <= Logic.DAY ? 'before24'
+        : left <= 2 * Logic.DAY ? 'before48' : left <= 3 * Logic.DAY ? 'before72' : null;
+      const k = `${s.id}|${type}|${s.expiry}`;
+      if (type && data.toggles[type] && !data.sent[k]) { queue(type, s); data.sent[k] = 1; }
+    }
+    // خلل الكيبل: تنبيه عند 10 أو أقل، وإشعار عند عودة السرعة
+    data.lanBad ||= {};
+    const targets = [...data.subs.map(s => [s, s.lan, s]), ...data.devices.map(d => [d, d.lanSpeed, null])];
+    for (const [item, speed, s] of targets) {
+      if (speed == null || !data.toggles.lan) continue;
+      if (speed <= 10 && !data.lanBad[item.id]) {
+        queue('lan', s, s ? `مرحباً ${s.name}\nتوجد مشكلة في كيبل النانو، يرجى التأكد من تثبيته، وإذا استمرت فالأفضل تبديله.` : `تحقق من الكيبل: ${item.name} (${item.ip}) السرعة ${speed} ميغابت`);
+        data.lanBad[item.id] = 1;
+      } else if (speed > 10 && data.lanBad[item.id]) {
+        queue('lan', s, s ? `مرحباً ${s.name}\nعادت سرعة الكيبل إلى وضعها الطبيعي.` : `عادت السرعة طبيعية: ${item.name}`);
+        delete data.lanBad[item.id];
+      }
+    }
+    save();
+  }
+
+  function saveSub(values, id) {
+    const dup = data.subs.find(s => s.id !== id && values.username && s.username.toLowerCase() === values.username.toLowerCase());
+    if (dup) return `اليوزر مستخدم عند المشترك: ${dup.name}`;
+    if (id) {
+      const before = sub(id).debt;
+      Object.assign(sub(id), values);
+      log('edit', `تعديل ${values.name}${before !== values.debt ? ` (الدين من ${iqd(before)} إلى ${iqd(values.debt)})` : ''}`, { subId: id });
+    }
+    else {
+      const s = { id: uid(), online: false, ...values };
+      data.subs.push(s); log('add', `إضافة ${s.name}`, { subId: s.id }); queue('start', s);
+    }
+    save(); return '';
+  }
+  function removeSub(id) {
+    const s = sub(id);
+    data.subs = data.subs.filter(x => x.id !== id);
+    log('delete', `حذف ${s.name} (الدين وقت الحذف ${iqd(s.debt)})`, { amount: s.debt });
+    save();
+  }
+  function pay(id, amount, note) {
+    const s = sub(id); s.debt -= amount;
+    log('payment', `تسديد من ${s.name}${note ? ' - ' + note : ''}`, { subId: id, amount });
+    queue('payment', s); save();
+  }
+  function addDebt(id, amount, note) {
+    const s = sub(id); s.debt += amount;
+    log('debt', `دين على ${s.name}${note ? ' - ' + note : ''}`, { subId: id, amount });
+    queue('debt', s); save();
+  }
+  function renew(id, months, price, paid) {
+    const s = sub(id);
+    s.price = price;
+    s.expiry = Logic.renewedExpiry(s.expiry, months);
+    const total = price * months;
+    s.debt += total - paid;
+    log('renew', `تجديد ${s.name} لمدة ${months} شهر`, { subId: id, amount: total, paid });
+    if (paid > 0) log('payment', `تسديد عند التجديد من ${s.name}`, { subId: id, amount: paid });
+    queue('renew', s); save();
+  }
+
+  function extend(id, days) {
+    const s = sub(id);
+    s.expiry = Math.max(s.expiry || 0, Date.now()) + days * Logic.DAY;
+    log('renew', `تمديد ${s.name} لمدة ${days} يوم`, { subId: id });
+    queue('renew', s); save();
+  }
+
+  // المصاريف: مبلغ يخرج من صندوق الموظف الذي سجّله
+  function addExpense({ amount, category, note, ts }) {
+    const e = { id: uid(), ts: ts || Date.now(), amount, category, note, userId: user().id, userName: user().name };
+    data.expenses.unshift(e);
+    data.expenses.sort((a, b) => b.ts - a.ts);
+    log('expense', `مصروف: ${category}${note ? ' - ' + note : ''}`, { amount });
+    save();
+  }
+  function removeExpense(id) {
+    const e = data.expenses.find(x => x.id === id);
+    if (!e) return;
+    data.expenses = data.expenses.filter(x => x.id !== id);
+    log('delete', `حذف مصروف ${e.category} بقيمة ${iqd(e.amount)}`, { amount: e.amount });
+    save();
+  }
+
+  function applySync(rows, source, useDebt, panel) {
+    if (panel) rows = rows.map(r => ({ ...r, panel }));
+    const r = Logic.merge(data.subs, rows, { useDebt: useDebt && can('money'), newId: uid });
+    data.subs = r.list;
+    log('sync', `مزامنة ${source}: ${r.added.length} جديد، ${r.updated} محدّث، ${r.skipped} بدون تغيير`);
+    r.added.forEach(s => queue('start', s));
+    scan();
+    return r;
+  }
+
+  return {
+    get data() { return data; }, get saveFailed() { return saveFailed; },
+    ROLES, MODULES, ALERTS, uid, user, perms, can, sees, priceOf, extend, sub, iqd, log, message, queue, scan, save,
+    saveSub, removeSub, pay, addDebt, renew, applySync, addExpense, removeExpense,
+    saveLocal, blank: empty, replace(d) { data = d; saveLocal(); },
+    reset() { data = empty(); save(); },
+    restore(json) {
+      const d = JSON.parse(json);
+      if (!Array.isArray(d.subs) || !Array.isArray(d.team) || !d.team.length) throw new Error('bad');
+      data = { ...empty(), ...d }; save();
+    }
+  };
+})();
+</script>
+<script>
+// ربط SAS Radius 4 (قراءة فقط). نفس الملف يعمل في المتصفح وفي الخادم
+(function (g) {
+  const subtle = (g.crypto || require('crypto').webcrypto).subtle;
+  const random = n => (g.crypto || require('crypto').webcrypto).getRandomValues(new Uint8Array(n));
+  const DEFAULT_KEY = 'abcdefghijuklmno0123456789012345'; // قد يختلف في بعض اللوحات
+
+  function md5(input) {
+    const n = input.length, len = (((n + 8) >> 6) + 1) * 64, m = new Uint8Array(len), v = new DataView(m.buffer);
+    m.set(input); m[n] = 0x80; v.setUint32(len - 8, n * 8, true);
+    const h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    const s = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    for (let o = 0; o < len; o += 64) {
+      let [a, b, c, d] = h;
+      for (let i = 0; i < 64; i++) {
+        let f, k;
+        if (i < 16) { f = (b & c) | (~b & d); k = i; }
+        else if (i < 32) { f = (d & b) | (~d & c); k = (5 * i + 1) % 16; }
+        else if (i < 48) { f = b ^ c ^ d; k = (3 * i + 5) % 16; }
+        else { f = c ^ (b | ~d); k = (7 * i) % 16; }
+        const x = (a + f + Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) + v.getUint32(o + k * 4, true)) | 0;
+        const r = s[(i >> 4) * 4 + (i % 4)];
+        [a, b, c, d] = [d, (b + ((x << r) | (x >>> (32 - r)))) | 0, b, c];
+      }
+      [a, b, c, d].forEach((x, i) => (h[i] = (h[i] + x) | 0));
+    }
+    const out = new Uint8Array(16);
+    h.forEach((x, i) => new DataView(out.buffer).setUint32(i * 4, x, true));
+    return out;
+  }
+
+  // صيغة CryptoJS: "Salted__" + salt + AES-256-CBC
+  async function encrypt(data, passphrase = DEFAULT_KEY) {
+    const enc = new TextEncoder(), salt = random(8), pass = enc.encode(passphrase);
+    let d = [], all = [];
+    while (all.length < 48) { d = [...md5(new Uint8Array([...d, ...pass, ...salt]))]; all = all.concat(d); }
+    const key = await subtle.importKey('raw', new Uint8Array(all.slice(0, 32)), 'AES-CBC', false, ['encrypt']);
+    const body = new Uint8Array(await subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(all.slice(32, 48)) }, key, enc.encode(JSON.stringify(data))));
+    let bin = '';
+    for (const x of [...enc.encode('Salted__'), ...salt, ...body]) bin += String.fromCharCode(x);
+    return btoa(bin);
+  }
+
+  const address = url => new URL(/^https?:\/\//i.test(url.trim()) ? url.trim() : 'http://' + url.trim()).origin;
+
+  // الحقول غير الموجودة تبقى فارغة حتى لا تمسح ما في التطبيق
+  const toRow = u => ({
+    username: u.username,
+    name: [u.firstname, u.lastname].filter(Boolean).join(' '),
+    phone: u.phone || '',
+    plan: u.profile_details?.name || '',
+    expiry: u.expiration || '',
+    manager: u.parent_username || '',
+    ip: u.static_ip || '',
+    online: Boolean(Number(u.online_status)),
+    debt: Number.isFinite(Number(u.loan_balance)) ? Math.abs(Number(u.loan_balance)) : ''
+  });
+
+  async function fetchUsers({ url, user, password, aesKey }) {
+    const base = address(url) + '/admin/api/index.php/api/';
+    const post = async (path, data, token) => {
+      let r;
+      try {
+        r = await fetch(base + path, {
+          method: 'POST', signal: AbortSignal.timeout(30000),
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+          body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) })
+        });
+      } catch { throw new Error('تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'); }
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j) throw new Error(`ساس رفض الطلب (رمز ${r.status}). تأكد من اليوزر والباسورد والرابط`);
+      return j;
+    };
+    const { token } = await post('login', { username: user, password, language: 'en' });
+    if (!token) throw new Error('فشل الدخول إلى ساس. تأكد من اليوزر والباسورد');
+    const rows = [];
+    for (let page = 1, last = 1; page <= last && page <= 500; page++) {
+      const res = await post('index/user', { page, count: 200, sortBy: 'username', direction: 'asc', search: '' }, token);
+      if (!Array.isArray(res.data)) throw new Error('رد ساس غير متوقع. قد يختلف إصدار لوحتك');
+      last = res.last_page || 1;
+      rows.push(...res.data.map(toRow));
+    }
+    return rows;
+  }
+
+  const api = { md5, encrypt, address, fetchUsers };
+  if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
+})(globalThis);
+</script>
+<script>
+// أدوات الواجهة: الهروب من HTML، النوافذ، الرسائل، النسخ، والاتصال بالخادم
+const UI = (() => {
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const actions = {}; // كل زر يحمل data-act واختيارياً data-id
+  let timer;
+
+  // أيقونات بسيطة مرسومة بخطوط
+  const PATHS = {
+    subs: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5a3 3 0 0 1 0 6M18 15c2 .8 3 2.500 3 5',
+    devices: 'M4 15h16v5H4zM8 17.5h.01M12 15v-4M8 8a6 6 0 0 1 8 0M10 10.500a3 3 0 0 1 4 0',
+    stats: 'M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-3', more: 'M5 12h.01M12 12h.01M19 12h.01',
+    plus: 'M12 5v14M5 12h14', filter: 'M4 7h16M7 12h10M10 17h4', upload: 'M12 15V4M8 8l4-4 4 4M5 15v5h14v-5',
+    search: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L20 20', back: 'M5 12h14M13 6l6 6-6 6',
+    money: 'M3 7h18v11H3zM3 11h18M7 15h3', bell: 'M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4', note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 12h4',
+    history: 'M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4M12 8v4l3 2', panel: 'M4 4h16v16H4zM10 4v16M10 12h10', file: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    send: 'M20 4L3 11l7 3 3 7zM10 14l10-10', spark: 'M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21c0-4 3-6 7-6s7 2 7 6',
+    gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2 2M16.400 16.400l2 2M18.400 5.600l-2 2M7.600 16.400l-2 2',
+    refresh: 'M20 12a8 8 0 1 1-2.500-5.800M20 4v4h-4', home: 'M4 11l8-7 8 7M6 10v10h12V10', shield: 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z',
+    finance: 'M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4zM4 7l11-3v3M15 13.500h.01M20 11h-5a2.500 2.500 0 0 0 0 5h5',
+    chat: 'M4 20l1.500-4A8 8 0 1 1 9 19z', check: 'M5 12l5 5 9-10', dots: 'M12 5h.01M12 12h.01M12 19h.01'
+  };
+  const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}" ${['more', 'dots'].includes(n) ? 'style="stroke-width:3"' : ''}/></svg>`;
+
+  // رابط واتساب بصيغة العراق. يرجع فارغاً إذا الرقم ناقص
+  const whatsapp = (phone, text) => {
+    let n = Logic.digits(phone).replace(/\D/g, '').replace(/^00/, '');
+    if (/^07\d{9}$/.test(n)) n = '964' + n.slice(1); else if (/^7\d{9}$/.test(n)) n = '964' + n;
+    return /^\d{11,15}$/.test(n) ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : '';
+  };
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(timer); timer = setTimeout(() => (t.hidden = true), 3500);
+  }
+  function modal(title, body, head) {
+    const m = $('#modal');
+    m.innerHTML = `<div class="sheet"><div class="head">${head || `<h2>${esc(title)}</h2><button data-act="close">إغلاق</button>`}</div>${body}</div>`;
+    m.hidden = false; m.scrollTop = 0;
+  }
+  let locked = false;
+  const close = () => { if (locked) return; $('#modal').hidden = true; $('#modal').innerHTML = ''; };
+
+  const field = (name, label, value = '', type = 'text', extra = '') =>
+    `<label>${label}<input name="${name}" id="f-${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  const select = (name, label, options, value) =>
+    `<label>${label}<select name="${name}" id="f-${name}">${options.map(([v, t]) =>
+      `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+
+  // onSubmit يرجع نص خطأ لإبقاء النافذة مفتوحة
+  function form(title, body, onSubmit, submit = 'حفظ') {
+    modal(title, `<form novalidate>${body}<p class="bad" id="err"></p><button class="primary">${submit}</button></form>`);
+    $('#modal form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const values = Object.fromEntries(new FormData(e.target));
+      const error = await onSubmit(values);
+      if (error) $('#err').textContent = error; else { close(); App.render(); }
+    });
+  }
+  function confirmBox(text, yes) {
+    modal('تأكيد', `<p>${esc(text)}</p><button class="primary" id="yes">نعم، متأكد</button>`);
+    $('#yes').onclick = () => { close(); yes(); App.render(); };
+  }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); toast('تم النسخ'); }
+    catch { modal('انسخ النص يدوياً', `<textarea readonly id="cp">${esc(text)}</textarea>`); $('#cp').select(); }
+  }
+
+  // الخادم متاح فقط عندما تُفتح الصفحة منه
+  const server = {
+    get token() { try { return localStorage.getItem('isp-token') || ''; } catch { return ''; } },
+    set token(v) { try { localStorage.setItem('isp-token', v); } catch {} },
+    async call(path, body) {
+      if (!this.token) throw new Error('الخادم غير مربوط. اربطه من: المزيد ثم الإعدادات');
+      let r;
+      try {
+        r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token }, body: JSON.stringify(body || {}) });
+      } catch { throw new Error('تعذر الوصول إلى الخادم'); }
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j) throw new Error(j?.error || 'تعذر الوصول إلى الخادم');
+      return j;
+    }
+  };
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (el && actions[el.dataset.act]) actions[el.dataset.act](el.dataset.id, el);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter' && e.target.matches('.tap')) e.target.click();
+  });
+  actions.close = () => { close(); App.render(); };
+
+  return { $, esc, icon, whatsapp, lock: v => (locked = v), actions, toast, modal, close, field, select, form, confirmBox, copy, server };
+})();
+</script>
+<script>
+// الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
+const Cloud = (() => {
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses'];
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const embedded = () => !!window.ISP_EMBEDDED;
+
+  let cfg = window.ISP_CLOUD || read('isp-fb-cfg');
+  let session = read('isp-fb-session');
+  let snap = new Map(), since = '', role = '', active = false, error = '', timer = null, chain = Promise.resolve(), debounce = null;
+  const poll = { ms: 20000 };
+
+  const configured = () => !embedded() && !!(cfg && cfg.apiKey && cfg.projectId);
+  const label = () => embedded() ? 'غير متاحة في الصفحة المنشورة' : !configured() ? 'غير مربوطة' : active ? `متصل: ${session.email}` : 'غير مسجل الدخول';
+  const DB = () => `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents`;
+  const docName = (c, id) => `projects/${cfg.projectId}/databases/(default)/documents/docs/${(c + '__' + id).replace(/\//g, '_')}`;
+  // مقارنة أوقات Firestore بدقة النانو ثانية
+  const norm = t => String(t || '').replace(/(:\d\d)(?:\.(\d+))?Z$/, (_, s, f = '') => s + '.' + f.padEnd(9, '0') + 'Z');
+
+  const MSG = {
+    INVALID_LOGIN_CREDENTIALS: 'البريد أو الباسورد غير صحيح', INVALID_PASSWORD: 'البريد أو الباسورد غير صحيح',
+    EMAIL_NOT_FOUND: 'البريد أو الباسورد غير صحيح', INVALID_EMAIL: 'اكتب البريد بشكل صحيح', USER_DISABLED: 'هذا الحساب معطل',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'محاولات كثيرة، انتظر قليلاً ثم حاول', OPERATION_NOT_ALLOWED: 'فعّل Email/Password في Firebase Authentication'
+  };
+  async function net(url, init) {
+    try { return await fetch(url, init); } catch { throw new Error('تعذر الاتصال بقاعدة البيانات. تأكد من الإنترنت'); }
+  }
+  const fail = async (r, fallback) => {
+    const j = await r.json().catch(() => null), m = (j?.error?.message || '').split(' ')[0];
+    if (MSG[m]) return new Error(MSG[m]);
+    if (r.status === 403) return new Error('Firestore رفض الطلب. تأكد من القواعد (Rules) في Firebase');
+    if (r.status === 404) return new Error('قاعدة Firestore غير موجودة. أنشئها من Firebase ← Firestore Database');
+    if (/API key not valid/i.test(j?.error?.message || '')) return new Error('مفتاح apiKey غير صحيح');
+    return new Error(fallback);
+  };
+
+  async function login(email, password) {
+    const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${cfg.apiKey}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
+    if (!r.ok) throw await fail(r, 'تعذر تسجيل الدخول');
+    const j = await r.json();
+    session = { idToken: j.idToken, refreshToken: j.refreshToken, email: j.email, uid: j.localId, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
+    write('isp-fb-session', session);
+  }
+  async function refresh() {
+    if (!session?.refreshToken) return false;
+    const r = await net(`https://securetoken.googleapis.com/v1/token?key=${cfg.apiKey}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(session.refreshToken) });
+    if (!r.ok) return false;
+    const j = await r.json();
+    session = { ...session, idToken: j.id_token, refreshToken: j.refresh_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 };
+    write('isp-fb-session', session);
+    return true;
+  }
+  const expire = () => { session = null; write('isp-fb-session', null); active = false; return new Error('AUTH'); };
+  // يجدد الدخول تلقائياً قبل انتهائه، ومرة عند 401
+  async function req(url, body) {
+    if (!session) throw expire();
+    if (session.exp - 60000 < Date.now() && !await refresh()) throw expire();
+    const go = () => net(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.idToken }, body: JSON.stringify(body) });
+    let r = await go();
+    if (r.status === 401 && await refresh()) r = await go();
+    if (r.status === 401) throw expire();
+    return r;
+  }
+
+  const snapshot = d => {
+    const m = new Map();
+    for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(it));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {} }));
+    m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
+    return m;
+  };
+  const split = k => [k.slice(0, k.indexOf('/')), k.slice(k.indexOf('/') + 1)];
+  const decode = doc => {
+    const f = doc.fields || {};
+    let data = {};
+    try { data = JSON.parse(f.data?.stringValue || '{}'); } catch {}
+    return { collection: f.collection?.stringValue, id: f.id?.stringValue, data, deleted: !!f.deleted?.booleanValue, updated_at: f.updated_at?.timestampValue || doc.updateTime };
+  };
+
+  async function fetchRows(from) {
+    const rows = [];
+    let cursor = null;
+    for (;;) {
+      const q = { from: [{ collectionId: 'docs' }], limit: 1000,
+        orderBy: [{ field: { fieldPath: 'updated_at' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }] };
+      if (from) q.where = { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: from } } };
+      if (cursor) q.startAt = { values: cursor, before: false };
+      const r = await req(DB() + ':runQuery', { structuredQuery: q });
+      if (!r.ok) throw await fail(r, 'تعذر قراءة البيانات');
+      const docs = (await r.json()).filter(x => x.document).map(x => x.document);
+      rows.push(...docs.map(decode).filter(x => x.collection && x.id));
+      if (docs.length < 1000) return rows;
+      const last = docs[docs.length - 1];
+      cursor = [{ timestampValue: last.fields.updated_at.timestampValue }, { referenceValue: last.name }];
+    }
+  }
+
+  function applyRows(rows) {
+    const d = Store.data, touched = new Set();
+    for (const r of rows) {
+      const k = r.collection + '/' + r.id; touched.add(k);
+      if (ARR.includes(r.collection)) {
+        const arr = (d[r.collection] ||= []), i = arr.findIndex(x => x.id === r.id);
+        if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.data; else arr.push(r.data);
+      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {} });
+      else if (r.collection === 'state' && !r.deleted) Object.assign(d, { sent: r.data.sent || {}, lanBad: r.data.lanBad || {} });
+      if (norm(r.updated_at) > norm(since)) since = r.updated_at;
+    }
+    for (const l of ['log', 'alerts', 'expenses']) (d[l] ||= []).sort((a, b) => b.ts - a.ts);
+    const cur = snapshot(d);
+    for (const k of touched) cur.has(k) ? snap.set(k, cur.get(k)) : snap.delete(k);
+    Store.saveLocal();
+  }
+
+  async function pushNow() {
+    const cur = snapshot(Store.data), changes = [];
+    for (const [k, v] of cur) if (snap.get(k) !== v) { const [collection, id] = split(k); changes.push({ k, row: { collection, id, data: v, deleted: false } }); }
+    for (const k of snap.keys()) if (!cur.has(k)) { const [collection, id] = split(k); changes.push({ k, gone: true, row: { collection, id, data: '{}', deleted: true } }); }
+    for (let i = 0; i < changes.length; i += 400) {
+      const part = changes.slice(i, i + 400);
+      const writes = part.map(({ row }) => ({
+        update: { name: docName(row.collection, row.id), fields: {
+          collection: { stringValue: row.collection }, id: { stringValue: row.id }, data: { stringValue: row.data }, deleted: { booleanValue: row.deleted } } },
+        updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }]
+      }));
+      const r = await req(DB() + ':commit', { writes });
+      if (!r.ok) throw await fail(r, 'تعذر الحفظ في القاعدة');
+      for (const c of part) c.gone ? snap.delete(c.k) : snap.set(c.k, cur.get(c.k));
+    }
+  }
+
+  // push ثم pull بالتتابع حتى لا تتداخل العمليات
+  function sync() {
+    chain = chain.then(async () => {
+      if (!active) return 0;
+      try {
+        await pushNow();
+        const rows = await fetchRows(since);
+        const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== JSON.stringify(r.data) || r.deleted);
+        if (fresh.length) { applyRows(rows); if (UI.$('#modal').hidden) App.render(); } else if (rows.length) since = rows[rows.length - 1].updated_at;
+        error = '';
+        return fresh.length;
+      } catch (e) {
+        if (e.message === 'AUTH') { await gate('انتهت الجلسة، سجّل الدخول من جديد'); await init().catch(x => (error = x.message)); return 0; }
+        error = e.message; if (UI.$('#modal').hidden) App.render();
+        return 0;
+      }
+    });
+    return chain;
+  }
+  const changed = () => { if (!active || Store.data.demo) return; clearTimeout(debounce); debounce = setTimeout(sync, 600); };
+
+  function gate(msg = '') {
+    return new Promise(resolve => {
+      UI.lock(true);
+      UI.modal('', `<form novalidate>${UI.field('email', 'البريد الإلكتروني', cfg.last || '', 'email', 'dir="ltr" autocomplete="username"')}
+        ${UI.field('password', 'الباسورد', '', 'password', 'dir="ltr" autocomplete="current-password"')}
+        <p class="bad" id="err">${UI.esc(msg)}</p><button class="primary wide">دخول</button></form>`, '<h2>تسجيل الدخول</h2>');
+      UI.$('#modal form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = Object.fromEntries(new FormData(e.target));
+        UI.$('#err').textContent = 'جاري الدخول…';
+        try {
+          await login(v.email.trim(), v.password);
+          cfg.last = v.email.trim(); if (!window.ISP_CLOUD) write('isp-fb-cfg', cfg);
+          UI.lock(false); UI.close(); resolve();
+        } catch (x) { UI.$('#err').textContent = x.message; }
+      });
+    });
+  }
+
+  let watching = false;
+  async function init() {
+    const rows = await fetchRows('');
+    // أول من يدخل على قاعدة فارغة يصير المدير
+    role = rows.length ? 'staff' : 'admin';
+    const d = Store.data;
+    const real = !d.demo && (d.subs.length || d.devices.length || d.log.length);
+    snap = new Map(); since = '';
+    let note;
+    if (rows.length) {
+      write('isp-manager-v1-backup', d);
+      const b = Store.blank(); b.team = []; Store.replace(b);
+      applyRows(rows);
+      note = real ? 'تم تحميل بيانات القاعدة. نسخة بيانات هذا الجهاز السابقة محفوظة احتياطاً' : 'تم تحميل البيانات';
+    } else {
+      if (!real) { const b = Store.blank(); b.team = []; Store.replace(b); }
+      note = real ? 'القاعدة فارغة، وتم رفع بيانات هذا الجهاز إليها' : 'القاعدة فارغة وجاهزة';
+    }
+    // ربط الحساب بموظف في الفريق
+    const t = Store.data.team, mail = session.email.toLowerCase();
+    let me = t.find(u => (u.login || '').toLowerCase() === mail);
+    if (!me && role === 'admin') me = t.find(u => u.id === 'u1' && !u.login);
+    if (me) me.login = session.email;
+    else t.push(me = { id: 'u-' + session.uid.slice(0, 8), name: mail.split('@')[0], login: session.email, role: role === 'admin' ? 'admin' : 'accountant' });
+    if (me.off) { logout(); return; }
+    Store.data.currentUser = me.id; me.seen = Date.now();
+    Store.data.demo = false;
+    active = true;
+    await pushNow();
+    Store.saveLocal();
+    clearInterval(timer); timer = setInterval(() => { if (!document.hidden) sync(); }, poll.ms);
+    if (!watching) { watching = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); }); }
+    Store.scan(); App.render(); UI.toast(note);
+  }
+
+  async function start() {
+    if (!configured()) return;
+    try {
+      if (!session) await gate();
+      await init();
+    } catch (e) {
+      if (e.message === 'AUTH') { await gate('انتهت الجلسة، سجّل الدخول من جديد'); return start(); }
+      error = e.message; UI.toast(e.message); App.render();
+    }
+  }
+  const fn = async () => { throw new Error('هذه الميزة تحتاج تشغيل الخادم المرفق'); };
+  function logout() { clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); location.reload(); }
+  // يقبل لصق كود firebaseConfig كما هو من Firebase
+  const parseConfig = text => {
+    const get = k => (String(text).match(new RegExp(k + '["\']?\\s*:\\s*["\']([^"\']+)')) || [])[1] || '';
+    return { apiKey: get('apiKey').trim(), projectId: get('projectId').trim() };
+  };
+  const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
+
+  return { configured, isActive: () => active, waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll,
+    get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
+})();
+</script>
+<script>
+// قارئ xlsx بسيط للورقة الأولى، بدون مكتبات خارجية. يرجع نصاً مفصولاً بـ Tab
+async function readXlsx(buffer) {
+  const view = new DataView(buffer), bytes = new Uint8Array(buffer), files = {};
+  let end = bytes.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('not xlsx');
+  let p = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+    const nameLen = view.getUint16(p + 28, true), local = view.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    files[name] = { method: view.getUint16(p + 10, true), data: bytes.subarray(start, start + view.getUint32(p + 20, true)) };
+    p += 46 + nameLen + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
+  }
+  const xml = async name => {
+    const f = files[name];
+    if (!f) return null;
+    const stream = new Blob([f.data]).stream();
+    const text = await new Response(f.method ? stream.pipeThrough(new DecompressionStream('deflate-raw')) : stream).text();
+    return new DOMParser().parseFromString(text, 'application/xml');
+  };
+  const tags = (node, name) => [...node.getElementsByTagName(name)];
+  const sharedDoc = await xml('xl/sharedStrings.xml');
+  const shared = sharedDoc ? tags(sharedDoc, 'si').map(si => tags(si, 't').map(t => t.textContent).join('')) : [];
+  const first = Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))
+    .sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0])[0];
+  if (!first) throw new Error('no sheet');
+  return tags(await xml(first), 'row').map(row => {
+    const cells = [];
+    for (const c of tags(row, 'c')) {
+      const letters = (c.getAttribute('r') || '').replace(/\d/g, '');
+      const i = letters ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : cells.length;
+      const v = tags(c, 'v')[0]?.textContent ?? tags(c, 't')[0]?.textContent ?? '';
+      cells[i] = String(c.getAttribute('t') === 's' ? shared[v] : v).replace(/[\t\r\n]+/g, ' ');
+    }
+    return Array.from(cells, x => x ?? '').join('\t');
+  }).join('\n');
+}
+</script>
+<script>
+const Subscribers = (() => {
+  const { $, esc, icon, actions, field, form } = UI;
+  let query = '', filter = 'all', panel = '', showSearch = false, showFilters = false;
+  const FILTERS = {
+    all: ['الكل', () => true],
+    online: ['متصل', s => s.online],
+    offline: ['غير متصل', s => !s.online],
+    debt: ['عليه دين', s => s.debt > 0],
+    soon: ['ينتهي قريباً', s => Logic.remaining(s.expiry).state === 'soon'],
+    expired: ['منتهي', s => Logic.remaining(s.expiry).state === 'expired']
+  };
+  const short = r => r.d > 0 ? `${r.d} يوم` : r.h != null ? `${r.h} ساعة` : r.state === 'none' ? '…' : r.text;
+
+  function rows() {
+    const q = Logic.digits(query).trim().toLowerCase();
+    const list = Store.data.subs.filter(FILTERS[filter][1])
+      .filter(s => !panel || s.panel === panel)
+      .filter(s => !q || [s.name, s.username, s.phone, s.ip].some(v => String(v || '').toLowerCase().includes(q)))
+      .sort((a, b) => (a.expiry || Infinity) - (b.expiry || Infinity));
+    if (!list.length) return `<p class="sub">${Store.data.subs.length ? 'لا توجد نتائج مطابقة' : 'لا يوجد مشتركون. أضف مشتركاً أو استورد جدولاً.'}</p>`;
+    return list.map(s => {
+      const r = Logic.remaining(s.expiry);
+      return `<div class="person tap" tabindex="0" role="button" data-act="open" data-id="${s.id}">
+        <div class="tile ${r.state === 'expired' ? 'over' : ''}">${short(r)}</div>
+        <div class="grow"><b>${esc(s.name)}</b> <span class="badge ${s.telegram ? 'ok' : 'sub'}">${icon('send')}${s.telegram ? icon('check') : ''}</span>
+          <div class="dot ${s.online ? 'ok' : 'bad'}">${s.online ? 'متصل' : 'غير متصل'}</div>
+          <div class="num ${s.debt > 0 ? 'bad' : ''}">${Store.iqd(s.debt)}</div>
+          <div class="sub" dir="auto">${esc(s.manager || s.username)}</div></div>
+        <div class="lan ${s.lan != null && s.lan <= 10 ? 'bad' : ''}">${s.lan ?? '--'}<br>LAN</div>
+      </div>`;
+    }).join('');
+  }
+
+  function render() {
+    const seg = (act, ic, label, on) => `<button data-act="${act}" class="${on ? 'on' : ''}" aria-label="${label}" title="${label}">${icon(ic)}</button>`;
+    return {
+      title: 'المشتركين',
+      top: `<div class="seg">${seg('toggleFilters', 'filter', 'تصفية', showFilters || filter !== 'all')}
+        ${Store.can('sync') ? seg('syncAll', 'refresh', 'مزامنة') + seg('import', 'upload', 'استيراد') : ''}
+        ${Store.can('edit') ? seg('addSub', 'plus', 'مشترك جديد') : ''}</div>`,
+      html: `<div class="chips">${Store.data.panels.map(p =>
+          `<button class="${panel === p.name ? 'on' : ''}" data-act="panelFilter" data-id="${p.id}">${esc(p.name)}</button>`).join('')}
+          ${Store.can('panels') ? `<button class="primary" data-act="newPanel">${icon('plus')} أضف لوحة</button>` : ''}</div>
+        ${showSearch ? `<input id="search" type="search" placeholder="الاسم أو اليوزر أو الهاتف أو IP" aria-label="بحث" value="${esc(query)}">` : ''}
+        ${showFilters ? `<div class="chips">${Object.entries(FILTERS).map(([k, [t, f]]) =>
+          `<button class="${k === filter ? 'on' : ''}" data-act="filter" data-id="${k}">${t} (${Store.data.subs.filter(f).length})</button>`).join('')}</div>` : ''}
+        <div id="rows">${rows()}</div>
+        <button class="fab" data-act="search">${icon('search')} بحث</button>`,
+      after: () => $('#search')?.addEventListener('input', e => { query = e.target.value; $('#rows').innerHTML = rows(); })
+    };
+  }
+
+  function profile(id) {
+    const s = Store.sub(id);
+    if (!s) return UI.close();
+    const r = Logic.remaining(s.expiry), price = Store.priceOf(s);
+    const line = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}" dir="auto">${v}</span></div>`;
+    const top = (act, ic, label, ok = true) => ok ? `<button class="square" data-act="${act}" data-id="${id}" aria-label="${label}" title="${label}">${icon(ic)}</button>` : '';
+    const money = Store.can('money');
+    UI.modal(s.name, `
+      <div class="hero"><small>الاسم</small><b>${esc(s.name)}</b><small style="margin-top:16px">${s.debt < 0 ? 'رصيد للمشترك' : 'الديون'}</small><b>${Store.iqd(Math.abs(s.debt))}</b></div>
+      <div class="list">
+        ${line('الحالة', s.online ? 'متصل' : 'غير متصل', 'dot ' + (s.online ? 'ok' : 'bad'))}
+        ${line('المتبقي', r.d != null ? `${r.d} يوم و ${r.h} ساعة` : r.text, r.state === 'expired' ? 'bad' : '')}
+        ${line('سعر الاشتراك', Store.iqd(price), 'num')}${line('نوع الاشتراك', esc(s.plan || '-'))}
+        ${line('حالة تيليجرام', s.telegram ? 'مربوط' : 'غير مربوط', s.telegram ? 'ok' : 'sub')}
+        ${line('المدير', esc(s.manager || '-'))}${line('اليوزر', esc(s.username || '-'))}${line('رقم الهاتف', esc(s.phone || '-'))}
+        ${line('IP', esc(s.ip || '-'))}${line('سرعة LAN', s.lan ?? '--')}
+        ${line('تاريخ انتهاء الاشتراك', s.expiry ? new Date(s.expiry).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '-')}
+        ${s.notes ? line('ملاحظات', esc(s.notes)) : ''}
+      </div>
+      ${money ? `<button class="wide" data-act="pay" data-id="${id}">${icon('money')} تسديد مبلغ</button>
+        <button class="wide primary" data-act="renew" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button>` : ''}`,
+      `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><span class="grow"></span>
+       ${top('debt', 'money', 'إضافة دين', money)}${top('remind', 'bell', 'تذكير')}${top('note', 'note', 'ملاحظة', Store.can('edit'))}
+       ${top('subLog', 'history', 'سجل المشترك', Store.sees('log'))}${top('subMenu', 'dots', 'المزيد')}`);
+  }
+
+  function editor(id) {
+    const s = id ? Store.sub(id) : { manager: Store.user().name };
+    const date = s.expiry ? new Date(s.expiry - new Date(s.expiry).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : '';
+    const num = 'inputmode="numeric"';
+    form(id ? 'تعديل مشترك' : 'مشترك جديد',
+      field('name', 'الاسم', s.name) + field('phone', 'الهاتف', s.phone, 'tel') + field('username', 'اليوزر', s.username) +
+      field('manager', 'المدير', s.manager) + field('plan', 'الباقة', s.plan) + field('price', 'السعر (د.ع)', s.price, 'text', num) +
+      field('expiry', 'تاريخ الانتهاء', date, 'date') + field('ip', 'IP', s.ip) + field('lan', 'سرعة LAN (10 / 100 / 1000)', s.lan ?? '', 'text', num) +
+      field('debt', 'الدين (د.ع)', s.debt ?? 0, 'text', `${num} ${Store.can('money') ? '' : 'readonly'}`) +
+      field('telegram', 'معرّف تيليجرام (chat id)', s.telegram),
+      v => {
+        if (!v.name.trim()) return 'اكتب اسم المشترك';
+        const price = Logic.toNumber(v.price || '0'), debt = Logic.toNumber(v.debt || '0');
+        if (price === null || price < 0 || debt === null) return 'السعر والدين يجب أن يكونا أرقاماً';
+        return Store.saveSub({ ...v, name: v.name.trim(), username: v.username.trim(), price, debt, lan: Logic.toNumber(v.lan),
+          expiry: v.expiry === date ? s.expiry || null : Logic.parseDate(v.expiry) }, id);
+      });
+  }
+
+  function amountForm(title, id, run) {
+    const s = Store.sub(id);
+    form(title, `<p class="sub">${esc(s.name)} · الدين الحالي ${Store.iqd(s.debt)}</p>` +
+      field('amount', 'المبلغ (د.ع)', '', 'text', 'inputmode="numeric"') + field('note', 'ملاحظة'),
+      v => {
+        const n = Logic.toNumber(v.amount);
+        if (!n || n <= 0) return 'أدخل مبلغاً أكبر من صفر';
+        run(id, n, v.note); UI.toast('تم التسجيل');
+      });
+  }
+
+  Object.assign(actions, {
+    newPanel: () => More.panelForm(),
+    filter: k => { filter = k; App.render(); },
+    toggleFilters: () => { showFilters = !showFilters; if (!showFilters) filter = 'all'; App.render(); },
+    search: () => { showSearch = !showSearch; if (!showSearch) query = ''; App.render(); $('#search')?.focus(); },
+    panelFilter: id => { const name = Store.data.panels.find(p => p.id === id).name; panel = panel === name ? '' : name; App.render(); },
+    open: profile,
+    addSub: () => editor(),
+    editSub: editor,
+    delSub: id => UI.confirmBox(`حذف ${Store.sub(id).name} نهائياً؟`, () => Store.removeSub(id)),
+    pay: id => amountForm('تسديد مبلغ', id, Store.pay),
+    debt: id => amountForm('إضافة دين', id, Store.addDebt),
+    subLog: id => { UI.close(); More.showLog({ sub: id }); },
+    note: id => form('ملاحظة', `<label>الملاحظة<textarea name="notes" id="f-notes">${esc(Store.sub(id).notes || '')}</textarea></label>`,
+      v => { Store.sub(id).notes = v.notes.trim(); Store.save(); }),
+    remind: id => {
+      const s = Store.sub(id), text = Store.message('reminder', s), link = UI.whatsapp(s.phone, text);
+      UI.modal('إرسال تذكير', `<div class="card pre">${esc(text)}</div><div class="actions">
+        ${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon('chat')} واتساب</a>` : '<span class="sub">رقم الهاتف ناقص لواتساب</span>'}
+        <button data-act="sendReminder" data-id="${id}">${icon('send')} تيليجرام</button>
+        <button data-act="copyReminder" data-id="${id}">نسخ</button></div>`);
+    },
+    copyReminder: id => UI.copy(Store.message('reminder', Store.sub(id))),
+    sendReminder: async id => { const a = Store.queue('reminder', Store.sub(id)); await More.send(a.id); profile(id); },
+    subMenu: id => UI.modal('خيارات المشترك', `
+      ${Store.can('edit') ? `<button class="wide" data-act="editSub" data-id="${id}">تعديل البيانات</button>` : ''}
+      ${Store.can('money') ? `<button class="wide" data-act="extend" data-id="${id}">تمديد بالأيام</button>` : ''}
+      ${Store.can('delete') ? `<button class="wide danger" data-act="delSub" data-id="${id}">حذف المشترك</button>` : ''}
+      <button class="wide" data-act="open" data-id="${id}">رجوع للملف</button>`),
+    extend: id => form('تمديد بالأيام', field('days', 'عدد الأيام (بدون مبلغ)', 1, 'number', 'min="1" max="30"'), v => {
+      const d = Logic.toNumber(v.days);
+      if (!d || d < 1 || d > 30) return 'من 1 إلى 30 يوماً';
+      Store.extend(id, d); UI.toast('تم التمديد');
+    }, 'تمديد'),
+    renew: id => {
+      const s = Store.sub(id);
+      form('تجديد الاشتراك',
+        `<p class="sub">${esc(s.name)} · كل شهر 30 يوماً</p>` + field('months', 'عدد الأشهر', 1, 'number', 'min="1" max="12"') +
+        field('price', 'سعر الشهر (د.ع)', Store.priceOf(s), 'text', 'inputmode="numeric"') +
+        field('paid', 'المدفوع الآن (الباقي يصير دين)', Store.priceOf(s), 'text', 'inputmode="numeric"'),
+        v => {
+          const m = Logic.toNumber(v.months), p = Logic.toNumber(v.price), paid = Logic.toNumber(v.paid || '0');
+          if (!m || m < 1 || m > 12) return 'عدد الأشهر من 1 إلى 12';
+          if (p === null || p < 0 || paid === null || paid < 0) return 'تحقق من المبالغ';
+          Store.renew(id, m, p, paid); UI.toast('تم التجديد');
+        }, 'تجديد');
+    }
+  });
+
+  return { render };
+})();
+</script>
+<script>
+const Devices = (() => {
+  const { esc, icon, actions, field, form } = UI;
+  const TABS = { ping: 'Ping', switch: 'Switch', link: 'Link', sector: 'Sector' };
+  const STATS = [['rx', 'Rx'], ['tx', 'Tx'], ['lanSpeed', 'Ethernet'], ['noise', 'Noise'], ['uptime', 'Uptime'], ['signal', 'Signal']];
+  const NUMS = [['ports', 'عدد المنافذ'], ['clients', 'Clients'], ['ccq', 'CCQ %'], ['signal', 'Signal (dBm)'], ['noise', 'Noise (dBm)'], ['rx', 'Rx (Mbps)'], ['tx', 'Tx (Mbps)'], ['lanSpeed', 'Ethernet (Mbps)']];
+  let tab = 'sector', only = '';
+
+  function render() {
+    const list = Store.data.devices.filter(d => d.type === tab)
+      .filter(d => !only || (only === 'up' ? d.status : d.status === false));
+    const can = Store.can('devices');
+    return {
+      title: 'الأجهزة',
+      top: `<select class="pill" id="only" style="flex:0 0 auto" aria-label="تصفية">${[['', 'الكل'], ['up', 'يستجيب'], ['down', 'لا يستجيب']]
+        .map(([v, t]) => `<option value="${v}" ${v === only ? 'selected' : ''}>${t}</option>`).join('')}</select>`,
+      html: `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-act="devTab" data-id="${k}">${t}</button>`).join('')}</div>
+        ${list.map(d => `<div class="hero">
+            <div style="display:flex;gap:8px;align-items:start">
+              <div class="grow"><b>${esc(d.name)}</b><span dir="ltr">${esc(d.ip)}</span>
+                <small>${d.status == null ? 'لم يُفحص بعد' : d.status ? `يستجيب ${d.latency ?? ''} ms` : 'لا يستجيب'}${d.ports != null ? ` · ${d.ports} منفذ` : ''}</small></div>
+              <button class="square" data-act="ping" data-id="${d.id}" aria-label="فحص">${icon('refresh')}</button>
+              <a class="btn" href="http://${esc(d.ip)}" target="_blank" rel="noopener" aria-label="صفحة الجهاز">${icon('home')}</a>
+              ${can ? `<button class="square" data-act="editDev" data-id="${d.id}" aria-label="تعديل">${icon('gear')}</button>` : ''}
+            </div>
+            <div style="display:flex;gap:24px;margin-top:14px"><div><b>${d.clients ?? '--'}</b><small>Clients</small></div><div><b>${d.ccq ?? '--'}</b><small>CCQ</small></div></div>
+          </div>
+          <div class="stats">${STATS.map(([k, t]) => `<div><b dir="ltr">${esc(d[k] ?? '--')}</b>${t}</div>`).join('')}</div>`).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
+        <div class="note">Ping يحتاج تشغيل الخادم المرفق. باقي القراءات تُدخل يدوياً، ولا تُقرأ من الجهاز.</div>
+        ${can ? `<button class="fab" data-act="addDev">${icon('plus')} إضافة</button>` : ''}`,
+      after: () => (UI.$('#only').onchange = e => { only = e.target.value; App.render(); })
+    };
+  }
+
+  function editor(id) {
+    const d = Store.data.devices.find(x => x.id === id) || { type: tab };
+    form(id ? 'تعديل جهاز' : 'جهاز جديد',
+      UI.select('type', 'النوع', Object.entries(TABS), d.type) + field('name', 'الاسم', d.name) + field('ip', 'عنوان IP', d.ip) +
+      NUMS.map(([n, l]) => field(n, l, d[n] ?? '', 'text', 'inputmode="decimal"')).join('') + field('uptime', 'Uptime', d.uptime) +
+      (id ? `<p><button type="button" class="danger" data-act="delDev" data-id="${id}">حذف الجهاز</button></p>` : ''),
+      v => {
+        if (!v.name.trim()) return 'الاسم مطلوب';
+        if (!/^[0-9a-fA-F.:]+$/.test(v.ip.trim())) return 'اكتب عنوان IP صحيحاً';
+        v.ip = v.ip.trim();
+        for (const [k] of NUMS) v[k] = Logic.toNumber(v[k]);
+        v.uptime = v.uptime.trim() || null;
+        if (id) Object.assign(Store.data.devices.find(x => x.id === id), v);
+        else Store.data.devices.push({ id: Store.uid(), status: null, ...v });
+        tab = v.type; Store.scan();
+      });
+  }
+
+  Object.assign(actions, {
+    devTab: k => { tab = k; App.render(); },
+    addDev: () => editor(),
+    editDev: editor,
+    delDev: id => UI.confirmBox('حذف هذا الجهاز؟', () => { Store.data.devices = Store.data.devices.filter(d => d.id !== id); Store.save(); }),
+    ping: async id => {
+      const d = Store.data.devices.find(x => x.id === id);
+      try {
+        const r = await UI.server.call('ping', { host: d.ip });
+        d.status = r.alive; d.latency = r.ms; Store.save(); App.render();
+      } catch (e) { UI.toast(e.message); }
+    }
+  });
+  return { render };
+})();
+</script>
+<script>
+const Stats = (() => {
+  const sum = a => a.reduce((t, x) => t + (x.amount || 0), 0);
+  function render() {
+    const { subs, log, team } = Store.data;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const month = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
+    const pays = log.filter(l => l.type === 'payment');
+    const days = [...Array(7)].map((_, i) => {
+      const a = new Date(today); a.setDate(a.getDate() - (6 - i));
+      const b = new Date(a); b.setDate(b.getDate() + 1);
+      return { label: `${a.getDate()}/${a.getMonth() + 1}`, total: sum(pays.filter(p => p.ts >= a && p.ts < b)) };
+    });
+    const max = Math.max(1, ...days.map(d => d.total));
+    const plans = {};
+    subs.forEach(s => (plans[s.plan || 'بدون باقة'] = (plans[s.plan || 'بدون باقة'] || 0) + 1));
+    const state = k => subs.filter(s => Logic.remaining(s.expiry).state === k).length;
+    const kpi = (t, v, c = '') => `<div class="kpi"><span class="sub">${t}</span><b class="${c}">${v}</b></div>`;
+    return {
+      title: 'الإحصائيات', top: '',
+      html: `<div class="kpis">
+        ${kpi('المشتركين', subs.length)}${kpi('المتصلين الآن', subs.filter(s => s.online).length, 'ok')}
+        ${kpi('ينتهي خلال 3 أيام', state('soon'), 'warn')}${kpi('المنتهين', state('expired'), 'bad')}
+        ${kpi('مجموع الديون', Store.iqd(sum(subs.map(s => ({ amount: Math.max(0, s.debt) })))), 'bad')}
+        ${kpi('أرصدة المشتركين', Store.iqd(sum(subs.map(s => ({ amount: Math.max(0, -s.debt) })))))}
+        ${kpi('تحصيل اليوم', Store.iqd(sum(pays.filter(p => p.ts >= today))), 'ok')}
+        ${kpi('تحصيل الشهر', Store.iqd(sum(pays.filter(p => p.ts >= month))), 'ok')}</div>
+        <h2>التحصيل في آخر 7 أيام (ألف د.ع)</h2>
+        <div class="list bars" dir="ltr">${days.map(d => `<div>${d.total ? Math.round(d.total / 1000) : 0}<i style="height:${d.total / max * 70}%"></i>${d.label}</div>`).join('')}</div>
+        <h2>حسب الباقة</h2><div class="list">${Object.entries(plans).map(([p, n]) => `<div class="row"><span class="grow">${UI.esc(p)}</span><b class="num">${n}</b></div>`).join('') || '<div class="row sub">لا توجد بيانات</div>'}</div>
+        <h2>حسب الموظف</h2><div class="list">${team.map(u => {
+          const mine = log.filter(l => l.userId === u.id);
+          return `<div class="row"><div class="grow"><b>${UI.esc(u.name)}</b><div class="sub">${mine.length} عملية</div></div><span class="num">${Store.iqd(sum(mine.filter(l => l.type === 'payment')))}</span></div>`;
+        }).join('')}</div>`
+    };
+  }
+  return { render };
+})();
+</script>
+<script>
+const More = (() => {
+  const { $, esc, icon, actions, field, form } = UI;
+  let page = '', logType = '', logUser = '', logSub = '', from = '', to = '';
+  const TYPES = { add: 'إضافة', edit: 'تعديل', delete: 'حذف', payment: 'تسديد', debt: 'دين', renew: 'تجديد', sync: 'مزامنة', expense: 'مصروف' };
+  const PANEL_TYPES = [['sas', 'SAS'], ['mikrotik', 'MikroTik'], ['radius', 'Radius'], ['demo', 'تجريبية']];
+  const STATUS = { pending: ['بانتظار الإرسال', 'warn'], sent: ['تم الإرسال', 'ok'], failed: ['فشل', 'bad'], ignored: ['متجاهل', 'sub'] };
+  const HINTS = { before24: 'يوم قبل الانتهاء', before48: 'يومين قبل الانتهاء', before72: 'ثلاثة أيام قبل الانتهاء', expired: 'قبل 5 دقائق من الانتهاء', lan: 'عند انخفاض سرعة LAN إلى 10 أو أقل، وعند عودتها' };
+  const ICONS = { payment: ['money', 'c1'], renew: ['refresh', 'c2'], debt: ['note', 'c3'], add: ['plus', 'c4'], edit: ['note', 'c5'], delete: ['note', 'c3'], sync: ['refresh', 'c6'], expense: ['finance', 'c6'] };
+  const when = ts => new Date(ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+  const back = `<button class="square" data-act="page" data-id="" aria-label="رجوع" style="order:-1">${icon('back')}</button>`;
+
+  function logRow(l) {
+    const money = l.amount ? Store.iqd(l.amount) : '';
+    const settled = l.paid == null ? '' : l.paid >= l.amount ? ' (واصل)' : l.paid > 0 ? ' (واصل جزئياً)' : ' (دين)';
+    const title = l.type === 'payment' ? `تسديد ${money}` : l.type === 'debt' ? `إضافة دين ${money}`
+      : l.type === 'expense' ? `${esc(l.text)} · ${money}`
+      : l.type === 'renew' && money ? `تجديد اشتراك بقيمة : ${money}${settled}` : esc(l.text);
+    const [ic, color] = ICONS[l.type];
+    const exists = l.subId && Store.sub(l.subId);
+    return `<div class="card">
+      <div style="display:flex;gap:8px;align-items:start;flex-wrap:wrap"><b class="grow">${title}</b>
+        <span class="badge"><span class="ico ${color}" style="width:24px;height:24px;border-radius:50%">${icon(ic)}</span>${TYPES[l.type]}</span></div>
+      <div class="sub">التاريخ: ${when(l.ts)}</div>
+      ${l.subName ? `<div class="sub">الى: ${exists ? `<u class="tap" tabindex="0" data-act="open" data-id="${l.subId}">${esc(l.subName)}</u>` : esc(l.subName)}</div>` : ''}
+      ${l.balanceAfter != null ? `<div class="sub">${l.balanceAfter < 0 ? 'رصيد المشترك بعد' : 'الدين الكلي بعد'}: ${Store.iqd(Math.abs(l.balanceAfter))}</div>` : ''}
+      <div class="sub">بواسطة: ${esc(l.userName)}</div></div>`;
+  }
+
+  function filtered() {
+    const a = from ? Logic.parseDate(from) - Logic.DAY + 6e4 : 0, b = to ? Logic.parseDate(to) + 6e4 : Infinity;
+    return Store.data.log.filter(l => (!logSub || l.subId === logSub) && (!logType || l.type === logType) && (!logUser || l.userId === logUser) && l.ts >= a && l.ts < b);
+  }
+
+  const pages = {
+    panels: () => ({
+      title: 'اللوحات',
+      top: back + (Store.can('panels') ? '<button class="primary" data-act="editPanel">+ لوحة</button>' : ''),
+      html: `<div class="note">أضف رابط اللوحة ويوزرها وباسوردها، ويُجلب المشتركون مباشرة.</div>
+        ${Store.can('sync') ? '<div class="actions"><button class="primary" data-act="import">استيراد المشتركين</button></div>' : ''}
+        ${Store.can('panels') ? '<div class="actions"><button data-act="importPanels">استيراد لوحات</button></div>' : ''}
+        <div class="list">${Store.data.panels.map(p => `<div class="row">
+          <div class="grow"><b>${esc(p.name)}</b><div class="sub">${esc(p.type)} · ${p.lastSync ? 'آخر مزامنة ' + when(p.lastSync) : 'لم تتم المزامنة'} · ${p.enabled ? 'مفعّلة' : 'معطّلة'}</div></div>
+          ${Store.can('sync') ? `<button data-act="sync" data-id="${p.id}" ${p.enabled ? '' : 'disabled'}>مزامنة</button>` : ''}
+          ${Store.can('panels') ? `<button data-act="togglePanel" data-id="${p.id}">${p.enabled ? 'تعطيل' : 'تفعيل'}</button><button data-act="editPanel" data-id="${p.id}">تعديل</button>` : ''}
+        </div>`).join('') || '<div class="row sub">أضف لوحتك الأولى</div>'}</div>`
+    }),
+    auto: () => ({
+      title: 'التنبيهات التلقائية', top: back + (Store.can('alerts') ? `<button class="square" data-act="resetToggles" aria-label="إعادة الافتراضي">${icon('refresh')}</button>` : ''),
+      html: `<div class="card"><h2>المشترك</h2><div class="list">${Object.entries(Store.ALERTS).map(([k, t]) => `<label class="row"><span class="grow"><b>${t}</b><div class="sub">${HINTS[k] || ''}</div></span>
+        <input class="switch" type="checkbox" id="t-${k}" data-toggle="${k}" ${Store.data.toggles[k] ? 'checked' : ''} ${Store.can('alerts') ? '' : 'disabled'}></label>`).join('')}</div></div>
+        <div class="note">تُجهَّز الرسائل أثناء فتح التطبيق، وترسلها من شاشة التنبيهات بواتساب أو تيليجرام.</div>`,
+      after: () => document.querySelectorAll('[data-toggle]').forEach(c => c.addEventListener('change', () => {
+        Store.data.toggles[c.dataset.toggle] = c.checked; Store.scan();
+      }))
+    }),
+    alerts: () => {
+      const waiting = Store.data.alerts.filter(a => a.status === 'pending' || a.status === 'failed').length;
+      return {
+        title: 'التنبيهات', top: back,
+        html: `${waiting ? `<div class="card" style="display:flex;gap:8px;align-items:center"><b class="grow">${waiting} رسالة تحتاج مراجعة</b><button data-act="ignoreAll">تجاهل الكل</button></div>` : ''}
+          ${Store.data.alerts.slice(0, 100).map(a => {
+            const link = UI.whatsapp(a.phone, a.text);
+            return `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="grow"><b>${esc(a.name || 'تنبيه جهاز')}</b><div class="sub">${esc(a.phone)}</div></div>
+              <span class="badge ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span></div>
+              <div class="pre">${esc(a.text)}</div><div class="sub">${when(a.ts)}</div><div class="bad sub">${esc(a.error)}</div>
+              ${Store.can('alerts') ? `<div class="actions">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon('chat')} واتساب</a>` : ''}
+                <button data-act="sendAlert" data-id="${a.id}">${icon('send')} تيليجرام</button>
+                <button data-act="copyAlert" data-id="${a.id}">نسخ</button>
+                ${a.status !== 'sent' ? `<button data-act="markSent" data-id="${a.id}">${icon('check')} أرسلتها</button>` : ''}</div>` : ''}</div>`;
+          }).join('') || '<p class="sub">لا توجد تنبيهات</p>'}`
+      };
+    },
+    notify: () => ({
+      title: 'ارسال إشعار', top: back,
+      html: `<div class="card">${UI.select('audience', 'إلى', Object.entries(AUDIENCE).map(([k, [t, f]]) => [k, `${t} (${Store.data.subs.filter(f).length})`]), 'all')}
+        <label>نص الإشعار<textarea id="f-msg" placeholder="مثال: صيانة الليلة من الساعة 1 إلى 2"></textarea></label>
+        <button class="wide primary" data-act="broadcast">تجهيز الرسائل</button></div>
+        <div class="note">تظهر الرسائل في «التنبيهات» لترسلها واحدة واحدة.</div>`
+    }),
+    team: () => ({
+      title: 'الفريق', top: back + (Store.can('team') ? '<button class="primary" data-act="editUser">+ موظف</button>' : ''),
+      html: `${Store.data.team.map(u => {
+          const p = Object.values(Store.perms(u)), count = n => p.filter(x => x === n).length;
+          const item = (act, ic, color, t, extra) => `<div class="row tap" tabindex="0" data-act="${act}" data-id="${u.id}"><span class="ico ${color}">${icon(ic)}</span><span class="grow"><b>${t}</b>${extra}</span><span class="sub">‹</span></div>`;
+          return `<div class="list"><div class="row"><span class="ico c5">${esc(u.name.slice(0, 1))}</span>
+              <span class="grow"><b>${esc(u.name)}</b><div class="sub">${u.login ? esc(u.login) + ' · ' : ''}${u.seen ? 'آخر ظهور ' + when(u.seen) : 'لم يدخل بعد'}</div></span>
+              <span class="dot ${u.off ? 'warn' : 'ok'}">${u.off ? 'معطل' : 'فعال'}</span></div>
+            ${item('editPerms', 'shield', 'c2', 'الصلاحيات', `<div class="meter">${[2, 1, 0].map(n => `<i style="flex:${count(n)}"></i>`).join('')}</div><div class="sub">${count(2)} كامل · ${count(1)} قراءة · ${count(0)} ممنوع</div>`)}
+            ${item('userLog', 'history', 'c5', 'السجل', '<div class="sub">كل عمليات هذا الموظف</div>')}
+            ${item('userStats', 'stats', 'c6', 'الإحصائيات', '<div class="sub">أداء الموظف بالأرقام</div>')}
+            ${Store.can('team') ? item('editUser', 'user', 'c1', 'تعديل الحساب', '') : ''}</div>`;
+        }).join('')}
+        <div class="note">الصلاحيات تنظّم الواجهة على هذا الجهاز فقط. الحماية الحقيقية تحتاج تسجيل دخول على خادم.</div>`
+    }),
+    account: () => ({
+      title: 'حسابي', top: back,
+      html: `<div class="list"><div class="row"><span class="ico c1">${icon('user')}</span><span class="grow"><b>${esc(Store.user().name)}</b><div class="sub">${Store.ROLES[Store.user().role].label}</div></span></div>
+        <div class="row"><span class="grow">الوضع الليلي</span><button data-act="theme">تبديل</button></div></div>
+        ${Store.data.team.length > 1 && !Cloud.isActive() ? `<h2>تبديل الحساب</h2><div class="list">${Store.data.team.filter(u => !u.off && u.id !== Store.user().id).map(u =>
+          `<div class="row"><span class="grow">${esc(u.name)}</span><button data-act="switchUser" data-id="${u.id}">دخول</button></div>`).join('')}</div>` : ''}`
+    }),
+    log: () => {
+      const list = filtered();
+      let day = '';
+      const pill = (id, label, options, value) => `<select class="pill" id="${id}" aria-label="${label}">${options.map(([v, t]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+      return {
+        title: logSub ? 'سجل المشترك' : 'سجل العمليات', top: back,
+        html: `<div class="noprint"><div class="actions">${pill('f-type', 'النوع', [['', 'كل الأنواع'], ...Object.entries(TYPES)], logType)}
+          ${pill('f-user', 'الموظف', [['', 'كل الموظفين'], ...Store.data.team.map(u => [u.id, u.name])], logUser)}</div>
+          <div class="actions" style="flex-wrap:nowrap"><label class="grow">من<input id="f-from" type="date" value="${from}"></label><label class="grow">إلى<input id="f-to" type="date" value="${to}"></label></div></div>
+          <div class="actions">${App.canPrint ? `<button data-act="print">${icon('file')} تصدير PDF</button>` : ''}<button data-act="copyLog">نسخ كجدول</button></div>
+          <p class="sub">${list.length} عملية · التسديدات ${Store.iqd(list.filter(l => l.type === 'payment').reduce((t, l) => t + l.amount, 0))}</p>
+          ${list.slice(0, 500).map(l => {
+            const d = new Date(l.ts).toLocaleDateString('en-GB');
+            const head = d !== day ? `<div class="day">${day = d}</div>` : '';
+            return head + logRow(l);
+          }).join('') || '<p class="sub">لا توجد عمليات</p>'}`,
+        after: () => {
+          $('#f-type').onchange = e => { logType = e.target.value; App.render(); };
+          $('#f-user').onchange = e => { logUser = e.target.value; App.render(); };
+          $('#f-from').onchange = e => { from = e.target.value; App.render(); };
+          $('#f-to').onchange = e => { to = e.target.value; App.render(); };
+        }
+      };
+    },
+    settings: () => ({
+      title: 'الإعدادات', top: back,
+      html: `<div class="list">
+        <div class="row"><span class="grow">أسعار الباقات</span><button data-act="prices">تحديد</button></div>
+        <div class="row"><span class="grow">قاعدة البيانات (Firebase)<div class="sub">${esc(Cloud.label())}</div></span>${
+          window.ISP_EMBEDDED ? '' : Cloud.isActive() ? '<button data-act="cloudSync">مزامنة الآن</button><button data-act="cloudOut">خروج</button>'
+          : Cloud.configured() ? '<button data-act="cloudStart">دخول</button>' : '<button data-act="cloudSetup">ربط</button>'}</div>
+        <div class="row"><span class="grow">ربط الخادم</span><button data-act="token">إدخال الرمز</button></div>
+        <div class="row"><span class="grow">نسخة احتياطية</span><button data-act="backup">نسخ</button><button data-act="restore">استعادة</button></div>
+        ${Store.can('settings') ? '<div class="row"><span class="grow">مسح كل البيانات</span><button class="danger" data-act="reset">مسح</button></div>' : ''}</div>`
+    })
+  };
+
+  function render() {
+    if (page) return pages[page]();
+    const pending = Store.data.alerts.filter(a => a.status === 'pending' || a.status === 'failed').length;
+    const item = (k, t, ic, color, extra = '', hint = '') => `<div class="row tap" tabindex="0" data-act="page" data-id="${k}"><span class="ico ${color}">${icon(ic)}</span>
+      <span class="grow"><b>${t}</b>${hint ? `<div class="sub">${hint}</div>` : ''}</span>${extra}<span class="sub">‹</span></div>`;
+    const group = items => items.join('') ? `<div class="list">${items.join('')}</div>` : '';
+    return { title: 'المزيد', top: '', html: group([
+        item('account', 'حسابي', 'user', 'c1'),
+        item('panels', 'اللوحات', 'panel', 'c2'),
+        Store.sees('log') ? item('log', 'سجل العمليات', 'history', 'c2') : '',
+        Store.sees('log') ? item('log', App.canPrint ? 'تصدير ملف PDF' : 'تصدير السجل', 'file', 'c3') : ''
+      ]) + group([
+        item('auto', 'التنبيهات التلقائية', 'spark', 'c2', '', 'واتساب وتيليجرام'),
+        Store.can('alerts') ? item('notify', 'ارسال إشعار', 'bell', 'c4') : '',
+        Store.sees('alerts') ? item('alerts', 'التنبيهات', 'spark', 'c4', pending ? `<span class="badge bad">${pending}</span>` : '') : '',
+        Store.sees('team') ? item('team', 'الفريق', 'subs', 'c5') : '',
+        item('settings', 'الإعدادات', 'gear', 'c5')
+      ]) };
+  }
+
+  async function send(id) {
+    const a = Store.data.alerts.find(x => x.id === id);
+    const s = a.subId && Store.sub(a.subId);
+    try {
+      if (a.subId && !s?.telegram) throw new Error('المشترك غير مربوط بتيليجرام');
+      await UI.server.call('telegram', { chatId: s?.telegram || '', text: a.text });
+      a.status = 'sent'; a.error = ''; UI.toast('أُرسل التنبيه');
+    } catch (e) { a.status = 'failed'; a.error = e.message; UI.toast(e.message); }
+    Store.save();
+  }
+
+  // يضيف لوحات الخادم تلقائياً ثم يزامنها
+  async function connect(token) {
+    UI.server.token = token;
+    try {
+      const { panels } = await UI.server.call('panels');
+      const fresh = panels.filter(p => !Store.data.panels.some(x => x.name === p.name));
+      if (!fresh.length) return;
+      for (const p of fresh) {
+        const panel = { id: Store.uid(), name: p.name, type: p.type, enabled: true, useDebt: false, lastSync: null };
+        Store.data.panels.push(panel);
+        await sync(panel.id);
+      }
+    } catch (e) { UI.toast(e.message); }
+  }
+
+  const AUDIENCE = {
+    all: ['كل المشتركين', () => true], debt: ['المديونين', s => s.debt > 0],
+    soon: ['ينتهي قريباً', s => Logic.remaining(s.expiry).state === 'soon'], expired: ['المنتهين', s => Logic.remaining(s.expiry).state === 'expired']
+  };
+  const hasManager = team => team.some(u => !u.off && Store.perms(u).team === 2);
+  function showLog({ sub = '', user = '' }) {
+    logSub = sub; logUser = user; logType = from = to = ''; page = 'log'; App.open('more');
+  }
+
+  // باسوردات اللوحات تُحفظ منفصلة حتى لا تدخل في النسخة الاحتياطية
+  const secrets = {
+    all() { try { return JSON.parse(localStorage.getItem('isp-panel-secrets')) || {}; } catch { return {}; } },
+    get(id) { return this.all()[id] || ''; },
+    set(id, value) {
+      const a = this.all(); if (value) a[id] = value; else delete a[id];
+      try { localStorage.setItem('isp-panel-secrets', JSON.stringify(a)); } catch {}
+    }
+  };
+  const viaServer = () => !window.ISP_EMBEDDED && location.protocol.startsWith('http') && !!UI.server.token;
+
+  function panelForm(id) {
+    if (!Store.can('panels')) return UI.toast('لا تملك صلاحية إدارة اللوحات');
+    const p = Store.data.panels.find(x => x.id === id) || { type: 'sas', via: '' };
+    const radio = (name, value, label, checked) => `<label><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}><span>${label}</span></label>`;
+    form(id ? 'تعديل اللوحة' : 'أضف لوحة جديدة',
+      `<div class="choice">${radio('type', 'sas', 'SAS', p.type === 'sas')}${radio('type', 'mikrotik', 'MikroTik', p.type === 'mikrotik')}${radio('type', 'radius', 'Radius', p.type === 'radius')}</div>
+       <div class="choice">${radio('mode', 'custom', 'مخصص', p.type !== 'demo')}${radio('mode', 'demo', 'لوحة افتراضية', p.type === 'demo')}</div>
+       <div id="creds">${field('url', 'الرابط', p.url, 'url', 'dir="ltr" placeholder="https://sas.example.com"')}
+         ${field('user', 'يوزر اللوحة', p.user, 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}
+         ${field('password', id ? 'باسورد اللوحة (اتركه فارغاً ليبقى)' : 'باسورد اللوحة', '', 'password', 'dir="ltr" autocomplete="new-password"')}
+         <label class="check"><input type="checkbox" id="showpw"> إظهار الباسورد</label></div>
+       ${field('name', 'اسم اللوحة (اختياري)', p.name)}
+       <label class="check"><input type="checkbox" name="useDebt" ${p.useDebt ? 'checked' : ''}> اعتمد الديون القادمة من اللوحة</label>
+       ${id ? `<p><button type="button" class="danger" data-act="delPanel" data-id="${id}">حذف اللوحة</button></p>` : ''}`,
+      v => submitPanel(v, id, p), id ? 'حفظ التعديلات' : '+ أضف');
+    $('#showpw').onchange = e => ($('#f-password').type = e.target.checked ? 'text' : 'password');
+    const toggle = () => ($('#creds').hidden = $('#modal [name=mode]:checked').value === 'demo');
+    document.querySelectorAll('#modal [name=mode]').forEach(r => (r.onchange = toggle));
+    toggle();
+  }
+
+  async function submitPanel(v, id, old) {
+    const demo = v.mode === 'demo';
+    const user = (v.user || '').trim(), url = (v.url || '').trim();
+    const name = v.name.trim() || (demo ? 'لوحة افتراضية' : user);
+    const password = v.password || (id ? secrets.get(id) : '');
+    const panel = { id: id || Store.uid(), name, type: demo ? 'demo' : v.type, url, user, useDebt: !!v.useDebt, enabled: true,
+      lastSync: old.lastSync || null, via: demo ? 'demo' : viaServer() ? 'server' : 'direct' };
+    if (Store.data.panels.some(x => x.id !== id && x.name === name)) return 'يوجد لوحة بنفس الاسم';
+    let rows = null;
+    if (!demo) {
+      if (!url || !user) return 'اكتب الرابط واليوزر';
+      if (window.ISP_EMBEDDED) return 'الصفحة المنشورة ممنوعة من الاتصال بأي موقع. افتح ملف isp-manager-app.html أو شغّل الخادم المرفق';
+      if (panel.via === 'cloud' && v.type !== 'sas') return 'هذا النوع يحتاج تشغيل الخادم المرفق';
+      if (panel.via === 'cloud' && !id && !v.password) return 'اكتب الباسورد';
+      if (panel.via === 'direct' && !password) return 'اكتب الباسورد';
+      if (panel.via === 'direct' && v.type !== 'sas') return 'هذا النوع يحتاج تشغيل الخادم المرفق';
+      $('#err').textContent = 'جاري الاتصال وجلب المشتركين…';
+      $('#modal button.primary').disabled = true;
+      try {
+        rows = panel.via === 'cloud' ? (await Cloud.fn('sas-sync', { action: 'save', panelId: panel.id, url, user, password: v.password })).rows
+          : panel.via === 'server'
+          ? (await UI.server.call('savePanel', { name, type: v.type, url, user, password: v.password })).rows
+          : await Sas.fetchUsers({ url, user, password });
+      } catch (e) { $('#modal button.primary').disabled = false; return e.message; }
+      if (Store.data.demo) Store.reset();
+    }
+    const at = Store.data.panels.findIndex(x => x.id === panel.id);
+    if (at < 0) Store.data.panels.push(panel); else Store.data.panels[at] = panel;
+    if (panel.via === 'direct') secrets.set(panel.id, password);
+    if (Store.data.demo) { const keep = Store.data.panels.filter(x => x.id !== panel.id && x.type !== 'demo'); Store.data.subs = []; Store.data.devices = []; Store.data.log = []; Store.data.alerts = []; Store.data.panels = keep; Store.data.demo = false; if (at >= 0) Store.data.panels.push(panel); }
+    if (rows) {
+      const r = Store.applySync(rows.map(Logic.normalize), name, panel.useDebt, name);
+      panel.lastSync = Date.now();
+      UI.toast(`تم الربط: ${rows.length} مشترك، ${r.added.length} جديد`);
+    }
+    Store.save();
+  }
+
+  // بيانات مثال فقط للوحة التجريبية
+  const demoRows = () => [
+    { name: 'مشترك من المزامنة', username: 'sync1', plan: '30 ميغا', price: 30000, expiry: Date.now() + 20 * Logic.DAY, online: true },
+    { username: 'demo3', online: true }
+  ];
+
+  async function sync(id) {
+    const p = Store.data.panels.find(x => x.id === id);
+    try {
+      const rows = p.type === 'demo' ? demoRows()
+        : p.via === 'cloud' ? (await Cloud.fn('sas-sync', { action: 'sync', panelId: p.id, url: p.url, user: p.user })).rows.map(Logic.normalize)
+        : (p.via === 'direct' ? await Sas.fetchUsers({ url: p.url, user: p.user, password: secrets.get(p.id) })
+          : (await UI.server.call('sync', { panel: p.name })).rows).map(Logic.normalize);
+      const r = Store.applySync(rows, p.name, p.useDebt, p.name);
+      p.lastSync = Date.now(); Store.save();
+      UI.toast(`${p.name}: ${r.added.length} جديد، ${r.updated} محدّث`);
+    } catch (e) { Store.log('sync', `فشلت مزامنة ${p.name}: ${e.message}`); Store.save(); UI.toast(e.message); }
+    App.render();
+  }
+
+  const COLUMNS = [['', 'تجاهل'], ['name', 'الاسم'], ['firstname', 'الاسم الأول'], ['lastname', 'اللقب'], ['username', 'اليوزر'],
+    ['phone', 'الهاتف'], ['plan', 'الباقة'], ['price', 'السعر'], ['expiry', 'تاريخ الانتهاء'], ['debt', 'الدين'], ['ip', 'IP'], ['manager', 'المدير'], ['online', 'الاتصال']];
+
+  function importer() {
+    let table = Logic.readTable('');
+    const records = () => Logic.toRecords(table);
+    form('استيراد المشتركين',
+      `<label>اختر ملف Excel أو CSV<input type="file" id="file" accept=".xlsx,.csv,.txt,.tsv"></label>
+       <label>أو انسخ الجدول من صفحة اللوحة والصقه هنا<textarea name="text" id="f-text"></textarea></label>
+       <div id="map"></div>
+       <label style="display:flex;gap:8px"><input type="checkbox" name="useDebt" id="f-useDebt"> استبدل الديون المسجلة بديون الملف</label>
+       <p id="preview" class="sub"></p>`,
+      v => {
+        if (!records().some(r => r.username || r.phone)) return 'حدد عمود اليوزر أو الهاتف من القائمة';
+        const r = Store.applySync(records(), 'استيراد جدول', !!v.useDebt);
+        UI.toast(`${r.added.length} جديد، ${r.updated} محدّث، ${r.skipped} متروك`);
+      }, 'إضافة المشتركين');
+
+    const preview = () => {
+      const r = Logic.merge(Store.data.subs, records(), { useDebt: $('#f-useDebt').checked, newId: Store.uid });
+      $('#preview').textContent = table.rows.length ? `المعاينة: ${r.added.length} جديد، ${r.updated} تحديث، ${r.skipped} متروك` : '';
+    };
+    const columns = () => {
+      const sample = table.rows[table.header ? 1 : 0] || [];
+      $('#map').innerHTML = table.rows.length ? `<label style="display:flex;gap:8px"><input type="checkbox" id="header" ${table.header ? 'checked' : ''}> السطر الأول عناوين</label>
+        <h2>تأكد من الأعمدة</h2>${table.map.map((m, i) => UI.select('col' + i, esc(sample[i] || 'فارغ'), COLUMNS, m)).join('')}` : '';
+      table.map.forEach((_, i) => ($('#f-col' + i).onchange = e => { table.map[i] = e.target.value; preview(); }));
+      if ($('#header')) $('#header').onchange = e => { table.header = e.target.checked; columns(); };
+      preview();
+    };
+    const load = () => { table = Logic.readTable($('#f-text').value); columns(); };
+    $('#f-text').oninput = load;
+    $('#f-useDebt').onchange = preview;
+    $('#file').onchange = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        $('#f-text').value = /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : await file.text();
+        load();
+      } catch { $('#err').textContent = 'تعذرت قراءة الملف. احفظه بصيغة CSV أو الصق الجدول'; }
+    };
+  }
+
+  function panelImporter() {
+    form('استيراد لوحات',
+      '<p class="sub">كل لوحة في سطر: الاسم، النوع (sas أو mikrotik أو radius)</p><label>اللوحات<textarea name="text" id="f-text"></textarea></label>',
+      v => {
+        let added = 0;
+        for (const line of v.text.split(/\r?\n/)) {
+          const [name, type = 'sas'] = line.split(/[,،\t;]/).map(x => x.trim());
+          if (!name || Store.data.panels.some(p => p.name === name)) continue;
+          const t = type.toLowerCase();
+          Store.data.panels.push({ id: Store.uid(), name, type: ['sas', 'mikrotik', 'radius'].includes(t) ? t : 'sas', enabled: true, useDebt: false, lastSync: null });
+          added++;
+        }
+        if (!added) return 'لا توجد لوحة جديدة للإضافة';
+        Store.log('sync', `استيراد ${added} لوحة`); Store.save(); UI.toast(`أُضيفت ${added} لوحة`);
+      }, 'إضافة اللوحات');
+  }
+
+  Object.assign(actions, {
+    page: k => { page = k; logSub = logUser = ''; App.render(); scrollTo(0, 0); },
+    sync, import: importer, importPanels: panelImporter,
+    syncAll: async () => {
+      const list = Store.data.panels.filter(p => p.enabled);
+      if (!list.length) { UI.toast('لا توجد لوحة مفعّلة'); return; }
+      for (const p of list) await sync(p.id);
+    },
+    togglePanel: id => { const p = Store.data.panels.find(x => x.id === id); p.enabled = !p.enabled; Store.save(); App.render(); },
+    editPanel: id => panelForm(id),
+    delPanel: id => UI.confirmBox('حذف اللوحة؟ المشتركون يبقون.', () => {
+      const p = Store.data.panels.find(x => x.id === id);
+      if (p.via === 'server') UI.server.call('removePanel', { name: p.name }).catch(e => UI.toast(e.message));
+      secrets.set(id, null);
+      Store.data.panels = Store.data.panels.filter(x => x.id !== id); Store.save();
+    }),
+    sendAlert: async id => { await send(id); App.render(); },
+    copyAlert: id => UI.copy(Store.data.alerts.find(a => a.id === id).text),
+    markSent: id => { Object.assign(Store.data.alerts.find(a => a.id === id), { status: 'sent', error: '' }); Store.save(); App.render(); },
+    editUser: id => {
+      const u = Store.data.team.find(x => x.id === id) || { role: 'accountant' };
+      form(id ? 'تعديل موظف' : 'موظف جديد',
+        field('name', 'الاسم', u.name) + field('login', 'اسم الدخول', u.login) +
+        UI.select('role', 'الدور', Object.entries(Store.ROLES).map(([k, r]) => [k, r.label]), u.role) +
+        `<label class="check"><input type="checkbox" name="off" ${u.off ? 'checked' : ''}> الحساب معطل</label>` +
+        (id && id !== Store.user().id ? `<p><button type="button" class="danger" data-act="delUser" data-id="${id}">حذف الموظف</button></p>` : ''),
+        v => {
+          if (!v.name.trim()) return 'اكتب اسم الموظف';
+          const next = { ...u, ...v, off: !!v.off, perms: v.role === u.role ? u.perms : undefined };
+          if (id === Store.user().id && next.off) return 'لا يمكن تعطيل الحساب الحالي';
+          if (id && !hasManager(Store.data.team.map(x => (x.id === id ? next : x)))) return 'لازم يبقى حساب فعال يدير الفريق';
+          if (id) Object.assign(u, next); else Store.data.team.push({ ...next, id: Store.uid() });
+          Store.save();
+        });
+    },
+    editPerms: id => {
+      if (!Store.can('team')) return UI.toast('لا تملك صلاحية تعديل الفريق');
+      const u = Store.data.team.find(x => x.id === id), current = Store.perms(u);
+      form('صلاحيات ' + u.name, Object.entries(Store.MODULES).map(([k, t]) =>
+        UI.select(k, t, [['2', 'كامل'], ['1', 'قراءة'], ['0', 'ممنوع']], String(current[k]))).join(''),
+        v => {
+          const perms = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Number(x)]));
+          if (!hasManager(Store.data.team.map(x => (x.id === id ? { ...x, perms } : x)))) return 'لازم يبقى حساب فعال يدير الفريق';
+          u.perms = perms; Store.save();
+        });
+    },
+    userStats: id => {
+      const mine = Store.data.log.filter(l => l.userId === id);
+      const total = t => mine.filter(l => l.type === t).reduce((n, l) => n + (l.amount || 0), 0);
+      UI.modal('إحصائيات ' + Store.data.team.find(u => u.id === id).name, `<div class="kpis">
+        ${[['العمليات', mine.length], ['التجديدات', mine.filter(l => l.type === 'renew').length], ['التسديدات', Store.iqd(total('payment'))], ['الديون المضافة', Store.iqd(total('debt'))]]
+          .map(([t, v]) => `<div class="kpi"><span class="sub">${t}</span><b>${v}</b></div>`).join('')}</div>`);
+    },
+    delUser: id => UI.confirmBox('حذف الموظف؟ سجل عملياته يبقى.', () => {
+      const rest = Store.data.team.filter(u => u.id !== id);
+      if (!hasManager(rest)) return UI.toast('لازم يبقى حساب فعال يدير الفريق');
+      Store.data.team = rest; Store.save();
+    }),
+    switchUser: id => { Store.data.currentUser = id; Store.data.team.find(u => u.id === id).seen = Date.now(); Store.save(); page = ''; App.render(); },
+    userLog: id => showLog({ user: id }),
+    resetToggles: () => { for (const k of Object.keys(Store.ALERTS)) Store.data.toggles[k] = true; Store.scan(); App.render(); },
+    ignoreAll: () => { Store.data.alerts.forEach(a => { if (a.status !== 'sent') a.status = 'ignored'; }); Store.save(); App.render(); },
+    broadcast: () => {
+      const text = $('#f-msg').value.trim(), list = Store.data.subs.filter(AUDIENCE[$('#f-audience').value][1]);
+      if (!text || !list.length) return UI.toast('اكتب النص واختر مجموعة فيها مشتركين');
+      list.forEach(s => Store.queue('reminder', s, text));
+      Store.save(); page = 'alerts'; App.render();
+    },
+    cloudSetup: () => form('ربط Firebase', '<p class="sub">من Firebase: Project settings ثم Your apps، وانسخ كود firebaseConfig كاملاً</p><label>كود firebaseConfig<textarea name="config" id="f-config" dir="ltr" placeholder="apiKey: &quot;...&quot;, projectId: &quot;...&quot;"></textarea></label>',
+      v => { const c = Cloud.parseConfig(v.config); if (!c.apiKey || !c.projectId) return 'لم أجد apiKey و projectId في النص'; Cloud.setConfig(c); setTimeout(() => Cloud.start(), 0); }, 'ربط'),
+    cloudStart: () => Cloud.start(),
+    cloudSync: async () => { const n = await Cloud.sync(); UI.toast(Cloud.error || (n ? `وصل ${n} تحديث` : 'كل شيء محدّث')); App.render(); },
+    cloudOut: () => UI.confirmBox('تسجيل الخروج؟ تُمسح نسخة البيانات من هذا الجهاز وتبقى في القاعدة.', () => Cloud.logout()),
+    prices: () => {
+      const plans = [...new Set(Store.data.subs.map(s => s.plan).filter(Boolean))];
+      form('أسعار الباقات', plans.map((p, i) => field('p' + i, esc(p), Store.data.prices?.[p] ?? '', 'text', 'inputmode="numeric"')).join('') || '<p>لا توجد باقات بعد</p>',
+        v => { Store.data.prices ||= {}; plans.forEach((p, i) => (Store.data.prices[p] = Logic.toNumber(v['p' + i]) || 0)); Store.save(); });
+    },
+    print: () => window.print(),
+    copyLog: () => UI.copy(['التاريخ\tالنوع\tالتفاصيل\tالمبلغ\tالموظف',
+      ...filtered().map(l => [when(l.ts), TYPES[l.type], l.text, l.amount || '', l.userName].join('\t'))].join('\n')),
+    token: () => form('ربط الخادم', field('token', 'الرمز المكتوب في config.json', UI.server.token, 'password'), v => { connect(v.token.trim()); }),
+    backup: () => UI.copy(JSON.stringify(Store.data)),
+    restore: () => form('استعادة نسخة', '<label>الصق النسخة<textarea name="json" id="f-json"></textarea></label>',
+      v => { try { Store.restore(v.json); } catch { return 'النسخة غير صالحة'; } }, 'استعادة'),
+    reset: () => UI.confirmBox(Cloud.isActive() ? 'سيتم حذف كل البيانات من القاعدة ومن كل الأجهزة. متأكد؟' : 'سيتم مسح المشتركين والسجل والأجهزة واللوحات. متأكد؟', () => Store.reset())
+  });
+
+  return { render, panelForm, showLog, send, connect, goHome: () => (page = '') };
+})();
+</script>
+<script>
+// المالية: الوارد والمصاريف والصافي وصندوق كل موظف
+const Finance = (() => {
+  const { esc, icon, actions, field, form } = UI;
+  const CATS = ['رواتب', 'إيجار', 'كهرباء ومولدة', 'اشتراك الخط / السعات', 'معدات وأجهزة', 'كيبلات وصيانة', 'نقل ووقود', 'أخرى'];
+  const PERIODS = { today: 'اليوم', week: 'آخر 7 أيام', month: 'هذا الشهر', last: 'الشهر الماضي', all: 'الكل' };
+  let period = 'month';
+  const sum = a => a.reduce((t, x) => t + (x.amount || 0), 0);
+  const when = ts => new Date(ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+
+  function range() {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const m = new Date(t.getFullYear(), t.getMonth(), 1).getTime();
+    if (period === 'today') return [t.getTime(), Infinity];
+    if (period === 'week') return [t.getTime() - 6 * Logic.DAY, Infinity];
+    if (period === 'month') return [m, Infinity];
+    if (period === 'last') return [new Date(t.getFullYear(), t.getMonth() - 1, 1).getTime(), m];
+    return [0, Infinity];
+  }
+  function pick() {
+    const [a, b] = range(), inside = x => x.ts >= a && x.ts < b;
+    const { log, expenses, subs } = Store.data;
+    return {
+      pays: log.filter(l => l.type === 'payment' && inside(l)),
+      debts: log.filter(l => l.type === 'debt' && inside(l)),
+      renews: log.filter(l => l.type === 'renew' && l.amount && inside(l)),
+      exps: (expenses || []).filter(inside),
+      subs
+    };
+  }
+
+  function render() {
+    if (!Store.sees('money')) return { title: 'المالية', top: '', html: '<p class="sub">لا تملك صلاحية عرض المالية</p>' };
+    const can = Store.can('money');
+    const { pays, debts, renews, exps, subs } = pick();
+    const income = sum(pays), spent = sum(exps), net = income - spent;
+    const owed = subs.reduce((t, s) => t + Math.max(0, s.debt || 0), 0);
+    const credit = subs.reduce((t, s) => t + Math.max(0, -(s.debt || 0)), 0);
+    const kpi = (t, v, c = '') => `<div class="kpi"><span class="sub">${t}</span><b class="${c}">${v}</b></div>`;
+
+    const cats = {};
+    exps.forEach(e => (cats[e.category] = (cats[e.category] || 0) + e.amount));
+    const people = Store.data.team.map(u => {
+      const got = sum(pays.filter(p => p.userId === u.id)), out = sum(exps.filter(e => e.userId === u.id));
+      return { u, got, out, hold: got - out };
+    }).filter(x => x.got || x.out);
+    const debtors = subs.filter(s => s.debt > 0).sort((a, b) => b.debt - a.debt).slice(0, 10);
+
+    return {
+      title: 'المالية',
+      top: can ? `<button class="primary" data-act="addExpense">${icon('plus')} مصروف</button>` : '',
+      html: `<div class="chips">${Object.entries(PERIODS).map(([k, t]) => `<button class="${k === period ? 'on' : ''}" data-act="finPeriod" data-id="${k}">${t}</button>`).join('')}</div>
+        <div class="hero"><small>صافي ${PERIODS[period]} (الوارد − المصاريف)</small><b>${Store.iqd(net)}</b>
+          <div style="display:flex;gap:24px;margin-top:12px"><div><small>الوارد</small>${Store.iqd(income)}</div><div><small>المصاريف</small>${Store.iqd(spent)}</div></div></div>
+        <div class="kpis">
+          ${kpi('عدد التسديدات', pays.length, 'ok')}${kpi('قيمة التجديدات', Store.iqd(sum(renews)))}
+          ${kpi('ديون أضيفت', Store.iqd(sum(debts)), 'warn')}${kpi('عدد المصاريف', exps.length)}
+          ${kpi('الديون المستحقة الآن', Store.iqd(owed), 'bad')}${kpi('أرصدة المشتركين', Store.iqd(credit))}</div>
+
+        <h2>الصندوق حسب الموظف</h2>
+        <div class="list">${people.map(x => `<div class="row"><div class="grow"><b>${esc(x.u.name)}</b>
+            <div class="sub">استلم ${Store.iqd(x.got)} · صرف ${Store.iqd(x.out)}</div></div>
+            <div style="text-align:center"><div class="sub">بذمته</div><b class="num ${x.hold < 0 ? 'bad' : 'ok'}">${Store.iqd(x.hold)}</b></div></div>`).join('')
+          || '<div class="row sub">لا توجد حركة في هذه الفترة</div>'}</div>
+
+        <h2>المصاريف حسب النوع</h2>
+        <div class="list">${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="row"><span class="grow">${esc(c)}</span>
+            <span class="sub">${spent ? Math.round(n / spent * 100) : 0}%</span><b class="num">${Store.iqd(n)}</b></div>`).join('')
+          || '<div class="row sub">لا توجد مصاريف</div>'}</div>
+
+        <h2>المصاريف</h2>
+        <div class="list">${exps.slice(0, 200).map(e => `<div class="row"><span class="ico c6">${icon('finance')}</span>
+            <div class="grow"><b>${esc(e.category)}</b>${e.note ? `<div class="sub">${esc(e.note)}</div>` : ''}<div class="sub">${when(e.ts)} · ${esc(e.userName)}</div></div>
+            <b class="num bad">${Store.iqd(e.amount)}</b>
+            ${can ? `<button class="danger" data-act="delExpense" data-id="${e.id}" aria-label="حذف">حذف</button>` : ''}</div>`).join('')
+          || `<div class="row sub">لا توجد مصاريف في هذه الفترة${can ? '. سجّل أول مصروف من زر «مصروف» في الأعلى' : ''}</div>`}</div>
+
+        <h2>أكبر المديونين</h2>
+        <div class="list">${debtors.map(s => `<div class="row tap" tabindex="0" role="button" data-act="open" data-id="${s.id}">
+            <span class="grow"><b>${esc(s.name)}</b><div class="sub" dir="auto">${esc(s.username || s.phone || '')}</div></span>
+            <b class="num bad">${Store.iqd(s.debt)}</b></div>`).join('') || '<div class="row sub">لا يوجد مديونون</div>'}</div>
+
+        <div class="actions"><button data-act="copyFinance">نسخ التقرير كجدول</button>${App.canPrint ? `<button data-act="print">${icon('file')} تصدير PDF</button>` : ''}</div>`
+    };
+  }
+
+  Object.assign(actions, {
+    finPeriod: k => { period = k; App.render(); },
+    addExpense: () => {
+      if (!Store.can('money')) return UI.toast('لا تملك صلاحية المالية');
+      const t = new Date(), today = new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+      form('مصروف جديد',
+        field('amount', 'المبلغ (د.ع)', '', 'text', 'inputmode="numeric"') +
+        UI.select('category', 'النوع', CATS.map(c => [c, c]), CATS[0]) +
+        field('note', 'ملاحظة (اختياري)') + field('date', 'التاريخ', today, 'date'),
+        v => {
+          const n = Logic.toNumber(v.amount);
+          if (!n || n <= 0) return 'أدخل مبلغاً أكبر من صفر';
+          const ts = !v.date || v.date === today ? Date.now() : Logic.parseDate(v.date);
+          if (!ts) return 'تحقق من التاريخ';
+          if (ts > Date.now() + Logic.DAY) return 'لا يمكن تسجيل مصروف بتاريخ قادم';
+          Store.addExpense({ amount: n, category: v.category, note: v.note.trim(), ts });
+          UI.toast('تم تسجيل المصروف');
+        }, 'تسجيل');
+    },
+    delExpense: id => UI.confirmBox('حذف هذا المصروف؟', () => Store.removeExpense(id)),
+    copyFinance: () => {
+      const { pays, exps } = pick();
+      const rows = [['التاريخ', 'النوع', 'التفاصيل', 'المبلغ', 'الموظف'].join('\t'),
+        ...pays.map(p => [when(p.ts), 'وارد', p.subName || p.text, p.amount, p.userName].join('\t')),
+        ...exps.map(e => [when(e.ts), 'مصروف', e.category + (e.note ? ' - ' + e.note : ''), -e.amount, e.userName].join('\t')),
+        ['', '', 'الصافي', sum(pays) - sum(exps), ''].join('\t')];
+      UI.copy(rows.join('\n'));
+    }
+  });
+  return { render };
+})();
+</script>
+<script>
+const App = (() => {
+  const { $, icon } = UI;
+  const screens = { subs: ['المشتركين', Subscribers], finance: ['المالية', Finance], devices: ['الأجهزة', Devices], stats: ['الإحصائيات', Stats], more: ['المزيد', More] };
+  // فتح الشاشة من الرابط مثل #finance
+  const fromHash = () => { const h = location.hash.slice(1); return screens[h] ? h : null; };
+  let current = fromHash() || 'subs';
+  // الطباعة لا تعمل داخل الصفحة المنشورة (إطار معزول)
+  const canPrint = !window.ISP_EMBEDDED;
+
+  function render() {
+    const view = screens[current][1].render();
+    const theme = Store.data.theme;
+    if (theme) document.documentElement.dataset.theme = theme;
+    $('#top').innerHTML = `<h1>${view.title}</h1>${view.top}`;
+    $('#view').innerHTML =
+      (Store.data.demo ? '<div class="note">البيانات الحالية أمثلة. للبدء ببياناتك: المزيد ← الإعدادات ← مسح.</div>' : '') +
+      (Cloud.error ? `<div class="note bad">${UI.esc(Cloud.error)}. سيُعاد الحفظ تلقائياً.</div>` : '') +
+      (Store.saveFailed ? '<div class="note bad">المتصفح يمنع الحفظ. خذ نسخة احتياطية قبل الإغلاق.</div>' : '') + view.html;
+    $('#nav').innerHTML = Object.entries(screens).map(([k, [t]]) =>
+      `<button class="${k === current ? 'on' : ''}" data-act="nav" data-id="${k}">${icon(k)}${t}</button>`).join('');
+    view.after?.();
+  }
+
+  const mark = k => { try { history.replaceState(null, '', '#' + k); } catch {} };
+  UI.actions.nav = k => { current = k; mark(k); if (k === 'more') More.goHome(); render(); scrollTo(0, 0); };
+  addEventListener('hashchange', () => { const h = fromHash(); if (h && h !== current) { current = h; UI.close(); render(); } });
+  UI.actions.theme = () => {
+    const dark = Store.data.theme ? Store.data.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    Store.data.theme = dark ? 'light' : 'dark'; Store.save(); render();
+  };
+
+  const open = k => { current = k; mark(k); render(); scrollTo(0, 0); };
+  return { render, open, canPrint };
+})();
+Store.scan();
+App.render();
+if (!window.ISP_EMBEDDED && location.protocol.startsWith('http') && location.hash.length > 16) {
+  const token = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname);
+  More.connect(token);
+}
+setInterval(() => Store.scan(), 60000);
+Cloud.start();
+</script>
