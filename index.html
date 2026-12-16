@@ -535,6 +535,23 @@ const Store = (() => {
       last = res.last_page || 1;
       rows.push(...res.data.map(toRow));
     }
+    // IP الجلسة للمتصلين الآن (المشتركون بدون IP ثابت). لو فشل لا يوقف المزامنة
+    try {
+      const ips = new Map();
+      for (let page = 1, last = 1; page <= last && page <= 100; page++) {
+        const res = await post('index/online', { page, count: 500, sortBy: 'username', direction: 'asc', search: '' }, token);
+        if (!Array.isArray(res.data)) break;
+        last = res.last_page || 1;
+        for (const o of res.data) {
+          const ip = o.framedipaddress || o.framed_ip_address || o.framedip || o.ip_address || o.ipaddress || '';
+          if (o.username && ip) ips.set(String(o.username).toLowerCase(), ip);
+        }
+      }
+      for (const r of rows) {
+        const ip = ips.get(String(r.username || '').toLowerCase());
+        if (ip) { r.online = true; if (!r.ip) r.ip = ip; }
+      }
+    } catch {}
     return rows;
   }
 
