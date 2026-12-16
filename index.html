@@ -355,7 +355,7 @@ const Store = (() => {
     }
     // خلل الكيبل: تنبيه عند 10 أو أقل، وإشعار عند عودة السرعة
     data.lanBad ||= {};
-    const targets = [...data.subs.map(s => [s, lanOf(s), s]), ...data.devices.map(d => [d, d.lanSpeed, null])];
+    const targets = [...data.subs.map(s => [s, lanOf(s), s]), ...data.devices.map(d => { const n = nano(d); return [d, n && n.ok ? (n.plugged === false ? 0 : n.lanSpeed ?? n.lan) : d.lanSpeed, null]; })];
     for (const [item, speed, s] of targets) {
       if (speed == null || !data.toggles.lan) continue;
       if (speed <= 10 && !data.lanBad[item.id]) {
@@ -605,7 +605,7 @@ const UI = (() => {
     m.hidden = false; m.scrollTop = 0;
   }
   let locked = false;
-  const close = () => { if (locked) return; $('#modal').hidden = true; $('#modal').innerHTML = ''; };
+  const close = () => { if (locked) return; $('#modal').hidden = true; $('#modal').innerHTML = ''; typeof Cloud !== 'undefined' && Cloud.fast(false); };
 
   const field = (name, label, value = '', type = 'text', extra = '') =>
     `<label>${label}<input name="${name}" id="f-${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
@@ -881,6 +881,23 @@ const Cloud = (() => {
     }
   }
   const fn = async () => { throw new Error('هذه الميزة تحتاج تشغيل الخادم المرفق'); };
+  // القراءة المباشرة: نطلب من قارئ النانو قراءة جهاز واحد كل 4 ثواني لمدة 3 دقائق
+  let liveId = '', liveAt = 0, fastTimer = null;
+  async function live(id) {
+    if (!active || !id) return false;
+    if (id === liveId && Date.now() - liveAt < 120000) return true;
+    liveId = id; liveAt = Date.now();
+    const data = JSON.stringify({ id, until: Date.now() + 180000 });
+    const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('live', 'req'), fields: {
+      collection: { stringValue: 'live' }, id: { stringValue: 'req' }, data: { stringValue: data }, deleted: { booleanValue: false } } },
+      updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }).catch(() => null);
+    return !!r?.ok;
+  }
+  function fast(on) {
+    clearInterval(fastTimer); fastTimer = null;
+    if (on && active) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
+    if (!on) liveId = '';
+  }
   function logout() { clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); location.reload(); }
   // يقبل لصق كود firebaseConfig كما هو من Firebase
   const parseConfig = text => {
@@ -889,7 +906,7 @@ const Cloud = (() => {
   };
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
-  return { configured, isActive: () => active, waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll,
+  return { configured, isActive: () => active, waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -1017,12 +1034,13 @@ const Subscribers = (() => {
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><span class="grow"></span>
        ${top('debt', 'money', 'إضافة دين', money)}${top('remind', 'bell', 'تذكير')}${top('note', 'note', 'ملاحظة', Store.can('edit'))}
        ${top('subLog', 'history', 'سجل المشترك', Store.sees('log'))}${top('subMenu', 'dots', 'المزيد')}`);
+    goLive(s);
   }
 
   // بطاقة النانو في ملف المشترك
   function nanoBox(s) {
     const n = Store.nano(s);
-    if (!s.nanoIp && !n) return '';
+    if (!s.nanoIp && !s.ip && !n) return '';
     const line = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}" dir="auto">${v}</span></div>`;
     const ip = s.nanoIp || n?.ip || '';
     const sig = n?.signal, q = n?.ccq;
@@ -1030,14 +1048,27 @@ const Subscribers = (() => {
     const lan = Store.lanOf(s);
     const cable = !n?.ok ? '--' : n.plugged === false ? 'مفصول' : lan != null && lan <= 10 ? `ضعيف (${lan} ميغابت)` : 'سليم';
     const when = n?.ts ? new Date(n.ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : 'لم يُقرأ بعد';
-    return `<h2>النانو</h2><div class="list">
+    const isLive = typeof Cloud !== 'undefined' && Cloud.liveId === s.id;
+    return `<div id="nanobox"><h2>النانو ${isLive ? '<span class="badge bad">🔴 مباشر</span>' : ''}</h2><div class="list">
       <div class="row"><span class="grow sub">IP النانو</span><span dir="ltr">${esc(ip || '-')}</span>
         ${ip ? `<a class="btn" href="http://${esc(ip)}" target="_blank" rel="noopener">فتح الصفحة</a>` : ''}</div>
       ${line('الحالة', !n ? 'بانتظار القراءة' : n.ok ? 'يستجيب' : 'لا يستجيب' + (n.error ? ' · ' + esc(n.error) : ''), !n ? 'sub' : n.ok ? 'dot ok' : 'dot bad')}
       ${n?.ok ? line('الإشارة Signal', sig != null ? `${sig} dBm` : '--', sigClass) + line('CCQ', q != null ? `${q}%` : '--', q == null ? '' : q >= 80 ? 'ok' : q >= 60 ? 'warn' : 'bad')
         + line('سرعة LAN', lan != null ? `${lan} ميغابت${n.duplex === false ? ' (Half)' : ''}` : '--') + line('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')
         + (n.model ? line('الموديل', esc(n.model)) : '') + (n.ap ? line('السكتر', esc(n.ap)) : '') : ''}
-      ${line('آخر قراءة', when, 'sub')}</div>`;
+      ${line('آخر قراءة', when, 'sub')}</div></div>`;
+  }
+  // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
+  function goLive(s) {
+    if (!Cloud.isActive() || !(s.nanoIp || s.ip)) return;
+    Cloud.live(s.id); Cloud.fast(true);
+    const tick = setInterval(() => {
+      const box = document.getElementById('nanobox');
+      if (UI.$('#modal').hidden || !box || box.dataset.sub !== s.id) { clearInterval(tick); return; }
+      Cloud.live(s.id);
+      const fresh = Store.sub(s.id); if (fresh) { box.outerHTML = nanoBox(fresh); document.getElementById('nanobox').dataset.sub = s.id; }
+    }, 4000);
+    setTimeout(() => { const b = document.getElementById('nanobox'); if (b) b.dataset.sub = s.id; }, 0);
   }
 
   function editor(id) {
@@ -1128,46 +1159,60 @@ const Subscribers = (() => {
 const Devices = (() => {
   const { esc, icon, actions, field, form } = UI;
   const TABS = { ping: 'Ping', switch: 'Switch', link: 'Link', sector: 'Sector' };
+  const BRANDS = [['auto', 'تلقائي'], ['ubnt', 'Ubiquiti (UBNT)'], ['mikrotik', 'MikroTik']];
   const STATS = [['rx', 'Rx'], ['tx', 'Tx'], ['lanSpeed', 'Ethernet'], ['noise', 'Noise'], ['uptime', 'Uptime'], ['signal', 'Signal']];
   const NUMS = [['ports', 'عدد المنافذ'], ['clients', 'Clients'], ['ccq', 'CCQ %'], ['signal', 'Signal (dBm)'], ['noise', 'Noise (dBm)'], ['rx', 'Rx (Mbps)'], ['tx', 'Tx (Mbps)'], ['lanSpeed', 'Ethernet (Mbps)']];
-  let tab = 'sector', only = '';
+  let tab = 'sector', only = '', liveStop = null;
+  const when = ts => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  // القراءة التلقائية من قارئ النانو تتقدم على المكتوب يدوياً
+  const reading = d => Store.nano(d);
+  const val = (d, k) => { const n = reading(d); return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
+  const up = d => { const n = reading(d); return n ? n.ok : d.status; };
 
   function render() {
     const list = Store.data.devices.filter(d => d.type === tab)
-      .filter(d => !only || (only === 'up' ? d.status : d.status === false));
+      .filter(d => !only || (only === 'up' ? up(d) === true : up(d) === false));
     const can = Store.can('devices');
     return {
       title: 'الأجهزة',
       top: `<select class="pill" id="only" style="flex:0 0 auto" aria-label="تصفية">${[['', 'الكل'], ['up', 'يستجيب'], ['down', 'لا يستجيب']]
         .map(([v, t]) => `<option value="${v}" ${v === only ? 'selected' : ''}>${t}</option>`).join('')}</select>`,
       html: `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-act="devTab" data-id="${k}">${t}</button>`).join('')}</div>
-        ${list.map(d => `<div class="hero">
+        ${list.map(d => {
+          const n = reading(d), host = String(d.ip || '').split(':')[0];
+          const state = n ? (n.ok ? `يستجيب · آخر قراءة ${when(n.ts)}` : `لا يستجيب · ${esc(n.error || '')}`)
+            : d.status == null ? 'بانتظار قارئ النانو' : d.status ? `يستجيب ${d.latency ?? ''} ms` : 'لا يستجيب';
+          const brand = (BRANDS.find(b => b[0] === (d.brand || 'auto')) || BRANDS[0])[1];
+          return `<div class="hero" ${n && !n.ok ? 'style="background:linear-gradient(150deg,#9a4a42,#7a332c)"' : ''}>
             <div style="display:flex;gap:8px;align-items:start">
               <div class="grow"><b>${esc(d.name)}</b><span dir="ltr">${esc(d.ip)}</span>
-                <small>${d.status == null ? 'لم يُفحص بعد' : d.status ? `يستجيب ${d.latency ?? ''} ms` : 'لا يستجيب'}${d.ports != null ? ` · ${d.ports} منفذ` : ''}</small></div>
-              <button class="square" data-act="ping" data-id="${d.id}" aria-label="فحص">${icon('refresh')}</button>
-              <a class="btn" href="http://${esc(d.ip)}" target="_blank" rel="noopener" aria-label="صفحة الجهاز">${icon('home')}</a>
+                <small>${state}</small><small>${esc(n?.model || brand)}</small></div>
+              <button class="square" data-act="ping" data-id="${d.id}" aria-label="مباشر" title="قراءة مباشرة">${Cloud.liveId === d.id ? '🔴' : icon('refresh')}</button>
+              <a class="btn" href="http://${esc(host)}" target="_blank" rel="noopener" aria-label="صفحة الجهاز">${icon('home')}</a>
               ${can ? `<button class="square" data-act="editDev" data-id="${d.id}" aria-label="تعديل">${icon('gear')}</button>` : ''}
             </div>
-            <div style="display:flex;gap:24px;margin-top:14px"><div><b>${d.clients ?? '--'}</b><small>Clients</small></div><div><b>${d.ccq ?? '--'}</b><small>CCQ</small></div></div>
+            <div style="display:flex;gap:24px;margin-top:14px"><div><b>${esc(val(d, 'clients') ?? '--')}</b><small>Clients</small></div><div><b>${esc(val(d, 'ccq') ?? '--')}</b><small>CCQ</small></div></div>
           </div>
-          <div class="stats">${STATS.map(([k, t]) => `<div><b dir="ltr">${esc(d[k] ?? '--')}</b>${t}</div>`).join('')}</div>`).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
-        <div class="note">Ping يحتاج تشغيل الخادم المرفق. باقي القراءات تُدخل يدوياً، ولا تُقرأ من الجهاز.</div>
+          <div class="stats">${STATS.map(([k, t]) => `<div><b dir="ltr">${esc(val(d, k) ?? '--')}</b>${t}</div>`).join('')}</div>`;
+        }).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
+        <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
         ${can ? `<button class="fab" data-act="addDev">${icon('plus')} إضافة</button>` : ''}`,
       after: () => (UI.$('#only').onchange = e => { only = e.target.value; App.render(); })
     };
   }
 
   function editor(id) {
-    const d = Store.data.devices.find(x => x.id === id) || { type: tab };
+    const d = Store.data.devices.find(x => x.id === id) || { type: tab, brand: 'auto' };
     form(id ? 'تعديل جهاز' : 'جهاز جديد',
-      UI.select('type', 'النوع', Object.entries(TABS), d.type) + field('name', 'الاسم', d.name) + field('ip', 'عنوان IP', d.ip) +
+      UI.select('type', 'النوع', Object.entries(TABS), d.type) + UI.select('brand', 'الشركة', BRANDS, d.brand || 'auto') +
+      field('name', 'الاسم', d.name) + field('ip', 'عنوان IP (ويا المنفذ إذا مختلف، مثل 10.0.0.5:8728)', d.ip, 'text', 'dir="ltr"') +
+      '<p class="sub">الخانات التالية اختيارية: إذا القارئ شغال تتعبأ تلقائياً.</p>' +
       NUMS.map(([n, l]) => field(n, l, d[n] ?? '', 'text', 'inputmode="decimal"')).join('') + field('uptime', 'Uptime', d.uptime) +
       (id ? `<p><button type="button" class="danger" data-act="delDev" data-id="${id}">حذف الجهاز</button></p>` : ''),
       v => {
         if (!v.name.trim()) return 'الاسم مطلوب';
-        if (!/^[0-9a-fA-F.:]+$/.test(v.ip.trim())) return 'اكتب عنوان IP صحيحاً';
-        v.ip = v.ip.trim();
+        if (!/^[0-9a-zA-Z.:-]+$/.test(v.ip.trim())) return 'اكتب عنوان IP صحيحاً';
+        v.ip = Logic.digits(v.ip).trim();
         for (const [k] of NUMS) v[k] = Logic.toNumber(v[k]);
         v.uptime = v.uptime.trim() || null;
         if (id) Object.assign(Store.data.devices.find(x => x.id === id), v);
@@ -1182,11 +1227,11 @@ const Devices = (() => {
     editDev: editor,
     delDev: id => UI.confirmBox('حذف هذا الجهاز؟', () => { Store.data.devices = Store.data.devices.filter(d => d.id !== id); Store.save(); }),
     ping: async id => {
-      const d = Store.data.devices.find(x => x.id === id);
-      try {
-        const r = await UI.server.call('ping', { host: d.ip });
-        d.status = r.alive; d.latency = r.ms; Store.save(); App.render();
-      } catch (e) { UI.toast(e.message); }
+      if (!Cloud.isActive()) return UI.toast('القراءات تصل من برنامج قارئ النانو');
+      if (Cloud.liveId === id) { Cloud.fast(false); App.render(); return UI.toast('أُوقفت القراءة المباشرة'); }
+      await Cloud.live(id); Cloud.fast(true); App.render();
+      UI.toast('🔴 قراءة مباشرة كل 4 ثواني لمدة 3 دقائق');
+      clearTimeout(liveStop); liveStop = setTimeout(() => { Cloud.fast(false); App.render(); }, 180000);
     }
   });
   return { render };
@@ -1811,7 +1856,7 @@ const App = (() => {
   }
 
   const mark = k => { try { history.replaceState(null, '', '#' + k); } catch {} };
-  UI.actions.nav = k => { current = k; mark(k); if (k === 'more') More.goHome(); render(); scrollTo(0, 0); };
+  UI.actions.nav = k => { if (k !== current) Cloud.fast(false); current = k; mark(k); if (k === 'more') More.goHome(); render(); scrollTo(0, 0); };
   addEventListener('hashchange', () => { const h = fromHash(); if (h && h !== current) { current = h; UI.close(); render(); } });
   UI.actions.theme = () => {
     const dark = Store.data.theme ? Store.data.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
