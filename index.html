@@ -39,6 +39,11 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none
 input.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0}
 input.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:var(--mute)}
 input.switch:checked{background:var(--sw,var(--accent))}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin-bottom:8px}
+.swatch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;position:relative}
+.swatch i{width:38px;height:38px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 3px rgba(255,255,255,.35)}
+.swatch.on{border-color:var(--c)}.swatch.on i::after{content:'✓';display:flex;height:100%;align-items:center;justify-content:center;color:#fff;font-weight:700;font-style:normal}
+.swatch input{position:absolute;inset:0;opacity:0;cursor:pointer}
 input.switch:checked::after{inset-inline-start:26px;background:#fff}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
 .chips button{white-space:nowrap}
@@ -762,7 +767,7 @@ const Cloud = (() => {
   const snapshot = d => {
     const m = new Map();
     for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(it));
-    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, tgToken: d.tgToken || '', waPhone: d.waPhone || '' }));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', waPhone: d.waPhone || '' }));
     m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
     return m;
   };
@@ -799,7 +804,7 @@ const Cloud = (() => {
       if (ARR.includes(r.collection)) {
         const arr = (d[r.collection] ||= []), i = arr.findIndex(x => x.id === r.id);
         if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.data; else arr.push(r.data);
-      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, tgToken: r.data.tgToken || '', waPhone: r.data.waPhone || '' });
+      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, tgToken: r.data.tgToken || '', tgRelay: r.data.tgRelay || '', waPhone: r.data.waPhone || '' });
       else if (r.collection === 'meta' && !r.deleted) { d.meta ||= {}; d.meta[r.id] = r.data; }
       else if (r.collection === 'state' && !r.deleted) Object.assign(d, { sent: r.data.sent || {}, lanBad: r.data.lanBad || {} });
       if (norm(r.updated_at) > norm(since)) since = r.updated_at;
@@ -1414,7 +1419,7 @@ const More = (() => {
         <div class="card"><label class="row" style="border:0;padding-inline:0"><b class="grow">تيليجرام</b>${sw('chTg', ch.tg !== false)}</label>
           ${ch.tg !== false ? `<div class="card" style="margin:6px 0 0">
             <b>تيليجرام ${tgState === 'ok' ? 'متصل' : 'غير متصل'} ${dot(tgState === 'ok')}</b>
-            <div class="sub">${tgState === 'ok' ? `تصل التنبيهات عبر @${esc(a.tg.username)} في محادثة خاصة لكل مشترك.` : tgState === 'error' ? '✗ ' + esc(a.tg.error) + ' · تأكد من التوكن'
+            <div class="sub">${tgState === 'ok' ? `تصل التنبيهات عبر @${esc(a.tg.username)} في محادثة خاصة لكل مشترك.` : tgState === 'error' ? '✗ ' + esc(a.tg.error)
               : tgState === 'connecting' ? 'يتصل بالبوت…' : d.tgToken ? 'بانتظار القارئ…' : 'اضغط «ربط البوت» والصق التوكن'}</div>
             ${can ? `<button class="wide ${tgState === 'ok' ? '' : 'primary'}" data-act="tgSetup">${icon('send')} ${tgState === 'ok' ? 'تغيير البوت' : 'ربط البوت'}</button>` : ''}
             <div class="row" style="padding-inline:0;border:0"><b class="grow">منضمين الآن</b><span><b style="font-size:26px;color:#3b82c4">${joined}</b> / ${subs.length}</span></div>
@@ -1488,6 +1493,17 @@ const More = (() => {
         }).join('')}
         <div class="note">الصلاحيات تنظّم الواجهة على هذا الجهاز فقط. الحماية الحقيقية تحتاج تسجيل دخول على خادم.</div>`
     }),
+    look: () => ({
+      title: 'الألوان والمظهر', top: back,
+      html: `<h2>لون التطبيق</h2><div class="swatches">${Object.entries(App.PALETTES).map(([k, p]) =>
+          `<button class="swatch ${App.colorKey() === k ? 'on' : ''}" data-act="setColor" data-id="${k}" style="--c:${p[1]}"><i></i><span>${p[0]}</span></button>`).join('')}
+          <label class="swatch ${App.colorKey() === 'custom' ? 'on' : ''}" style="--c:${esc(Store.data.colorCustom || '#2f6b5f')}"><i></i><span>لون خاص</span><input type="color" id="customColor" value="${esc(Store.data.colorCustom || '#2f6b5f')}"></label></div>
+        <h2>الوضع</h2><div class="list">
+          ${[['', 'تلقائي حسب الموبايل'], ['light', 'نهاري'], ['dark', 'ليلي']].map(([v, t]) =>
+            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v || 'auto'}"><span class="grow">${t}</span>${(Store.data.theme || '') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
+        <div class="note">اللون ينحفظ على هذا الموبايل.</div>`,
+      after: () => { const c = $('#customColor'); if (c) c.oninput = () => { Store.data.colorCustom = c.value; Store.data.color = 'custom'; App.applyColor(); }; if (c) c.onchange = () => { Store.save(); App.render(); }; }
+    }),
     account: () => ({
       title: 'حسابي', top: back,
       html: `<div class="list"><div class="row"><span class="ico c1">${icon('user')}</span><span class="grow"><b>${esc(Store.user().name)}</b><div class="sub">${Store.ROLES[Store.user().role].label}</div></span></div>
@@ -1542,6 +1558,7 @@ const More = (() => {
     const group = items => items.join('') ? `<div class="list">${items.join('')}</div>` : '';
     return { title: 'المزيد', top: '', html: group([
         item('account', 'حسابي', 'user', 'c1'),
+        item('look', 'الألوان والمظهر', 'spark', 'c3'),
         item('panels', 'اللوحات', 'panel', 'c2'),
         Store.sees('log') ? item('log', 'سجل العمليات', 'history', 'c2') : '',
         Store.sees('log') ? item('log', App.canPrint ? 'تصدير ملف PDF' : 'تصدير السجل', 'file', 'c3') : ''
@@ -1812,13 +1829,17 @@ const More = (() => {
         ١. افتح تيليجرام وابحث عن <b dir="ltr">@BotFather</b> واكتب له <b dir="ltr">/newbot</b><br>
         ٢. اكتب اسم للبوت، وبعده يوزر ينتهي بـ <b dir="ltr">bot</b><br>
         ٣. يعطيك <b>توكن</b> طويل، انسخه والصقه هنا</div>` +
-      field('token', 'توكن البوت', Store.data.tgToken || '', 'text', 'dir="ltr" autocomplete="off" placeholder="123456789:ABC..."'),
+      field('token', 'توكن البوت', Store.data.tgToken || '', 'text', 'dir="ltr" autocomplete="off" placeholder="123456789:ABC..."') +
+      field('relay', 'رابط الوسيط (إذا تيليجرام محجوب عندك، وإلا اتركه فارغ)', Store.data.tgRelay || '', 'text', 'dir="ltr" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"'),
       v => {
         // يقبل لو انلصقت الرسالة كلها أو بيها مسافات/أسطر: يطلع التوكن منها
         const src = (v.token || '').replace(/[‎‏‪-‮⁦-⁩]/g, '');
         const m = src.match(/\d{6,}:[A-Za-z0-9_-]{30,}/) || src.replace(/\s+/g, '').match(/\d{6,}:[A-Za-z0-9_-]{35}/);
         const t = m ? m[0] : '';
         if (!t) return 'التوكن غير صحيح، انسخه كامل من BotFather';
+        const rel = (v.relay || '').trim();
+        if (rel && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(rel)) return 'رابط الوسيط لازم يبدي بـ https://script.google.com';
+        Store.data.tgRelay = rel;
         Store.data.tgToken = t; (Store.data.channels ||= { wa: true, tg: true }).tg = true; Store.save();
         UI.toast('انرسل للقارئ، خلال ثواني يتصل البوت');
       }, 'ربط'),
@@ -2060,13 +2081,40 @@ const App = (() => {
   const mark = k => { try { history.replaceState(null, '', '#' + k); } catch {} };
   UI.actions.nav = k => { if (k !== current) Cloud.fast(false); current = k; mark(k); if (k === 'more') More.goHome(); render(); scrollTo(0, 0); };
   addEventListener('hashchange', () => { const h = fromHash(); if (h && h !== current) { current = h; UI.close(); render(); } });
+  // ألوان التطبيق: [الاسم، اللون الأساسي، الثانوي، الأساسي بالليلي، الثانوي بالليلي]
+  const PALETTES = {
+    green: ['أخضر', '#2f6b5f', '#468a7b', '#3f8b7b', '#2c675b'],
+    teal: ['فيروزي', '#0e7681', '#2a97a1', '#2aa9b4', '#13707a'],
+    blue: ['أزرق', '#1f5fa8', '#3b7cc4', '#4a8edb', '#285c9a'],
+    navy: ['كحلي', '#22346b', '#3a4f8f', '#5a72c2', '#2f437f'],
+    purple: ['بنفسجي', '#5b3fa0', '#7a5cc0', '#8f73d6', '#5d4699'],
+    pink: ['وردي', '#a3306b', '#c24f88', '#d9679e', '#93305f'],
+    red: ['أحمر', '#b3261e', '#cf4a40', '#e2655b', '#9b2b24'],
+    orange: ['برتقالي', '#b8520b', '#d7742c', '#e88748', '#a04b12'],
+    gold: ['ذهبي', '#86691a', '#a68731', '#c8a448', '#7a6122'],
+    gray: ['رمادي', '#3e4955', '#5a6674', '#7c8999', '#4a5562']
+  };
+  const mix = (hex, t) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, f = x => Math.round(x + (t > 0 ? (255 - x) * t : x * t)).toString(16).padStart(2, '0'); return '#' + f(r) + f(g) + f(b); };
+  const colorKey = () => Store.data.color === 'custom' && Store.data.colorCustom ? 'custom' : PALETTES[Store.data.color] ? Store.data.color : 'green';
+  function applyColor() {
+    const k = colorKey();
+    const p = k === 'custom' ? ['', Store.data.colorCustom, mix(Store.data.colorCustom, .18), mix(Store.data.colorCustom, .15), mix(Store.data.colorCustom, -.15)] : PALETTES[k];
+    const dark = `--accent:${p[3]};--accent2:${p[4]}`;
+    let el = document.getElementById('accentcss');
+    if (!el) { el = document.createElement('style'); el.id = 'accentcss'; document.head.appendChild(el); }
+    el.textContent = `:root{--accent:${p[1]};--accent2:${p[2]}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dark}}}:root[data-theme="dark"]{${dark}}`;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p[1]);
+  }
+  UI.actions.setColor = k => { Store.data.color = k; Store.save(); applyColor(); render(); };
+  UI.actions.setMode = v => { Store.data.theme = v === 'auto' ? '' : v; Store.save(); if (!Store.data.theme) delete document.documentElement.dataset.theme; render(); };
   UI.actions.theme = () => {
     const dark = Store.data.theme ? Store.data.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
     Store.data.theme = dark ? 'light' : 'dark'; Store.save(); render();
   };
 
   const open = k => { current = k; mark(k); render(); scrollTo(0, 0); };
-  return { render, open, canPrint };
+  applyColor();
+  return { render, open, canPrint, PALETTES, colorKey, applyColor };
 })();
 Store.scan();
 App.render();
