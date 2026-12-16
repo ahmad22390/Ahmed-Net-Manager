@@ -1814,8 +1814,11 @@ const More = (() => {
         ٣. يعطيك <b>توكن</b> طويل، انسخه والصقه هنا</div>` +
       field('token', 'توكن البوت', Store.data.tgToken || '', 'text', 'dir="ltr" autocomplete="off" placeholder="123456789:ABC..."'),
       v => {
-        const t = v.token.trim();
-        if (!/^\d{6,}:[\w-]{30,}$/.test(t)) return 'التوكن غير صحيح، انسخه كامل من BotFather';
+        // يقبل لو انلصقت الرسالة كلها أو بيها مسافات/أسطر: يطلع التوكن منها
+        const src = (v.token || '').replace(/[‎‏‪-‮⁦-⁩]/g, '');
+        const m = src.match(/\d{6,}:[A-Za-z0-9_-]{30,}/) || src.replace(/\s+/g, '').match(/\d{6,}:[A-Za-z0-9_-]{35}/);
+        const t = m ? m[0] : '';
+        if (!t) return 'التوكن غير صحيح، انسخه كامل من BotFather';
         Store.data.tgToken = t; (Store.data.channels ||= { wa: true, tg: true }).tg = true; Store.save();
         UI.toast('انرسل للقارئ، خلال ثواني يتصل البوت');
       }, 'ربط'),
