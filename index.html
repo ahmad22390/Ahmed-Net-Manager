@@ -171,6 +171,7 @@ window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectI
     expiry: ['تاريخ الانتهاء', 'الانتهاء', 'expiry', 'expiration', 'expiration date', 'expire', 'expire date'],
     debt: ['الدين', 'الديون', 'debt', 'debts'],
     ip: ['ip', 'العنوان'],
+    nanoIp: ['ip النانو', 'النانو', 'نانو', 'nano', 'nano ip', 'nanoip', 'cpe', 'cpe ip'],
     manager: ['المدير', 'manager', 'parent', 'owner'],
     online: ['الاتصال', 'الحالة', 'online', 'status']
   };
@@ -230,7 +231,7 @@ window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectI
         changed ? res.updated++ : res.skipped++;
       } else {
         const s = { id: newId(), name: row.username || row.phone, username: '', phone: '', plan: '', price: 0,
-          expiry: null, debt: 0, ip: '', manager: '', telegram: '', online: false, ...row };
+          expiry: null, debt: 0, ip: '', nanoIp: '', manager: '', telegram: '', online: false, ...row };
         out.push(s); index.set(k, s); res.added.push(s);
       }
     }
@@ -272,7 +273,7 @@ const Store = (() => {
         s('مشترك تجريبي ٢', 'demo2', '50 ميغا', 40000, 1.5, 15000, true, '10.0.0.12'),
         s('مشترك تجريبي ٣', 'demo3', '20 ميغا', 25000, -2, 25000, false, '10.0.0.13')
       ],
-      log: [], alerts: [], sent: {}, expenses: [],
+      log: [], alerts: [], sent: {}, expenses: [], nano: [],
       toggles: Object.fromEntries(Object.keys(ALERTS).map(k => [k, true])),
       panels: [{ id: 'p1', name: 'لوحة تجريبية', type: 'demo', enabled: true, useDebt: false, lastSync: null }],
       team: [{ id: 'u1', name: 'المدير', role: 'admin' }],
@@ -285,11 +286,12 @@ const Store = (() => {
     };
   }
 
-  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [] });
+  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [], nano: [] });
   let data;
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
   if (!data || !data.subs) data = seed();
   data.expenses ||= [];
+  data.nano ||= [];
 
   let saveFailed = false;
   function saveLocal() {
@@ -303,6 +305,10 @@ const Store = (() => {
   const can = p => perms(user())[p] === 2;
   const sees = p => perms(user())[p] >= 1;
   const priceOf = s => s.price || data.prices?.[s.plan] || 0;
+  // قراءة النانو التي يرسلها برنامج قارئ النانو (id = id المشترك)
+  const nano = s => (data.nano || []).find(n => n.id === s.id) || null;
+  // سرعة الكيبل: من النانو إن وجدت، وإلا المكتوبة يدوياً. الكيبل المفصول = 0
+  const lanOf = s => { const n = nano(s); return n && n.ok ? (n.plugged === false ? 0 : n.lan ?? s.lan) : s.lan; };
   const sub = id => data.subs.find(s => s.id === id);
   const iqd = n => `${Number(n || 0).toLocaleString('en-US')} د.ع`;
 
@@ -345,7 +351,7 @@ const Store = (() => {
     }
     // خلل الكيبل: تنبيه عند 10 أو أقل، وإشعار عند عودة السرعة
     data.lanBad ||= {};
-    const targets = [...data.subs.map(s => [s, s.lan, s]), ...data.devices.map(d => [d, d.lanSpeed, null])];
+    const targets = [...data.subs.map(s => [s, lanOf(s), s]), ...data.devices.map(d => [d, d.lanSpeed, null])];
     for (const [item, speed, s] of targets) {
       if (speed == null || !data.toggles.lan) continue;
       if (speed <= 10 && !data.lanBad[item.id]) {
@@ -435,7 +441,7 @@ const Store = (() => {
 
   return {
     get data() { return data; }, get saveFailed() { return saveFailed; },
-    ROLES, MODULES, ALERTS, uid, user, perms, can, sees, priceOf, extend, sub, iqd, log, message, queue, scan, save,
+    ROLES, MODULES, ALERTS, uid, user, perms, can, sees, priceOf, nano, lanOf, extend, sub, iqd, log, message, queue, scan, save,
     saveSub, removeSub, pay, addDebt, renew, applySync, addExpense, removeExpense,
     saveLocal, blank: empty, replace(d) { data = d; saveLocal(); },
     reset() { data = empty(); save(); },
@@ -637,7 +643,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -924,7 +930,7 @@ const Subscribers = (() => {
     const q = Logic.digits(query).trim().toLowerCase();
     const list = Store.data.subs.filter(FILTERS[filter][1])
       .filter(s => !panel || s.panel === panel)
-      .filter(s => !q || [s.name, s.username, s.phone, s.ip].some(v => String(v || '').toLowerCase().includes(q)))
+      .filter(s => !q || [s.name, s.username, s.phone, s.ip, s.nanoIp].some(v => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => (a.expiry || Infinity) - (b.expiry || Infinity));
     if (!list.length) return `<p class="sub">${Store.data.subs.length ? 'لا توجد نتائج مطابقة' : 'لا يوجد مشتركون. أضف مشتركاً أو استورد جدولاً.'}</p>`;
     return list.map(s => {
@@ -935,7 +941,8 @@ const Subscribers = (() => {
           <div class="dot ${s.online ? 'ok' : 'bad'}">${s.online ? 'متصل' : 'غير متصل'}</div>
           <div class="num ${s.debt > 0 ? 'bad' : ''}">${Store.iqd(s.debt)}</div>
           <div class="sub" dir="auto">${esc(s.manager || s.username)}</div></div>
-        <div class="lan ${s.lan != null && s.lan <= 10 ? 'bad' : ''}">${s.lan ?? '--'}<br>LAN</div>
+        ${(() => { const n = Store.nano(s), lan = Store.lanOf(s), bad = (n && !n.ok) || (lan != null && lan <= 10);
+          return `<div class="lan ${bad ? 'bad' : ''}">${n && !n.ok ? 'لا يستجيب' : lan ?? '--'}<br>LAN${n?.ok && n.signal != null ? `<br><span dir="ltr">${n.signal} dBm</span>` : ''}</div>`; })()}
       </div>`;
     }).join('');
   }
@@ -966,6 +973,7 @@ const Subscribers = (() => {
     const line = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}" dir="auto">${v}</span></div>`;
     const top = (act, ic, label, ok = true) => ok ? `<button class="square" data-act="${act}" data-id="${id}" aria-label="${label}" title="${label}">${icon(ic)}</button>` : '';
     const money = Store.can('money');
+    const nano = s.nanoIp || Store.nano(s);
     UI.modal(s.name, `
       <div class="hero"><small>الاسم</small><b>${esc(s.name)}</b><small style="margin-top:16px">${s.debt < 0 ? 'رصيد للمشترك' : 'الديون'}</small><b>${Store.iqd(Math.abs(s.debt))}</b></div>
       <div class="list">
@@ -974,15 +982,37 @@ const Subscribers = (() => {
         ${line('سعر الاشتراك', Store.iqd(price), 'num')}${line('نوع الاشتراك', esc(s.plan || '-'))}
         ${line('حالة تيليجرام', s.telegram ? 'مربوط' : 'غير مربوط', s.telegram ? 'ok' : 'sub')}
         ${line('المدير', esc(s.manager || '-'))}${line('اليوزر', esc(s.username || '-'))}${line('رقم الهاتف', esc(s.phone || '-'))}
-        ${line('IP', esc(s.ip || '-'))}${line('سرعة LAN', s.lan ?? '--')}
+        ${line('IP', esc(s.ip || '-'))}${nano ? '' : line('سرعة LAN', s.lan ?? '--')}
         ${line('تاريخ انتهاء الاشتراك', s.expiry ? new Date(s.expiry).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '-')}
         ${s.notes ? line('ملاحظات', esc(s.notes)) : ''}
       </div>
+      ${nanoBox(s)}
       ${money ? `<button class="wide" data-act="pay" data-id="${id}">${icon('money')} تسديد مبلغ</button>
         <button class="wide primary" data-act="renew" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button>` : ''}`,
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><span class="grow"></span>
        ${top('debt', 'money', 'إضافة دين', money)}${top('remind', 'bell', 'تذكير')}${top('note', 'note', 'ملاحظة', Store.can('edit'))}
        ${top('subLog', 'history', 'سجل المشترك', Store.sees('log'))}${top('subMenu', 'dots', 'المزيد')}`);
+  }
+
+  // بطاقة النانو في ملف المشترك
+  function nanoBox(s) {
+    const n = Store.nano(s);
+    if (!s.nanoIp && !n) return '';
+    const line = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}" dir="auto">${v}</span></div>`;
+    const ip = s.nanoIp || n?.ip || '';
+    const sig = n?.signal, q = n?.ccq;
+    const sigClass = sig == null ? '' : sig >= -65 ? 'ok' : sig >= -75 ? 'warn' : 'bad';
+    const lan = Store.lanOf(s);
+    const cable = !n?.ok ? '--' : n.plugged === false ? 'مفصول' : lan != null && lan <= 10 ? `ضعيف (${lan} ميغابت)` : 'سليم';
+    const when = n?.ts ? new Date(n.ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : 'لم يُقرأ بعد';
+    return `<h2>النانو</h2><div class="list">
+      <div class="row"><span class="grow sub">IP النانو</span><span dir="ltr">${esc(ip || '-')}</span>
+        ${ip ? `<a class="btn" href="http://${esc(ip)}" target="_blank" rel="noopener">فتح الصفحة</a>` : ''}</div>
+      ${line('الحالة', !n ? 'بانتظار القراءة' : n.ok ? 'يستجيب' : 'لا يستجيب' + (n.error ? ' · ' + esc(n.error) : ''), !n ? 'sub' : n.ok ? 'dot ok' : 'dot bad')}
+      ${n?.ok ? line('الإشارة Signal', sig != null ? `${sig} dBm` : '--', sigClass) + line('CCQ', q != null ? `${q}%` : '--', q == null ? '' : q >= 80 ? 'ok' : q >= 60 ? 'warn' : 'bad')
+        + line('سرعة LAN', lan != null ? `${lan} ميغابت${n.duplex === false ? ' (Half)' : ''}` : '--') + line('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')
+        + (n.model ? line('الموديل', esc(n.model)) : '') + (n.ap ? line('السكتر', esc(n.ap)) : '') : ''}
+      ${line('آخر قراءة', when, 'sub')}</div>`;
   }
 
   function editor(id) {
@@ -992,14 +1022,16 @@ const Subscribers = (() => {
     form(id ? 'تعديل مشترك' : 'مشترك جديد',
       field('name', 'الاسم', s.name) + field('phone', 'الهاتف', s.phone, 'tel') + field('username', 'اليوزر', s.username) +
       field('manager', 'المدير', s.manager) + field('plan', 'الباقة', s.plan) + field('price', 'السعر (د.ع)', s.price, 'text', num) +
-      field('expiry', 'تاريخ الانتهاء', date, 'date') + field('ip', 'IP', s.ip) + field('lan', 'سرعة LAN (10 / 100 / 1000)', s.lan ?? '', 'text', num) +
+      field('expiry', 'تاريخ الانتهاء', date, 'date') + field('ip', 'IP', s.ip) + field('nanoIp', 'IP النانو', s.nanoIp, 'text', 'dir="ltr" inputmode="decimal" placeholder="192.168.1.20"') + field('lan', 'سرعة LAN (10 / 100 / 1000)', s.lan ?? '', 'text', num) +
       field('debt', 'الدين (د.ع)', s.debt ?? 0, 'text', `${num} ${Store.can('money') ? '' : 'readonly'}`) +
       field('telegram', 'معرّف تيليجرام (chat id)', s.telegram),
       v => {
         if (!v.name.trim()) return 'اكتب اسم المشترك';
         const price = Logic.toNumber(v.price || '0'), debt = Logic.toNumber(v.debt || '0');
         if (price === null || price < 0 || debt === null) return 'السعر والدين يجب أن يكونا أرقاماً';
-        return Store.saveSub({ ...v, name: v.name.trim(), username: v.username.trim(), price, debt, lan: Logic.toNumber(v.lan),
+        const nanoIp = Logic.digits(v.nanoIp || '').trim();
+        if (nanoIp && !/^[0-9a-zA-Z.:-]+$/.test(nanoIp)) return 'اكتب IP النانو بشكل صحيح';
+        return Store.saveSub({ ...v, name: v.name.trim(), username: v.username.trim(), nanoIp, price, debt, lan: Logic.toNumber(v.lan),
           expiry: v.expiry === date ? s.expiry || null : Logic.parseDate(v.expiry) }, id);
       });
   }
@@ -1307,6 +1339,8 @@ const More = (() => {
         <div class="row"><span class="grow">قاعدة البيانات (Firebase)<div class="sub">${esc(Cloud.label())}</div></span>${
           window.ISP_EMBEDDED ? '' : Cloud.isActive() ? '<button data-act="cloudSync">مزامنة الآن</button><button data-act="cloudOut">خروج</button>'
           : Cloud.configured() ? '<button data-act="cloudStart">دخول</button>' : '<button data-act="cloudSetup">ربط</button>'}</div>
+        <div class="row"><span class="grow">قارئ النانو<div class="sub">${(() => { const a = (Store.data.nano || []).find(n => n.id === '_agent');
+          return a ? `آخر تشغيل ${when(a.ts)} · ${a.ok || 0} يستجيب · ${a.fail || 0} لا يستجيب` : 'غير مشغّل'; })()}</div></span></div>
         <div class="row"><span class="grow">ربط الخادم</span><button data-act="token">إدخال الرمز</button></div>
         <div class="row"><span class="grow">نسخة احتياطية</span><button data-act="backup">نسخ</button><button data-act="restore">استعادة</button></div>
         ${Store.can('settings') ? '<div class="row"><span class="grow">مسح كل البيانات</span><button class="danger" data-act="reset">مسح</button></div>' : ''}</div>`
@@ -1459,7 +1493,7 @@ const More = (() => {
   }
 
   const COLUMNS = [['', 'تجاهل'], ['name', 'الاسم'], ['firstname', 'الاسم الأول'], ['lastname', 'اللقب'], ['username', 'اليوزر'],
-    ['phone', 'الهاتف'], ['plan', 'الباقة'], ['price', 'السعر'], ['expiry', 'تاريخ الانتهاء'], ['debt', 'الدين'], ['ip', 'IP'], ['manager', 'المدير'], ['online', 'الاتصال']];
+    ['phone', 'الهاتف'], ['plan', 'الباقة'], ['price', 'السعر'], ['expiry', 'تاريخ الانتهاء'], ['debt', 'الدين'], ['ip', 'IP'], ['nanoIp', 'IP النانو'], ['manager', 'المدير'], ['online', 'الاتصال']];
 
   function importer() {
     let table = Logic.readTable('');
