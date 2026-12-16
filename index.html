@@ -38,7 +38,7 @@ label{display:block;font-size:13px;color:var(--mute);margin-bottom:8px}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none}
 input.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0}
 input.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:var(--mute)}
-input.switch:checked{background:var(--accent)}
+input.switch:checked{background:var(--sw,var(--accent))}
 input.switch:checked::after{inset-inline-start:26px;background:#fff}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
 .chips button{white-space:nowrap}
@@ -262,7 +262,7 @@ const Store = (() => {
   };
   const ALERTS = {
     start: 'بدء الاشتراك', before72: 'قبل 72 ساعة', before48: 'قبل 48 ساعة', before24: 'قبل 24 ساعة',
-    expired: 'انتهاء الاشتراك', payment: 'التسديد / الإيداع', renew: 'تمديد الاشتراك',
+    expired: 'انتهاء الاشتراك', payment: 'التسديد / الإيداع', renew: 'تجديد الاشتراك', extend: 'تمديد الاشتراك',
     debt: 'إضافة دين', lan: 'خلل كابل النانو / انخفاض سرعة LAN'
   };
 
@@ -296,6 +296,8 @@ const Store = (() => {
   if (!data || !data.subs) data = seed();
   data.expenses ||= [];
   data.nano ||= [];
+  data.toggles ||= {};
+  for (const k of Object.keys(ALERTS)) if (data.toggles[k] === undefined) data.toggles[k] = true;
 
   let saveFailed = false;
   function saveLocal() {
@@ -322,21 +324,50 @@ const Store = (() => {
       ...(s && { subName: s.name, balanceAfter: s.debt }), ...extra });
   }
 
-  function message(type, s) {
-    const end = s.expiry ? new Date(s.expiry).toLocaleDateString('en-GB') : '-';
-    const debt = s.debt > 0 ? `الدين المستحق: ${iqd(s.debt)}` : s.debt < 0 ? `رصيدك: ${iqd(-s.debt)}` : 'لا يوجد دين';
-    const head = {
-      start: 'تم بدء اشتراكك', before72: 'ينتهي اشتراكك خلال 72 ساعة', before48: 'ينتهي اشتراكك خلال 48 ساعة',
-      before24: 'ينتهي اشتراكك خلال 24 ساعة', expired: 'انتهى اشتراكك', payment: 'استلمنا دفعتك',
-      renew: 'تم تمديد اشتراكك', debt: 'تمت إضافة دين على حسابك', reminder: 'تذكير بالتسديد'
-    }[type] || type;
-    return `مرحباً ${s.name}\n${head}.\nتاريخ الانتهاء: ${end}\n${debt}`;
+  // قوالب الرسائل: يعدّلها المستخدم من «التنبيهات التلقائية». الكلمات بين {} تتبدل بقيم المشترك
+  const PAY = 'لتسهيل عملية الدفع، نوفر لكم خيارات دفع سريعة عبر **زين كاش** أو **ماستركارد**';
+  const TPL = {
+    renew: `*تحية طيبة عزيزي المشترك*\nتم تفعيل اشتراك الانترنت فئة {نوع_الاشتراك}\nكلفة الاشتراك : {سعر_الاشتراك}\nمجموع الديون الكلي {الدين}\nتاريخ انتهاء الاشتراك : {تاريخ_الانتهاء}\n${PAY}\nللاستفسار الاتصال على الرقم : 07717791715`,
+    payment: `تحيه طيبه عزيزي المشترك\n، تم استلام المبلغ {المبلغ_المسدد} و الدين المتبقي هو {الدين}\nتاريخ الانتهاء {تاريخ_الانتهاء}\n${PAY}\nللاستفسار الاتصال على الرقم 07717791715`,
+    soon: `*تحية طيبة عزيزي المشترك*\nتذكير: تاريخ الاشتراك ينتهي في *{تاريخ_الانتهاء}*\nمجموع الديون : *{الدين}*\n${PAY}\n*ملاحظة لايتم التفعيل بالدين بدون احراج*`,
+    expired: `*تحيه طيبه عزيزي المشترك*\nتم انتهاء اشتراكك في الانترنت\nالديون المتبقية عليكم {الدين}\n*ملاحظة لا يتم التفعيل بالدين*\n${PAY}\nللاستفسار الاتصال على الرقم 07717791715`,
+    extend: 'تحية طيبة 🌹\nتم تمديد اشتراك الإنترنت الخاص بك.\nمدة التمديد: {ايام_التمديد}\nتاريخ الانتهاء الجديد: {تاريخ_الانتهاء_الجديد}\n\nمع خالص التقدير،',
+    debt: 'تحية طيبة 🌹\nتمت إضافة دين جديد على حسابك.\nالمبلغ المضاف: {المبلغ_المضاف}\nالمبلغ الكلي بعد الإضافة: {المبلغ_الكلي}\n\nمع خالص التقدير،',
+    start: 'تحية طيبة 🌹\nأهلاً {الاسم}، تم تفعيل اشتراكك في الانترنت.\nنوع الاشتراك: {نوع_الاشتراك}\nتاريخ الانتهاء: {تاريخ_الانتهاء}',
+    reminder: 'تحية طيبة عزيزي المشترك {الاسم}\nتذكير بالتسديد.\nتاريخ الانتهاء: {تاريخ_الانتهاء}\nالدين المستحق: {الدين}',
+    lan: 'مرحباً {الاسم}\nتوجد مشكلة في كيبل النانو، يرجى التأكد من تثبيته، وإذا استمرت فالأفضل تبديله.',
+    lan_ok: 'مرحباً {الاسم}\nعادت سرعة الكيبل إلى وضعها الطبيعي.',
+    invite: 'تحية طيبة {الاسم} 🌹\nحتى توصلك إشعارات اشتراكك (الانتهاء، التجديد، التسديد) على تيليجرام، افتح الرابط واضغط Start:\n{رابط_تيليجرام}'
+  };
+  const tplKey = type => /^before\d+$/.test(type) ? 'soon' : type;
+  const tpl = type => data.templates?.[tplKey(type)] ?? TPL[tplKey(type)] ?? '{الاسم}';
+  const date = t => t ? new Date(t).toLocaleDateString('en-GB') : '-';
+  function vars(s, ctx = {}) {
+    return {
+      'الاسم': s.name || '', 'اليوزر': s.username || '', 'الهاتف': s.phone || '',
+      'الدين': iqd(Math.abs(s.debt || 0)), 'المبلغ_الكلي': iqd(Math.abs(s.debt || 0)),
+      'المبلغ_المسدد': iqd(ctx.paid || 0), 'المبلغ_المضاف': iqd(ctx.added || 0),
+      'تاريخ_الانتهاء': date(s.expiry), 'تاريخ_الانتهاء_الجديد': date(s.expiry),
+      'ايام_التمديد': `${ctx.days || 0} يوم`, 'نوع_الاشتراك': s.plan || '-',
+      'سعر_الاشتراك': iqd(ctx.price ?? priceOf(s)), 'المتبقي': Logic.remaining(s.expiry).text,
+      'رابط_تيليجرام': data.meta?.bot ? `https://t.me/${data.meta.bot.username}?start=${s.id}` : ''
+    };
   }
+  function render(text, s, ctx) {
+    const v = vars(s, ctx);
+    // إذا المشترك عنده إيداع (رصيد) كلمة الدين بالنص تصير الإيداع (بس بالنص، مو داخل القيم مثل اسم «علاء الدين»)
+    const words = t => (s.debt || 0) < 0 ? t.replace(/الديون|الدين/g, 'الايداع') : t;
+    return String(text).split(/(\{[^{}]+\})/).map(part => {
+      const m = part.match(/^\{([^{}]+)\}$/);
+      return m && m[1] in v ? v[m[1]] : words(part);
+    }).join('');
+  }
+  const message = (type, s, ctx) => render(tpl(type), s, ctx);
 
   // التنبيه يبقى "بانتظار الإرسال" حتى يُرسل فعلاً
-  function queue(type, s, text) {
-    if (type !== 'reminder' && !data.toggles[type]) return null;
-    const a = { id: uid(), ts: Date.now(), type, subId: s?.id || null, name: s?.name || '', phone: s?.phone || '', text: text || message(type, s),
+  function queue(type, s, text, ctx) {
+    if (!['reminder', 'invite', 'test'].includes(type) && !data.toggles[type]) return null;
+    const a = { id: uid(), ts: Date.now(), type, subId: s?.id || null, name: s?.name || '', phone: s?.phone || '', text: text || message(type, s, ctx),
       status: 'pending', error: '' };
     data.alerts.unshift(a);
     return a;
@@ -359,10 +390,10 @@ const Store = (() => {
     for (const [item, speed, s] of targets) {
       if (speed == null || !data.toggles.lan) continue;
       if (speed <= 10 && !data.lanBad[item.id]) {
-        queue('lan', s, s ? `مرحباً ${s.name}\nتوجد مشكلة في كيبل النانو، يرجى التأكد من تثبيته، وإذا استمرت فالأفضل تبديله.` : `تحقق من الكيبل: ${item.name} (${item.ip}) السرعة ${speed} ميغابت`);
+        queue('lan', s, s ? message('lan', s) : `تحقق من الكيبل: ${item.name} (${item.ip}) السرعة ${speed} ميغابت`);
         data.lanBad[item.id] = 1;
       } else if (speed > 10 && data.lanBad[item.id]) {
-        queue('lan', s, s ? `مرحباً ${s.name}\nعادت سرعة الكيبل إلى وضعها الطبيعي.` : `عادت السرعة طبيعية: ${item.name}`);
+        queue('lan', s, s ? message('lan_ok', s) : `عادت السرعة طبيعية: ${item.name}`);
         delete data.lanBad[item.id];
       }
     }
@@ -392,12 +423,12 @@ const Store = (() => {
   function pay(id, amount, note) {
     const s = sub(id); s.debt -= amount;
     log('payment', `تسديد من ${s.name}${note ? ' - ' + note : ''}`, { subId: id, amount });
-    queue('payment', s); save();
+    queue('payment', s, null, { paid: amount }); save();
   }
   function addDebt(id, amount, note) {
     const s = sub(id); s.debt += amount;
     log('debt', `دين على ${s.name}${note ? ' - ' + note : ''}`, { subId: id, amount });
-    queue('debt', s); save();
+    queue('debt', s, null, { added: amount }); save();
   }
   function renew(id, months, price, paid) {
     const s = sub(id);
@@ -407,14 +438,14 @@ const Store = (() => {
     s.debt += total - paid;
     log('renew', `تجديد ${s.name} لمدة ${months} شهر`, { subId: id, amount: total, paid });
     if (paid > 0) log('payment', `تسديد عند التجديد من ${s.name}`, { subId: id, amount: paid });
-    queue('renew', s); save();
+    queue('renew', s, null, { price: total, paid }); save();
   }
 
   function extend(id, days) {
     const s = sub(id);
     s.expiry = Math.max(s.expiry || 0, Date.now()) + days * Logic.DAY;
     log('renew', `تمديد ${s.name} لمدة ${days} يوم`, { subId: id });
-    queue('renew', s); save();
+    queue('extend', s, null, { days }); save();
   }
 
   // المصاريف: مبلغ يخرج من صندوق الموظف الذي سجّله
@@ -445,7 +476,7 @@ const Store = (() => {
 
   return {
     get data() { return data; }, get saveFailed() { return saveFailed; },
-    ROLES, MODULES, ALERTS, uid, user, perms, can, sees, priceOf, nano, lanOf, extend, sub, iqd, log, message, queue, scan, save,
+    ROLES, MODULES, ALERTS, TPL, tpl, tplKey, render, vars, uid, user, perms, can, sees, priceOf, nano, lanOf, extend, sub, iqd, log, message, queue, scan, save,
     saveSub, removeSub, pay, addDebt, renew, applySync, addExpense, removeExpense,
     saveLocal, blank: empty, replace(d) { data = d; saveLocal(); },
     reset() { data = empty(); save(); },
@@ -731,7 +762,7 @@ const Cloud = (() => {
   const snapshot = d => {
     const m = new Map();
     for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(it));
-    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend }));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0 }));
     m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
     return m;
   };
@@ -768,7 +799,7 @@ const Cloud = (() => {
       if (ARR.includes(r.collection)) {
         const arr = (d[r.collection] ||= []), i = arr.findIndex(x => x.id === r.id);
         if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.data; else arr.push(r.data);
-      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend });
+      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0 });
       else if (r.collection === 'meta' && !r.deleted) { d.meta ||= {}; d.meta[r.id] = r.data; }
       else if (r.collection === 'state' && !r.deleted) Object.assign(d, { sent: r.data.sent || {}, lanBad: r.data.lanBad || {} });
       if (norm(r.updated_at) > norm(since)) since = r.updated_at;
@@ -1124,21 +1155,21 @@ const Subscribers = (() => {
       const s = Store.sub(id), text = Store.message('reminder', s), link = UI.whatsapp(s.phone, text);
       UI.modal('إرسال تذكير', `<div class="card pre">${esc(text)}</div><div class="actions">
         ${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon('chat')} واتساب</a>` : '<span class="sub">رقم الهاتف ناقص لواتساب</span>'}
-        <button data-act="sendReminder" data-id="${id}">${icon('send')} تيليجرام</button>
+        <button class="primary" data-act="sendReminder" data-id="${id}">${icon('send')} إرسال تلقائي</button>
         <button data-act="copyReminder" data-id="${id}">نسخ</button></div>`);
     },
     copyReminder: id => UI.copy(Store.message('reminder', Store.sub(id))),
     // رابط يفتح بوت تيليجرام ويربط المشترك تلقائياً لما يضغط Start
     tgLink: id => {
       const s = Store.sub(id), link = `https://t.me/${Store.data.meta.bot.username}?start=${id}`;
-      const text = `مرحباً ${s.name}\nحتى توصلك إشعارات اشتراكك (الانتهاء، التجديد، التسديد) على تيليجرام، افتح الرابط واضغط Start:\n${link}`;
+      const text = Store.render(Store.tpl('invite'), s);
       const wa = UI.whatsapp(s.phone, text);
       UI.modal('رابط ربط تيليجرام', `<div class="card pre">${esc(text)}</div><div class="actions">
         ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} إرسال بواتساب</a>` : '<span class="sub">رقم الهاتف ناقص لواتساب</span>'}
         <button data-act="copyText" data-id="${esc(link)}">نسخ الرابط</button></div>`);
     },
     copyText: t => UI.copy(t),
-    sendReminder: async id => { const a = Store.queue('reminder', Store.sub(id)); await More.send(a.id); profile(id); },
+    sendReminder: id => { const a = Store.queue('reminder', Store.sub(id)); More.send(a.id); profile(id); },
     subMenu: id => UI.modal('خيارات المشترك', `
       ${Store.can('edit') ? `<button class="wide" data-act="editSub" data-id="${id}">تعديل البيانات</button>` : ''}
       ${Store.can('money') ? `<button class="wide" data-act="extend" data-id="${id}">تمديد بالأيام</button>` : ''}
@@ -1291,6 +1322,7 @@ const Stats = (() => {
 <script>
 const More = (() => {
   const { $, esc, icon, actions, field, form } = UI;
+  let lastTpl = null, tplPos = 0;
   let page = '', logType = '', logUser = '', logSub = '', from = '', to = '';
   const TYPES = { add: 'إضافة', edit: 'تعديل', delete: 'حذف', payment: 'تسديد', debt: 'دين', renew: 'تجديد', sync: 'مزامنة', expense: 'مصروف' };
   const PANEL_TYPES = [['sas', 'SAS'], ['mikrotik', 'MikroTik'], ['radius', 'Radius'], ['demo', 'تجريبية']];
@@ -1335,33 +1367,96 @@ const More = (() => {
           ${Store.can('panels') ? `<button data-act="togglePanel" data-id="${p.id}">${p.enabled ? 'تعطيل' : 'تفعيل'}</button><button data-act="editPanel" data-id="${p.id}">تعديل</button>` : ''}
         </div>`).join('') || '<div class="row sub">أضف لوحتك الأولى</div>'}</div>`
     }),
-    auto: () => ({
-      title: 'التنبيهات التلقائية', top: back + (Store.can('alerts') ? `<button class="square" data-act="resetToggles" aria-label="إعادة الافتراضي">${icon('refresh')}</button>` : ''),
-      html: `<div class="card"><label class="row" style="border:0"><span class="grow"><b>إرسال تلقائي للمشتركين</b>
-          <div class="sub">قارئ النانو يرسل كل تنبيه وحده: تيليجرام للمربوطين، وواتساب للباقين${Store.data.meta?.bot ? ` · البوت @${esc(Store.data.meta.bot.username)}` : ''}</div></span>
-          <input class="switch" type="checkbox" id="autoSend" ${Store.data.autoSend ? 'checked' : ''} ${Store.can('alerts') ? '' : 'disabled'}></label></div>
-        <div class="card"><h2>المشترك</h2><div class="list">${Object.entries(Store.ALERTS).map(([k, t]) => `<label class="row"><span class="grow"><b>${t}</b><div class="sub">${HINTS[k] || ''}</div></span>
-        <input class="switch" type="checkbox" id="t-${k}" data-toggle="${k}" ${Store.data.toggles[k] ? 'checked' : ''} ${Store.can('alerts') ? '' : 'disabled'}></label>`).join('')}</div></div>
-        <div class="note">التنبيهات تتجهز وحدها. إذا «الإرسال التلقائي» شغال، يرسلها قارئ النانو خلال 30 ثانية، وإذا متوقف ترسلها بإيدك من شاشة التنبيهات.</div>`,
-      after: () => {
-        document.querySelectorAll('[data-toggle]').forEach(c => c.addEventListener('change', () => {
-          Store.data.toggles[c.dataset.toggle] = c.checked; Store.scan();
-        }));
-        $('#autoSend').onchange = e => { Store.data.autoSend = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الإرسال التلقائي شغال' : 'الإرسال التلقائي متوقف'); };
-      }
-    }),
+    auto: () => {
+      const can = Store.can('alerts'), d = Store.data, ch = d.channels || { wa: true, tg: true };
+      const { a, online } = agentInfo();
+      const sw = (id, on, color, attrs = '') => `<input class="switch" type="checkbox" id="${id}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'} ${attrs} ${color ? `style="--sw:${color}"` : ''}>`;
+      const waState = a?.wa?.state, tgState = a?.tg?.state;
+      const dot = (ok, warn) => `<span class="dot ${ok ? 'ok' : warn ? 'warn' : 'bad'}"></span>`;
+      // تيليجرام: منضمين / بانتظار البدء / بدون دعوة
+      const subs = d.subs, joined = subs.filter(x => x.telegram).length, invited = subs.filter(x => !x.telegram && x.tgInvited).length;
+      const none = subs.length - joined - invited, pct = n => subs.length ? (n / subs.length * 100).toFixed(1) : 0;
+      // البطاقات بنفس ترتيب ونصوص MyServices
+      const CARDS = [
+        ['renew', 'تجديد الاشتراك', 'ترسل عند تجديد الاشتراك من صفحة المشترك', ['renew']],
+        ['payment', 'تسديد/ايداع', 'ترسل عند التسديد · * في حالة كان هناك ايداع فأن كلمة الدين ستستبدل بكلمة الايداع', ['payment']],
+        ['soon', 'قرب الانتهاء', 'ترسل قبل الانتهاء حسب المفعّل', ['before72', 'before48', 'before24']],
+        ['expired', 'انتهاء الاشتراك', 'ترسل قبل 5 دقائق من الانتهاء', ['expired']],
+        ['extend', 'تمديد الاشتراك', 'ترسل عند تمديد الاشتراك من صفحة المشترك', ['extend']],
+        ['debt', 'إضافة دين', 'ترسل عند إضافة دين على المشترك', ['debt']],
+        ['start', 'بدء الاشتراك', 'ترسل عند إضافة مشترك جديد', ['start']],
+        ['lan', 'خلل الكيبل', 'ترسل عند انخفاض سرعة LAN إلى 10 أو أقل', ['lan']],
+        ['lan_ok', 'عودة الكيبل', 'ترسل عند رجوع سرعة الكيبل طبيعية', []],
+        ['reminder', 'تذكير بالتسديد', 'ترسل من زر التذكير بملف المشترك', []],
+        ['invite', 'دعوة تيليجرام', 'ترسل بالواتساب من زر «دعوة المشتركين»', []]
+      ];
+      const label = { before72: 'قبل 72 ساعة', before48: 'قبل 48 ساعة', before24: 'قبل 24 ساعة' };
+      return {
+        title: 'التنبيهات التلقائية', top: back,
+        html: `
+        <div class="card"><label class="row" style="border:0;padding-inline:0"><span class="grow"><b>إرسال تلقائي للمشتركين</b>
+          <div class="sub">قارئ النانو يرسل كل تنبيه وحده خلال 30 ثانية</div></span>${sw('autoSend', d.autoSend)}</label>
+          <div class="sub">${online ? `${dot(true)}قارئ النانو شغال` : `${dot(false)}قارئ النانو متوقف ${a ? `(آخر ظهور قبل ${Math.round((Date.now() - a.ts) / 60000)} دقيقة)` : '(ما اشتغل بعد)'}`}</div></div>
+
+        <h2>قنوات الإرسال</h2>
+        <div class="card"><label class="row" style="border:0;padding-inline:0"><b class="grow">واتساب</b>${sw('chWa', ch.wa !== false)}</label>
+          ${ch.wa !== false ? `<div class="card" style="margin:6px 0 0">
+            <b>واتساب ${waState === 'connected' ? 'متصل' : waState === 'pairing' ? 'بانتظار الربط' : 'غير متصل'} ${dot(waState === 'connected', waState === 'pairing')}</b>
+            <div class="sub">${waState === 'connected' ? `سيتم إرسال الرسائل تلقائياً عبر الحساب المرتبط حالياً ${esc(a.wa.phone || '')}`
+              : waState === 'missing' ? 'مكتبة الواتساب غير مثبتة بالقارئ' : waState === 'off' || !waState ? 'أضف رقم الواتساب بالقارئ (--setup)' : 'القارئ يحاول الاتصال…'}</div>
+            ${waState === 'pairing' && a.wa.code ? `<div style="text-align:center;margin-top:10px"><div class="sub">كود ربط واتساب</div><b dir="ltr" style="font-size:30px;letter-spacing:4px">${esc(a.wa.code)}</b>
+              <div class="sub">بواتساب: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك»</div></div>` : ''}
+            ${waState === 'connected' && can ? `<div class="row" style="padding-inline:0;border:0"><span class="grow sub">يمكنك إدارة الأجهزة المرتبطة من إعدادات واتساب في أي وقت.</span>
+              <button class="danger" data-act="waLogout">فصل الحساب</button></div>` : ''}</div>` : ''}</div>
+
+        <div class="card"><label class="row" style="border:0;padding-inline:0"><b class="grow">تيليجرام</b>${sw('chTg', ch.tg !== false)}</label>
+          ${ch.tg !== false ? `<div class="card" style="margin:6px 0 0">
+            <b>تيليجرام ${tgState === 'ok' ? 'متصل' : 'غير متصل'} ${dot(tgState === 'ok')}</b>
+            <div class="sub">${tgState === 'ok' ? `تصل التنبيهات عبر @${esc(a.tg.username)} في محادثة خاصة لكل مشترك.` : tgState === 'error' ? esc(a.tg.error) : 'أضف توكن البوت بالقارئ (--setup)'}</div>
+            <div class="row" style="padding-inline:0;border:0"><b class="grow">منضمين الآن</b><span><b style="font-size:26px;color:#3b82c4">${joined}</b> / ${subs.length}</span></div>
+            <div class="meter" style="height:10px"><i style="flex:${pct(joined)};background:#3b82c4"></i><i style="flex:${pct(invited)};background:#9cc3e6"></i><i style="flex:${pct(none)}"></i></div>
+            <div class="sub" style="display:flex;gap:14px;flex-wrap:wrap"><span>● انضم ${joined}</span><span>● بانتظار البدء ${invited}</span><span>● بدون دعوة ${none}</span></div>
+            ${can ? `<button class="wide" data-act="tgInvite" ${tgState === 'ok' ? '' : 'disabled'}>دعوة المشتركين</button>` : ''}
+            <div class="sub">🛡 تيليجرام لا يقيد الإرسال مهما كان عدد التنبيهات.</div></div>` : ''}</div>
+
+        <h2>الرسائل</h2>
+        ${CARDS.map(([k, t, hint, toggles]) => `<div class="card">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="grow" style="font-size:19px">${t}</b>
+            ${can ? `<button class="square" data-act="tplReset" data-id="${k}" title="إرجاع النص الأصلي" aria-label="إرجاع">${icon('refresh')}</button>
+            <button data-act="tplVar" data-id="${k}">${icon('spark')} قالب متغير</button><button data-act="tplTest" data-id="${k}">اختبر</button>` : ''}</div>
+          <div class="sub">${hint}</div>
+          ${toggles.map(x => `<label class="row" style="padding-inline:0"><span class="grow">${label[x] || 'مفعّل'}</span>${sw('t-' + x, d.toggles[x], '', `data-toggle="${x}"`)}</label>`).join('')}
+          <textarea class="tpl" data-tpl="${k}" dir="rtl" style="min-height:150px;margin-top:8px;border-radius:18px" ${can ? '' : 'readonly'}>${esc(Store.tpl(k))}</textarea>
+        </div>`).join('')}
+        <div class="actions">${can ? `<button data-act="testMsg">${icon('send')} رسالة تجربة</button>` : ''}</div>`,
+        after: () => {
+          document.querySelectorAll('[data-toggle]').forEach(c => c.addEventListener('change', () => { Store.data.toggles[c.dataset.toggle] = c.checked; Store.scan(); }));
+          $('#autoSend').onchange = e => { Store.data.autoSend = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الإرسال التلقائي شغال' : 'الإرسال التلقائي متوقف'); };
+          const chs = () => (Store.data.channels ||= { wa: true, tg: true });
+          $('#chWa').onchange = e => { chs().wa = e.target.checked; Store.save(); App.render(); };
+          $('#chTg').onchange = e => { chs().tg = e.target.checked; Store.save(); App.render(); };
+          let t;
+          document.querySelectorAll('textarea.tpl').forEach(el => {
+            const fit = () => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 4 + 'px'; };
+            fit(); el.addEventListener('input', fit);
+            el.addEventListener('focus', () => (lastTpl = el));
+            el.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { (Store.data.templates ||= {})[el.dataset.tpl] = el.value; Store.save(); }, 700); });
+          });
+        }
+      };
+    },
     alerts: () => {
       const waiting = Store.data.alerts.filter(a => a.status === 'pending' || a.status === 'failed').length;
       return {
         title: 'التنبيهات', top: back,
-        html: `${waiting ? `<div class="card" style="display:flex;gap:8px;align-items:center"><b class="grow">${waiting} رسالة تحتاج مراجعة</b><button data-act="ignoreAll">تجاهل الكل</button></div>` : ''}
+        html: `${agentCard()}${waiting ? `<div class="card" style="display:flex;gap:8px;align-items:center"><b class="grow">${waiting} رسالة تحتاج مراجعة</b><button data-act="ignoreAll">تجاهل الكل</button></div>` : ''}
           ${Store.data.alerts.slice(0, 100).map(a => {
             const link = UI.whatsapp(a.phone, a.text);
             return `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><div class="grow"><b>${esc(a.name || 'تنبيه جهاز')}</b><div class="sub">${esc(a.phone)}</div></div>
               <span class="badge ${STATUS[a.status][1]}">${STATUS[a.status][0]}${a.via ? ' · ' + esc(a.via) : ''}</span></div>
               <div class="pre">${esc(a.text)}</div><div class="sub">${when(a.ts)}</div><div class="bad sub">${esc(a.error)}</div>
               ${Store.can('alerts') ? `<div class="actions">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon('chat')} واتساب</a>` : ''}
-                <button data-act="sendAlert" data-id="${a.id}">${icon('send')} تيليجرام</button>
+                <button data-act="sendAlert" data-id="${a.id}">${icon('send')} ${a.status === 'sent' ? 'إعادة الإرسال' : 'إرسال الآن'}</button>
                 <button data-act="copyAlert" data-id="${a.id}">نسخ</button>
                 ${a.status !== 'sent' ? `<button data-act="markSent" data-id="${a.id}">${icon('check')} أرسلتها</button>` : ''}</div>` : ''}</div>`;
           }).join('') || '<p class="sub">لا توجد تنبيهات</p>'}`
@@ -1455,15 +1550,34 @@ const More = (() => {
       ]) };
   }
 
-  async function send(id) {
+  // الإرسال يصير عن طريق قارئ النانو: نعلّم الرسالة «أرسل الآن» وهو يرسلها خلال 30 ثانية
+  const agentInfo = () => {
+    const a = Store.data.meta?.agent;
+    return { a, online: !!a && Date.now() - a.ts < 3 * 60000 };
+  };
+  function send(id, via) {
+    if (!Cloud.isActive()) return UI.toast('سجّل الدخول للقاعدة أولاً');
     const a = Store.data.alerts.find(x => x.id === id);
-    const s = a.subId && Store.sub(a.subId);
-    try {
-      if (a.subId && !s?.telegram) throw new Error('المشترك غير مربوط بتيليجرام');
-      await UI.server.call('telegram', { chatId: s?.telegram || '', text: a.text });
-      a.status = 'sent'; a.error = ''; UI.toast('أُرسل التنبيه');
-    } catch (e) { a.status = 'failed'; a.error = e.message; UI.toast(e.message); }
+    Object.assign(a, { status: 'pending', error: '', sendNow: Date.now(), ...(via && { viaWanted: via }) });
     Store.save();
+    UI.toast(agentInfo().online ? 'انرسلت للقارئ، توصل خلال 30 ثانية' : 'القارئ مو شغال هسه! شغّله بـ Termux حتى ترسل');
+  }
+  // بطاقة الحالة: القارئ والبوت والواتساب وكود الربط
+  function agentCard() {
+    const { a, online } = agentInfo();
+    const ago = a ? Math.round((Date.now() - a.ts) / 60000) : null;
+    const row = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}">${v}</span></div>`;
+    if (!a) return `<div class="card"><b class="bad">قارئ النانو ما اشتغل بعد بهالنسخة</b><div class="sub">حدّثه وشغّله بـ Termux حتى يرسل الرسائل.</div></div>`;
+    const tg = { off: ['غير مفعّل · أضف التوكن بـ --setup', 'sub'], ok: ['✓ @' + esc(a.tg.username || ''), 'ok'], error: ['✗ ' + esc(a.tg.error || 'خطأ'), 'bad'] }[a.tg?.state] || ['--', 'sub'];
+    const wa = { off: ['غير مفعّل · أضف رقمك بـ --setup', 'sub'], missing: ['✗ المكتبة غير مثبتة', 'bad'], pairing: ['بانتظار الربط ⬇', 'warn'],
+      connected: ['✓ متصل ' + esc(a.wa.phone || ''), 'ok'], reconnecting: ['يعيد الاتصال…', 'warn'], loggedout: ['✗ انفصل الربط', 'bad'], error: ['✗ ' + esc(a.wa.error || ''), 'bad'] }[a.wa?.state] || ['--', 'sub'];
+    return `<div class="list">
+      ${row('قارئ النانو', online ? '✓ شغال' : `✗ متوقف (آخر ظهور قبل ${ago} دقيقة)`, online ? 'ok' : 'bad')}
+      ${row('بوت تيليجرام', tg[0], tg[1])}${row('واتساب', wa[0], wa[1])}
+      ${a.wa?.state === 'pairing' && a.wa.code ? `<div class="row" style="flex-direction:column;align-items:stretch;text-align:center">
+        <div class="sub">كود ربط واتساب</div><b dir="ltr" style="font-size:30px;letter-spacing:4px">${esc(a.wa.code)}</b>
+        <div class="sub">بواتساب: الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك»، واكتب الكود</div></div>` : ''}
+    </div>`;
   }
 
   // يضيف لوحات الخادم تلقائياً ثم يزامنها
@@ -1656,7 +1770,51 @@ const More = (() => {
       secrets.set(id, null);
       Store.data.panels = Store.data.panels.filter(x => x.id !== id); Store.save();
     }),
-    sendAlert: async id => { await send(id); App.render(); },
+    sendAlert: id => { send(id); App.render(); },
+    tplReset: k => UI.confirmBox('إرجاع النص الأصلي لهذه الرسالة؟', () => { delete (Store.data.templates ||= {})[k]; Store.save(); }),
+    // يفتح قائمة المتغيرات ويضيف المختار مكان المؤشر بالنص
+    tplVar: k => {
+      const el = document.querySelector(`textarea[data-tpl="${k}"]`);
+      lastTpl = el; tplPos = el.selectionStart ?? el.value.length;
+      const names = Object.keys(Store.vars({ id: 'x' }));
+      UI.modal('قالب متغير', `<p class="sub">اختر المتغير حتى ينضاف للنص، ويتبدل وقت الإرسال بقيمة المشترك</p><div class="actions">${names.map(n =>
+        `<button data-act="tplInsert" data-id="${esc(n)}">{${esc(n)}}</button>`).join('')}</div>`);
+    },
+    tplInsert: n => {
+      const el = lastTpl; UI.close();
+      if (!el) return;
+      const live = document.querySelector(`textarea[data-tpl="${el.dataset.tpl}"]`) || el, pos = Math.min(tplPos, live.value.length);
+      live.value = live.value.slice(0, pos) + `{${n}}` + live.value.slice(pos);
+      (Store.data.templates ||= {})[live.dataset.tpl] = live.value; Store.save();
+      live.focus(); live.selectionStart = live.selectionEnd = pos + n.length + 2;
+    },
+    // اختبار رسالة: تنكتب بقيم أول مشترك (أو قيم تجريبية) وتنرسل لرقمك
+    tplTest: k => form('اختبار: ' + k, field('phone', 'رقم واتساب يوصله (مثل 07701234567)', '', 'tel') +
+      `<div class="card pre sub">${esc(Store.render(Store.tpl(k), Store.data.subs[0] || { id: 'x', name: 'مشترك تجريبي', debt: 15000, expiry: Date.now() + 3 * Logic.DAY, plan: '20 ميغا', price: 25000 }, { paid: 25000, added: 10000, days: 3 }))}</div>`,
+      v => {
+        if (!UI.whatsapp(v.phone, 'x')) return 'اكتب الرقم بشكل صحيح';
+        const s0 = Store.data.subs[0] || { id: '', name: 'مشترك تجريبي', debt: 15000, expiry: Date.now() + 3 * Logic.DAY, plan: '20 ميغا', price: 25000 };
+        const a = Store.queue('test', { id: '', name: 'اختبار رسالة', phone: v.phone.trim() }, Store.render(Store.tpl(k), s0, { paid: 25000, added: 10000, days: 3 }));
+        a.subId = null; send(a.id, 'whatsapp');
+      }, 'إرسال'),
+    waLogout: () => UI.confirmBox('فصل حساب الواتساب عن القارئ؟ بعدها يطلع كود ربط جديد.', () => { Store.data.waLogout = Date.now(); Store.save(); UI.toast('انرسل الطلب للقارئ'); }),
+    // دعوة كل المشتركين غير المربوطين بتيليجرام برسالة واتساب فيها رابط البوت
+    tgInvite: () => {
+      const list = Store.data.subs.filter(x => !x.telegram && x.phone);
+      if (!list.length) return UI.toast('ماكو مشتركين بأرقام هواتف وغير مربوطين');
+      UI.confirmBox(`إرسال دعوة تيليجرام لـ ${list.length} مشترك على الواتساب؟`, () => {
+        const now = Date.now();
+        list.forEach(x => { const a = Store.queue('invite', x); if (a) { a.sendNow = now; a.viaWanted = 'whatsapp'; } x.tgInvited = now; });
+        Store.save(); UI.toast('انرسلت الدعوات للقارئ');
+      });
+    },
+    testMsg: () => form('رسالة تجربة',
+      field('phone', 'رقم واتساب يوصله (مثل 07701234567)', '', 'tel') + '<p class="sub">ترسل من رقم الواتساب المربوط بالقارئ</p>',
+      v => {
+        if (!UI.whatsapp(v.phone, 'x')) return 'اكتب الرقم بشكل صحيح';
+        const a = Store.queue('reminder', { id: '', name: 'رسالة تجربة', phone: v.phone.trim() }, 'رسالة تجربة من أزو نت ✅\nإذا وصلتك، الإرسال التلقائي شغال.');
+        a.subId = null; send(a.id, 'whatsapp');
+      }, 'إرسال'),
     copyAlert: id => UI.copy(Store.data.alerts.find(a => a.id === id).text),
     markSent: id => { Object.assign(Store.data.alerts.find(a => a.id === id), { status: 'sent', error: '' }); Store.save(); App.render(); },
     editUser: id => {
@@ -1705,7 +1863,8 @@ const More = (() => {
     broadcast: () => {
       const text = $('#f-msg').value.trim(), list = Store.data.subs.filter(AUDIENCE[$('#f-audience').value][1]);
       if (!text || !list.length) return UI.toast('اكتب النص واختر مجموعة فيها مشتركين');
-      list.forEach(s => Store.queue('reminder', s, text));
+      const now = Date.now();
+      list.forEach(s => { const a = Store.queue('reminder', s, text); if (a && Cloud.isActive()) a.sendNow = now; });
       Store.save(); page = 'alerts'; App.render();
     },
     cloudSetup: () => form('ربط Firebase', '<p class="sub">من Firebase: Project settings ثم Your apps، وانسخ كود firebaseConfig كاملاً</p><label>كود firebaseConfig<textarea name="config" id="f-config" dir="ltr" placeholder="apiKey: &quot;...&quot;, projectId: &quot;...&quot;"></textarea></label>',
