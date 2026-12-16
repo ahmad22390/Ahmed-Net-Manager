@@ -932,7 +932,10 @@ async function readXlsx(buffer) {
 <script>
 const Subscribers = (() => {
   const { $, esc, icon, actions, field, form } = UI;
-  let query = '', filter = 'all', panel = '', showSearch = false, showFilters = false;
+  // الفلتر واللوحة المختارة تنحفظ على الجهاز حتى ترجع مثل ما تركتها
+  const ui = (() => { try { return JSON.parse(localStorage.getItem('isp-ui-subs')) || {}; } catch { return {}; } })();
+  let query = '', filter = ui.filter || 'all', panel = ui.panel || '', showSearch = false, showFilters = ui.filter && ui.filter !== 'all';
+  const remember = () => { try { localStorage.setItem('isp-ui-subs', JSON.stringify({ filter, panel })); } catch {} };
   const FILTERS = {
     all: ['الكل', () => true],
     online: ['متصل', s => s.online],
@@ -945,6 +948,7 @@ const Subscribers = (() => {
 
   function rows() {
     const q = Logic.digits(query).trim().toLowerCase();
+    if (!FILTERS[filter]) filter = 'all';
     const list = Store.data.subs.filter(FILTERS[filter][1])
       .filter(s => !panel || s.panel === panel)
       .filter(s => !q || [s.name, s.username, s.phone, s.ip, s.nanoIp].some(v => String(v || '').toLowerCase().includes(q)))
@@ -959,7 +963,7 @@ const Subscribers = (() => {
           <div class="num ${s.debt > 0 ? 'bad' : ''}">${Store.iqd(s.debt)}</div>
           <div class="sub" dir="auto">${esc(s.manager || s.username)}</div></div>
         ${(() => { const n = Store.nano(s), lan = Store.lanOf(s), bad = (n && !n.ok) || (lan != null && lan <= 10);
-          return `<div class="lan ${bad ? 'bad' : ''}">${n && !n.ok ? 'لا يستجيب' : lan ?? '--'}<br>LAN${n?.ok && n.signal != null ? `<br><span dir="ltr">${n.signal} dBm</span>` : ''}</div>`; })()}
+          return `<div class="lan ${bad ? 'bad' : ''}">${n && !n.ok ? (/باسورد/.test(n.error || '') ? 'باسورد غلط' : 'لا يستجيب') : lan ?? '--'}<br>LAN${n?.ok && n.signal != null ? `<br><span dir="ltr">${n.signal} dBm</span>` : ''}</div>`; })()}
       </div>`;
     }).join('');
   }
@@ -1066,10 +1070,10 @@ const Subscribers = (() => {
 
   Object.assign(actions, {
     newPanel: () => More.panelForm(),
-    filter: k => { filter = k; App.render(); },
-    toggleFilters: () => { showFilters = !showFilters; if (!showFilters) filter = 'all'; App.render(); },
+    filter: k => { filter = k; remember(); App.render(); },
+    toggleFilters: () => { showFilters = !showFilters; if (!showFilters) filter = 'all'; remember(); App.render(); },
     search: () => { showSearch = !showSearch; if (!showSearch) query = ''; App.render(); $('#search')?.focus(); },
-    panelFilter: id => { const name = Store.data.panels.find(p => p.id === id).name; panel = panel === name ? '' : name; App.render(); },
+    panelFilter: id => { const name = Store.data.panels.find(p => p.id === id).name; panel = panel === name ? '' : name; remember(); App.render(); },
     open: profile,
     addSub: () => editor(),
     editSub: editor,
