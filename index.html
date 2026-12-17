@@ -130,6 +130,22 @@ h2{font-size:15px;margin:14px 0 8px}
 .head h2{margin:0;flex:1}
 #toast{position:fixed;bottom:90px;left:16px;right:16px;max-width:600px;margin:auto;background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 14px;z-index:30}
 @media print{#nav,#top,.actions,.chips,.noprint,.fab,#modal,#toast{display:none!important}body{background:#fff;color:#000}#view{padding:0}}
+.hm-head{display:flex;align-items:flex-start;gap:8px;margin:4px 0 12px}
+.hm-head .grow small{color:var(--mute)}.hm-head .grow b{display:block;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.hm-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.hm-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:12px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn);font-weight:700}
+.hm-pill.ok{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.hm-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:14px;margin-bottom:12px}
+.hm-main{display:flex;gap:10px;align-items:center}
+.hm-donut{position:relative;width:150px;flex:none}.hm-donut svg{width:100%;display:block;transform:rotate(-90deg)}
+.hm-donut div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}.hm-donut b{font-size:34px;line-height:1}.hm-donut small{color:var(--mute)}
+.hm-rows{flex:1;min-width:0}
+.hm-row{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;border-radius:12px;padding:6px 4px;font-size:14px}
+.hm-row .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c);flex:none}
+.hm-row .ic .i{width:18px;height:18px}.hm-row>svg.i:last-child{transform:scaleX(-1);width:15px;height:15px;color:var(--mute)}.hm-row span{flex:1;text-align:start}.hm-row b{color:var(--c);font-size:18px;font-variant-numeric:tabular-nums}
+.hm-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.hm-two .hm-card{margin:0;padding:12px;border:1px solid var(--line);text-align:start;display:block;width:100%}
+.hm-two small{display:block;color:var(--mute)}.hm-two b{font-size:19px;display:block;font-variant-numeric:tabular-nums}
 .choice{display:flex;gap:6px;margin-bottom:12px}
 .choice label{flex:1;margin:0;cursor:pointer}
 .choice input{position:absolute;opacity:0;width:1px;height:1px}
@@ -1215,7 +1231,9 @@ const Subscribers = (() => {
   const remember = () => { try { localStorage.setItem('isp-ui-subs', JSON.stringify({ filter, panel })); } catch {} };
   const FILTERS = {
     all: ['الكل', () => true],
+    active: ['فعّال', s => Logic.remaining(s.expiry).state !== 'expired'],
     online: ['متصل', s => s.online],
+    idle: ['فعّال وغير متصل', s => !s.online && Logic.remaining(s.expiry).state !== 'expired'],
     offline: ['غير متصل', s => !s.online],
     debt: ['عليه دين', s => s.debt > 0],
     soon: ['ينتهي قريباً', s => Logic.remaining(s.expiry).state === 'soon'],
@@ -1454,6 +1472,7 @@ const Subscribers = (() => {
   Object.assign(actions, {
     newPanel: () => More.panelForm(),
     filter: k => { filter = k; remember(); App.render(); },
+    homeFilter: k => { filter = k; showFilters = k !== 'all'; remember(); App.open('subs'); },
     toggleFilters: () => { showFilters = !showFilters; if (!showFilters) filter = 'all'; remember(); App.render(); },
     search: () => { showSearch = !showSearch; if (!showSearch) query = ''; App.render(); $('#search')?.focus(); },
     panelFilter: id => { const name = Store.data.panels.find(p => p.id === id).name; panel = panel === name ? '' : name; remember(); App.render(); },
@@ -2409,12 +2428,69 @@ const Finance = (() => {
 })();
 </script>
 <script>
+// الرئيسية: ملخص المشتركين بنفس فكرة MyServices. كل رقم يفتح قائمة المشتركين بالفلتر
+const Home = (() => {
+  const { esc, icon } = UI;
+  const greet = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير' : 'مساء الخير'; };
+  const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'الآن' : m < 60 ? `قبل ${m} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : `قبل ${Math.round(m / 1440)} يوم`; };
+  function donut(parts, total) {
+    const r = 42, c = 2 * Math.PI * r; let off = 0;
+    const arcs = parts.filter(p => p.n > 0).map(p => {
+      const len = total ? p.n / total * c : 0, gap = parts.filter(x => x.n > 0).length > 1 ? Math.min(2, len / 3) : 0;
+      const a = `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${p.color}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${Math.max(0, len - gap)} ${c}" stroke-dashoffset="${-off}"/>`;
+      off += len; return a;
+    }).join('');
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/>${arcs}</svg>`;
+  }
+  function render() {
+    const d = Store.data, subs = d.subs, me = Store.user();
+    const st = s => Logic.remaining(s.expiry).state;
+    const expired = subs.filter(s => st(s) === 'expired').length;
+    const soon = subs.filter(s => st(s) === 'soon').length;
+    const active = subs.length - expired;
+    const online = subs.filter(s => s.online).length;
+    const idle = subs.filter(s => !s.online && st(s) !== 'expired').length;
+    const debtors = subs.filter(s => s.debt > 0), debt = debtors.reduce((t, s) => t + s.debt, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const paid = d.log.filter(l => l.type === 'payment' && l.ts >= today).reduce((t, l) => t + (l.amount || 0), 0);
+    const last = Math.max(0, ...d.panels.map(p => p.lastSync || 0));
+    const row = (k, label, n, ic, c) => `<button class="hm-row" style="--c:${c}" data-act="homeFilter" data-id="${k}"><i class="ic">${icon(ic)}</i><span>${label}</span><b>${n}</b>${icon('back')}</button>`;
+    const stats = Stats.render().html;
+    return {
+      title: '', top: '',
+      html: `<div class="hm-head"><div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b>
+          <div class="hm-pills">${d.panels.length ? `<span class="hm-pill ${last && Date.now() - last < 3600000 ? 'ok' : ''}">● ${last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة'}</span>` : ''}
+          ${Cloud.isActive() ? '<span class="hm-pill ok">☁ متصل بالقاعدة</span>' : ''}</div></div>
+          ${Store.can('sync') && d.panels.length ? `<button class="square" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
+          <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button></div>
+        <div class="hm-card hm-main">
+          <div class="hm-rows">
+            ${row('active', 'فعّال', active, 'check', 'var(--ok)')}
+            ${row('online', 'متصل الآن', online, 'wifi', 'var(--ok)')}
+            ${row('idle', 'غير متصل', idle, 'wifi', 'var(--mute)')}
+            ${row('expired', 'منتهي', expired, 'history', 'var(--bad)')}
+            ${row('soon', 'قاربوا الانتهاء', soon, 'bell', 'var(--warn)')}
+          </div>
+          <div class="hm-donut">${donut([{ n: active, color: 'var(--accent)' }, { n: expired, color: 'var(--bad)' }], subs.length)}
+            <div><b>${subs.length}</b><small>مشترك</small></div></div>
+        </div>
+        <div class="hm-two">
+          <button class="hm-card" data-act="homeFilter" data-id="debt"><small>${icon('wallet')} المدينون</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b><small>${debtors.length} مشترك</small></button>
+          <button class="hm-card" data-act="nav" data-id="finance"><small>${icon('money')} تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b><small>اضغط للمالية</small></button>
+        </div>
+        ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}`
+    };
+  }
+  return { render };
+})();
+</script>
+<script>
 const App = (() => {
   const { $, icon } = UI;
-  const screens = { subs: ['المشتركين', Subscribers], finance: ['المالية', Finance], devices: ['الأجهزة', Devices], stats: ['الإحصائيات', Stats], more: ['المزيد', More] };
+  const screens = { home: ['الرئيسية', Home], subs: ['المشتركين', Subscribers], devices: ['الأجهزة', Devices], finance: ['المالية', Finance], more: ['المزيد', More] };
   // فتح الشاشة من الرابط مثل #finance
   const fromHash = () => { const h = location.hash.slice(1); return screens[h] ? h : null; };
-  let current = fromHash() || 'subs';
+  let current = fromHash() || 'home';
   // الطباعة لا تعمل داخل الصفحة المنشورة (إطار معزول)
   const canPrint = !window.ISP_EMBEDDED;
 
@@ -2422,7 +2498,8 @@ const App = (() => {
     const view = screens[current][1].render();
     const theme = Store.data.theme;
     if (theme) document.documentElement.dataset.theme = theme;
-    $('#top').innerHTML = `<h1>${view.title}</h1>${view.top}`;
+    $('#top').innerHTML = view.title || view.top ? `<h1>${view.title}</h1>${view.top}` : '';
+    $('#top').hidden = !(view.title || view.top);
     $('#view').innerHTML =
       (Store.data.demo ? '<div class="note">البيانات الحالية أمثلة. للبدء ببياناتك: المزيد ← الإعدادات ← مسح.</div>' : '') +
       (Cloud.error ? `<div class="note bad">${UI.esc(Cloud.error)}. سيُعاد الحفظ تلقائياً.</div>` : '') +
