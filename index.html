@@ -1745,7 +1745,7 @@ const More = (() => {
   function send(id, via) {
     if (!Cloud.isActive()) return UI.toast('سجّل الدخول للقاعدة أولاً');
     const a = Store.data.alerts.find(x => x.id === id);
-    Object.assign(a, { status: 'pending', error: '', sendNow: Date.now(), ...(via && { viaWanted: via }) });
+    Object.assign(a, { status: 'pending', error: '', sendNow: Date.now(), force: Date.now(), ...(via && { viaWanted: via }) });
     Store.save();
     UI.toast(agentInfo().online ? 'انرسلت للقارئ، توصل خلال 30 ثانية' : 'القارئ مو شغال هسه! شغّله بـ Termux حتى ترسل');
   }
