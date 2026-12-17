@@ -455,14 +455,14 @@ const Store = (() => {
   }
 
   // تفعيل أو تمديد صار فعلاً بساس: ناخذ تاريخ الانتهاء من ساس ونسجل العملية والرسالة
-  function sasDone(id, kind, { expiry, plan, price = 0, paid = 0 }) {
+  function sasDone(id, kind, { expiry, plan, price = 0, paid = 0, note = '' }) {
     const s = sub(id), old = s.expiry || Date.now();
     if (expiry) s.expiry = expiry;
     if (plan) s.plan = plan;
     if (kind === 'activate') {
       if (price) s.price = price;
       s.debt += price - paid;
-      log('renew', `تفعيل ${s.name} بساس`, { subId: id, amount: price, paid });
+      log('renew', `تفعيل ${s.name} بساس${note ? ' - ' + note : ''}`, { subId: id, amount: price, paid });
       if (paid > 0) log('payment', `تسديد عند التفعيل من ${s.name}`, { subId: id, amount: paid });
       queue('renew', s, null, { price, paid });
     } else {
@@ -616,6 +616,33 @@ const Store = (() => {
     fail(res, 'فشل التفعيل');
     return toRow(await findUser(sx, username));
   }
+  // الكروت: سلاسل كروت التعبئة اللي عندك (غير المستخدمة كلها)، وأول كارت غير مستخدم بسلسلة
+  async function cardSeries(cfg, username) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const res = await sx.post('index/series', { page: 1, count: 200, sortBy: 'series_date', direction: 'desc', search: '' });
+    const list = (res.data || []).filter(x => String(x.type) !== '1' && !+x.suspended && (+x.qty - +x.used) > 0)
+      .map(x => ({ series: x.series, value: +x.value || 0, left: +x.qty - +x.used, profileId: x.profile_id, profile: x.profile_details?.name || '', expiration: x.expiration || '' }))
+      .sort((a, b) => (b.profileId == u.profile_id) - (a.profileId == u.profile_id));
+    return { user: toRow(u), profileId: u.profile_id, list };
+  }
+  async function freeCard(sx, series) {
+    for (let page = 1, last = 1; page <= last && page <= 50; page++) {
+      const res = await sx.post('index/card/' + series, { page, count: 200, sortBy: 'id', direction: 'asc', search: '' });
+      last = res.last_page || 1;
+      const c = (res.data || []).find(x => !x.used_at && !x.user_details && x.pin);
+      if (c) return c;
+    }
+    throw new Error('ماكو كارت غير مستخدم بهذي السلسلة');
+  }
+  // تفعيل ببطاقة: يا PIN مكتوب، يا أول كارت غير مستخدم من السلسلة المختارة
+  async function activateCard(cfg, { username, series, pin, moneyCollected, userPrice, comment, tid }) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const card = pin ? { pin } : await freeCard(sx, series);
+    const res = await sx.post('user/activate', { method: 'card', pin: String(card.pin).trim(), user_id: u.id, units: 1, money_collected: !!moneyCollected,
+      comments: comment || '', user_price: userPrice, issue_invoice: false, transaction_id: tid || guid(), activation_units: 1 });
+    fail(res, 'فشل التفعيل بالكارت');
+    return { row: toRow(await findUser(sx, username)), pin: card.pin, serial: card.serialnumber || '' };
+  }
   async function extensions(cfg, username) {
     const sx = await session(cfg), u = await findUser(sx, username);
     const res = await sx.get('allowedExtensions/' + u.profile_id);
@@ -657,7 +684,7 @@ const Store = (() => {
     return rows;
   }
 
-  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, extensions, extend, guid };
+  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, cardSeries, activateCard, extensions, extend, guid };
   if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
 })(globalThis);
 </script>
@@ -1123,30 +1150,33 @@ const Subscribers = (() => {
     if (!cfg) return UI.toast('هذا المشترك مو من لوحة ساس مربوطة');
     if (!cfg.password) return needPass(cfg, () => sasActivate(id));
     if (!s.username) return UI.toast('ما عنده يوزر');
-    UI.modal('تفعيل ' + s.name, '<p class="sub">⏳ يجيب بيانات التفعيل من ساس…</p>');
+    UI.modal('تفعيل ' + s.name, '<p class="sub">⏳ يجيب الكروت من ساس…</p>');
     let info;
-    try { info = await Sas.activationInfo(cfg, s.username); } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تفعيل ' + s.name, `<p class="bad">${esc(e.message)}</p>`); }
-    const d = info.data, cost = num(d.n_required_amount ?? d.required_amount), price = num(d.user_price) || Store.priceOf(s) || cost;
-    const tid = Sas.guid();
-    form('تفعيل ' + s.name, `
+    try { info = await Sas.cardSeries(cfg, s.username); } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تفعيل ' + s.name, `<p class="bad">${esc(e.message)}</p>`); }
+    const tid = Sas.guid(), price = Store.priceOf(s) || info.list[0]?.value || 0;
+    const opts = info.list.map(x => [x.series, `${x.profile || 'أي باقة'} · ${Store.iqd(x.value)} · باقي ${x.left}${x.profileId == info.profileId ? ' ✓' : ''}`]);
+    form('تفعيل ' + s.name + ' بكارت', `
       <div class="list">
         <div class="row"><span class="grow sub">اليوزر</span><span dir="ltr">${esc(s.username)}</span></div>
-        <div class="row"><span class="grow sub">الباقة</span><b>${esc(info.profile || d.profile_name || s.plan || '-')}</b></div>
-        <div class="row"><span class="grow sub">ينخصم من رصيدك</span><b class="num">${esc(d.required_amount || Store.iqd(cost))}</b></div>
+        <div class="row"><span class="grow sub">الباقة</span><b>${esc(info.user.plan || s.plan || '-')}</b></div>
         <div class="row"><span class="grow sub">الانتهاء الحالي</span><span dir="ltr">${esc(info.user.expiry || '-')}</span></div>
       </div>
+      ${opts.length ? UI.select('series', 'الكارت من سلسلة (ياخذ أول كارت غير مستخدم)', opts, opts[0][0])
+        : '<div class="note bad">ماكو كروت غير مستخدمة عندك. اشترِ كروت من ساس، أو الصق رقم كارت تحت.</div>'}
+      ${field('pin', 'أو الصق رقم كارت (PIN) بنفسك', '', 'text', 'dir="ltr" inputmode="numeric" autocomplete="off"')}
       ${field('price', 'سعر المشترك (د.ع)', price, 'text', 'inputmode="numeric"')}
       <label class="row" style="border:0;padding-inline:0"><span class="grow"><b>استلمت الفلوس</b><div class="sub">إذا تطفيها، المبلغ ينحسب دين على المشترك</div></span>
         <input class="switch" type="checkbox" name="paid" checked></label>
       ${field('comment', 'ملاحظة (اختياري)', '')}`,
       async v => {
-        const userPrice = num(v.price), paid = !!v.paid;
-        if (!(userPrice >= 0)) return 'اكتب السعر';
+        const userPrice = num(v.price), paid = !!v.paid, pin = String(v.pin || '').replace(/\s+/g, '');
+        if (!pin && !v.series) return 'اختار سلسلة كروت أو الصق رقم كارت';
         busy(true, '⏳ يفعّل…');
         try {
-          const row = Logic.normalize(await Sas.activate(cfg, { username: s.username, moneyCollected: paid, userPrice, comment: v.comment, tid }));
-          Store.sasDone(id, 'activate', { expiry: row.expiry, plan: row.plan, price: userPrice, paid: paid ? userPrice : 0 });
-          UI.toast('✓ تم التفعيل بساس');
+          const r = await Sas.activateCard(cfg, { username: s.username, series: v.series, pin, moneyCollected: paid, userPrice, comment: v.comment, tid });
+          const row = Logic.normalize(r.row);
+          Store.sasDone(id, 'activate', { expiry: row.expiry, plan: row.plan, price: userPrice, paid: paid ? userPrice : 0, note: 'كارت ' + (r.serial ? 'تسلسل ' + r.serial : '****' + String(r.pin).slice(-4)) });
+          UI.toast('✓ تم التفعيل بالكارت');
         } catch (e) { busy(false, 'تفعيل'); return e.message; }
       }, 'تفعيل');
   }
@@ -1195,7 +1225,7 @@ const Subscribers = (() => {
       </div>
       ${nanoBox(s)}
       ${money ? `<button class="wide" data-act="pay" data-id="${id}">${icon('money')} تسديد مبلغ</button>
-        ${More.sasCfg(s) ? `<div style="display:flex;gap:8px"><button class="wide primary" data-act="sasActivate" data-id="${id}">⚡ تفعيل بساس</button>
+        ${More.sasCfg(s) ? `<div style="display:flex;gap:8px"><button class="wide primary" data-act="sasActivate" data-id="${id}">⚡ تفعيل بكارت</button>
           <button class="wide" data-act="sasExtend" data-id="${id}">⏩ تمديد بساس</button></div>`
         : `<button class="wide primary" data-act="renew" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button>`}` : ''}`,
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><span class="grow"></span>
