@@ -146,7 +146,7 @@ h2{font-size:15px;margin:14px 0 8px}
 <div id="toast" dir="rtl" role="status" hidden></div>
 <script>
 // إعدادات Firebase لمشروع ahmed-f644f (مفتاح الويب عام ومحمي بقواعد Firestore)
-window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
+window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f', legacyOwner: 'ahmaddawood22390@gmail.com' };
 </script>
 <script>
 // منطق صرف بدون واجهة: التواريخ والمبالغ وتحليل الاستيراد والدمج
@@ -857,14 +857,20 @@ const Cloud = (() => {
   const configured = () => !embedded() && !!(cfg && cfg.apiKey && cfg.projectId);
   const label = () => embedded() ? 'غير متاحة في الصفحة المنشورة' : !configured() ? 'غير مربوطة' : active ? `متصل: ${session.email}` : 'غير مسجل الدخول';
   const DB = () => `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents`;
-  const docName = (c, id) => `projects/${cfg.projectId}/databases/(default)/documents/docs/${(c + '__' + id).replace(/\//g, '_')}`;
+  // كل حساب له مساحة بيانات منفصلة: tenants/{uid}/docs (حتى كل وكيل يشوف شغله بس)
+  const TP = () => `tenants/${session.tenant || session.uid}`;
+  const owner = () => !session.tenant || session.tenant === session.uid;
+  const docName = (c, id) => `projects/${cfg.projectId}/databases/(default)/documents/${TP()}/docs/${(c + '__' + id).replace(/\//g, '_')}`;
+  // صاحب البيانات القديمة (قبل الفصل) تنتقل بياناته مرة وحدة لمساحته
+  const legacyOwner = () => String(cfg.legacyOwner || '').toLowerCase() === String(session?.email || '').toLowerCase();
   // مقارنة أوقات Firestore بدقة النانو ثانية
   const norm = t => String(t || '').replace(/(:\d\d)(?:\.(\d+))?Z$/, (_, s, f = '') => s + '.' + f.padEnd(9, '0') + 'Z');
 
   const MSG = {
     INVALID_LOGIN_CREDENTIALS: 'البريد أو الباسورد غير صحيح', INVALID_PASSWORD: 'البريد أو الباسورد غير صحيح',
     EMAIL_NOT_FOUND: 'البريد أو الباسورد غير صحيح', INVALID_EMAIL: 'اكتب البريد بشكل صحيح', USER_DISABLED: 'هذا الحساب معطل',
-    TOO_MANY_ATTEMPTS_TRY_LATER: 'محاولات كثيرة، انتظر قليلاً ثم حاول', OPERATION_NOT_ALLOWED: 'فعّل Email/Password في Firebase Authentication'
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'محاولات كثيرة، انتظر قليلاً ثم حاول', OPERATION_NOT_ALLOWED: 'فعّل Email/Password في Firebase Authentication',
+    EMAIL_EXISTS: 'هذا البريد مسجل من قبل، سجّل دخول', WEAK_PASSWORD: 'الباسورد لازم 6 حروف أو أكثر', ADMIN_ONLY_OPERATION: 'إنشاء الحسابات مقفل بـ Firebase'
   };
   async function net(url, init) {
     try { return await fetch(url, init); } catch { throw new Error('تعذر الاتصال بقاعدة البيانات. تأكد من الإنترنت'); }
@@ -878,8 +884,8 @@ const Cloud = (() => {
     return new Error(fallback);
   };
 
-  async function login(email, password) {
-    const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${cfg.apiKey}`,
+  async function login(email, password, signup = false) {
+    const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:${signup ? 'signUp' : 'signInWithPassword'}?key=${cfg.apiKey}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
     if (!r.ok) throw await fail(r, 'تعذر تسجيل الدخول');
     const j = await r.json();
@@ -908,6 +914,37 @@ const Cloud = (() => {
     return r;
   }
 
+  async function getJSON(url) {
+    if (!session) throw expire();
+    if (session.exp - 60000 < Date.now() && !await refresh()) throw expire();
+    const r = await net(url, { headers: { Authorization: 'Bearer ' + session.idToken } });
+    return r.ok ? r.json() : null;
+  }
+  // الموظف: إذا صاحب الشغل أضاف إيميله، يدخل على مساحة صاحب الشغل
+  async function resolveTenant() {
+    const inv = await getJSON(`${DB()}/invites/${encodeURIComponent(session.email.toLowerCase())}`).catch(() => null);
+    const t = inv?.fields?.tenant?.stringValue;
+    session.tenant = t && t !== session.uid ? t : session.uid;
+    write('isp-fb-session', session);
+  }
+  // صاحب الشغل: إيميلات الموظفين المسموح لهم + دعوات بإيميلاتهم
+  let accessSig = null;
+  const teamEmails = () => [...new Set((Store.data.team || []).filter(u => !u.off && u.login && /@/.test(u.login))
+    .map(u => u.login.trim().toLowerCase()).filter(e => e !== session.email.toLowerCase()))].sort();
+  async function syncAccess() {
+    if (!owner()) return;
+    const emails = teamEmails(), sig = JSON.stringify(emails);
+    if (sig === accessSig) return;
+    const base = `projects/${cfg.projectId}/databases/(default)/documents`;
+    const cur = await getJSON(`${DB()}/${TP()}/access/members`).catch(() => null);
+    const before = (cur?.fields?.emails?.arrayValue?.values || []).map(v => v.stringValue);
+    const writes = [{ update: { name: `${base}/${TP()}/access/members`, fields: { emails: { arrayValue: { values: emails.map(e => ({ stringValue: e })) } } } } }];
+    for (const e of emails) writes.push({ update: { name: `${base}/invites/${e}`, fields: { tenant: { stringValue: session.uid }, by: { stringValue: session.email } } } });
+    for (const e of before.filter(e => !emails.includes(e))) writes.push({ delete: `${base}/invites/${e}` });
+    const r = await req(DB() + ':commit', { writes });
+    if (r.ok) accessSig = sig;
+  }
+
   const snapshot = d => {
     const m = new Map();
     for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(it));
@@ -923,15 +960,15 @@ const Cloud = (() => {
     return { collection: f.collection?.stringValue, id: f.id?.stringValue, data, deleted: !!f.deleted?.booleanValue, updated_at: f.updated_at?.timestampValue || doc.updateTime };
   };
 
-  async function fetchRows(from) {
-    const rows = [];
+  async function fetchRows(from, legacy = false) {
+    const rows = [], url = legacy ? DB() + ':runQuery' : `${DB()}/${TP()}:runQuery`;
     let cursor = null;
     for (;;) {
       const q = { from: [{ collectionId: 'docs' }], limit: 1000,
         orderBy: [{ field: { fieldPath: 'updated_at' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }] };
       if (from) q.where = { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: from } } };
       if (cursor) q.startAt = { values: cursor, before: false };
-      const r = await req(DB() + ':runQuery', { structuredQuery: q });
+      const r = await req(url, { structuredQuery: q });
       if (!r.ok) throw await fail(r, 'تعذر قراءة البيانات');
       const docs = (await r.json()).filter(x => x.document).map(x => x.document);
       rows.push(...docs.map(decode).filter(x => x.collection && x.id));
@@ -982,6 +1019,7 @@ const Cloud = (() => {
       if (!active) return 0;
       try {
         await pushNow();
+        await syncAccess().catch(() => {});
         const rows = await fetchRows(since);
         const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== JSON.stringify(r.data) || r.deleted);
         if (fresh.length) { applyRows(rows); if (UI.$('#modal').hidden) App.render(); } else if (rows.length) since = rows[rows.length - 1].updated_at;
@@ -1000,27 +1038,41 @@ const Cloud = (() => {
   function gate(msg = '') {
     return new Promise(resolve => {
       UI.lock(true);
-      UI.modal('', `<form novalidate>${UI.field('email', 'البريد الإلكتروني', cfg.last || '', 'email', 'dir="ltr" autocomplete="username"')}
-        ${UI.field('password', 'الباسورد', '', 'password', 'dir="ltr" autocomplete="current-password"')}
-        <p class="bad" id="err">${UI.esc(msg)}</p><button class="primary wide">دخول</button></form>`, '<h2>تسجيل الدخول</h2>');
-      UI.$('#modal form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const v = Object.fromEntries(new FormData(e.target));
-        UI.$('#err').textContent = 'جاري الدخول…';
-        try {
-          await login(v.email.trim(), v.password);
-          cfg.last = v.email.trim(); if (!window.ISP_CLOUD) write('isp-fb-cfg', cfg);
-          UI.lock(false); UI.close(); resolve();
-        } catch (x) { UI.$('#err').textContent = x.message; }
-      });
+      let signup = false;
+      const draw = () => {
+        UI.modal('', `<form novalidate>${UI.field('email', 'البريد الإلكتروني', cfg.last || '', 'email', 'dir="ltr" autocomplete="username"')}
+          ${UI.field('password', 'الباسورد', '', 'password', `dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"`)}
+          ${signup ? UI.field('password2', 'أعد الباسورد', '', 'password', 'dir="ltr" autocomplete="new-password"') + '<p class="sub">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : ''}
+          <p class="bad" id="err">${UI.esc(msg)}</p><button class="primary wide">${signup ? 'إنشاء الحساب' : 'دخول'}</button>
+          <button type="button" class="wide" id="swap">${signup ? 'عندي حساب، تسجيل دخول' : 'ما عندي حساب، حساب جديد'}</button></form>`, `<h2>${signup ? 'حساب جديد' : 'تسجيل الدخول'}</h2>`);
+        UI.$('#swap').onclick = () => { signup = !signup; msg = ''; draw(); };
+        UI.$('#modal form').addEventListener('submit', async e => {
+          e.preventDefault();
+          const v = Object.fromEntries(new FormData(e.target));
+          if (signup && v.password !== v.password2) return (UI.$('#err').textContent = 'الباسورد مو متطابق');
+          UI.$('#err').textContent = signup ? 'جاري إنشاء الحساب…' : 'جاري الدخول…';
+          try {
+            await login(v.email.trim(), v.password, signup);
+            cfg.last = v.email.trim(); if (!window.ISP_CLOUD) write('isp-fb-cfg', cfg);
+            UI.lock(false); UI.close(); resolve();
+          } catch (x) { UI.$('#err').textContent = x.message; }
+        });
+      };
+      draw();
     });
   }
 
   let watching = false;
   async function init() {
-    const rows = await fetchRows('');
+    await resolveTenant();
+    accessSig = null;
+    let rows = await fetchRows(''), migrated = false;
+    // نقل البيانات القديمة لمساحة صاحبها (مرة وحدة)
+    if (!rows.length && owner() && legacyOwner()) {
+      try { rows = await fetchRows('', true); migrated = rows.length > 0; } catch { rows = []; }
+    }
     // أول من يدخل على قاعدة فارغة يصير المدير
-    role = rows.length ? 'staff' : 'admin';
+    role = owner() && !rows.length ? 'admin' : 'staff';
     const d = Store.data;
     const real = !d.demo && (d.subs.length || d.devices.length || d.log.length);
     snap = new Map(); since = '';
@@ -1044,7 +1096,9 @@ const Cloud = (() => {
     Store.data.currentUser = me.id; me.seen = Date.now();
     Store.data.demo = false;
     active = true;
+    if (migrated) { snap = new Map(); since = ''; note = 'تم نقل بياناتك لمساحتك الخاصة ✓'; }
     await pushNow();
+    await syncAccess().catch(() => {});
     Store.saveLocal();
     clearInterval(timer); timer = setInterval(() => { if (!document.hidden) sync(); }, poll.ms);
     if (!watching) { watching = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); }); }
@@ -1733,7 +1787,7 @@ const More = (() => {
             ${item('userStats', 'stats', 'c6', 'الإحصائيات', '<div class="sub">أداء الموظف بالأرقام</div>')}
             ${Store.can('team') ? item('editUser', 'user', 'c1', 'تعديل الحساب', '') : ''}</div>`;
         }).join('')}
-        <div class="note">الصلاحيات تنظّم الواجهة على هذا الجهاز فقط. الحماية الحقيقية تحتاج تسجيل دخول على خادم.</div>`
+        <div class="note">حتى يشتغل الموظف وياك: يسوي حساب بالتطبيق بإيميله، وأنت تضيفه هنا بنفس الإيميل. بعدها يسجّل خروج ودخول ويشوف بياناتك حسب صلاحياته. تعطيل أو حذف الموظف يقطع دخوله.</div>`
     }),
     look: () => ({
       title: 'الألوان والمظهر', top: back,
@@ -2117,7 +2171,7 @@ const More = (() => {
     editUser: id => {
       const u = Store.data.team.find(x => x.id === id) || { role: 'accountant' };
       form(id ? 'تعديل موظف' : 'موظف جديد',
-        field('name', 'الاسم', u.name) + field('login', 'اسم الدخول', u.login) +
+        field('name', 'الاسم', u.name) + field('login', 'إيميل الموظف (يسجّل بيه بالتطبيق)', u.login, 'email', 'dir="ltr" autocomplete="off"') +
         UI.select('role', 'الدور', Object.entries(Store.ROLES).map(([k, r]) => [k, r.label]), u.role) +
         `<label class="check"><input type="checkbox" name="off" ${u.off ? 'checked' : ''}> الحساب معطل</label>` +
         (id && id !== Store.user().id ? `<p><button type="button" class="danger" data-act="delUser" data-id="${id}">حذف الموظف</button></p>` : ''),
