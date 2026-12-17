@@ -881,7 +881,8 @@ const Cloud = (() => {
     if (r.status === 403) return new Error('Firestore رفض الطلب. تأكد من القواعد (Rules) في Firebase');
     if (r.status === 404) return new Error('قاعدة Firestore غير موجودة. أنشئها من Firebase ← Firestore Database');
     if (/API key not valid/i.test(j?.error?.message || '')) return new Error('مفتاح apiKey غير صحيح');
-    return new Error(fallback);
+    if (r.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(j?.error?.status + ' ' + j?.error?.message)) return new Error('خلصت حصة Firebase المجانية لليوم، ترجع تشتغل باچر');
+    return new Error(`${fallback} (${r.status}${j?.error?.status ? ' ' + j.error.status : ''})`);
   };
 
   async function login(email, password, signup = false) {
