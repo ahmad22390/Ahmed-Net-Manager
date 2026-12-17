@@ -39,33 +39,33 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none
 input.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0}
 input.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:var(--mute)}
 input.switch:checked{background:var(--sw,var(--accent))}
-.pf-hero{background:color-mix(in srgb,var(--accent) 55%,#0b1512);color:#fff;border-radius:28px;padding:20px;margin-bottom:12px}
-.pf-hero small{display:block;opacity:.75;font-size:13px}
-.pf-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px}.pf-top b{font-size:24px;line-height:1.3;overflow-wrap:anywhere}
-.pf-pill{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.pf-hero{background:color-mix(in srgb,var(--accent) 55%,#0b1512);color:#fff;border-radius:22px;padding:14px;margin-bottom:10px}
+.pf-hero small{display:block;opacity:.75;font-size:11px}
+.pf-top{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}.pf-top b{font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.pf-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
 .pf-hero .pf-pill{background:rgba(255,255,255,.14)}.pf-hero .pf-pill.on{color:#9ef0b5}.pf-hero .pf-pill.off{color:#ffb3aa}
 .pf-card .pf-pill.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}.pf-card .pf-pill.bad{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}.pf-card .pf-pill.wait{background:var(--soft);color:var(--mute)}
-.pf-login{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:16px;padding:8px 12px;margin:6px 0 12px;font-weight:700}
-.pf-stats{display:grid;grid-template-columns:repeat(3,1fr);background:rgba(255,255,255,.1);border-radius:18px;padding:12px 4px;text-align:center}
+.pf-login{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border-radius:12px;padding:4px 10px;margin:4px 0 8px;font-weight:700;font-size:13px}
+.pf-stats{display:grid;grid-template-columns:repeat(3,1fr);background:rgba(255,255,255,.1);border-radius:14px;padding:8px 2px;text-align:center}
 .pf-stats>div{padding:0 6px;border-inline-start:1px solid rgba(255,255,255,.18);overflow-wrap:anywhere}.pf-stats>div:first-child{border:0}
-.pf-stats b{font-size:18px;display:block}.pf-stats b.bad{color:#ffb3aa}.pf-stats b.ok{color:#9ef0b5}
-.pf-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px;opacity:.85}.pf-foot .i{width:16px;height:16px;vertical-align:-3px}
-.pf-ico{background:transparent!important;border:0!important;color:inherit;padding:4px;display:inline-flex;cursor:pointer}
-.pf-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:16px;margin-bottom:12px}
-.pf-head{display:flex;align-items:center;gap:10px}.pf-head>.i{color:var(--accent)}
-.pf-badge{display:inline-flex;padding:10px;border-radius:14px;background:var(--soft);color:var(--mute)}
-.pf-row2{display:flex;gap:8px;margin-top:12px}.pf-row2 button{flex:1}
+.pf-stats b{font-size:14px;display:block;line-height:1.3}.pf-stats b.bad{color:#ffb3aa}.pf-stats b.ok{color:#9ef0b5}
+.pf-foot{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:11px;opacity:.85}.pf-foot .i{width:13px;height:13px;vertical-align:-2px}
+.pf-ico{background:transparent!important;border:0!important;color:inherit;padding:2px;display:inline-flex;cursor:pointer;min-height:0}.pf-ico .i{width:16px;height:16px}
+.pf-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-bottom:10px;font-size:14px}
+.pf-head{display:flex;align-items:center;gap:8px}.pf-head .i{width:19px;height:19px}.pf-head>.i{color:var(--accent)}
+.pf-badge{display:inline-flex;padding:7px;border-radius:11px;background:var(--soft);color:var(--mute)}
+.pf-row2{display:flex;gap:8px;margin-top:8px}.pf-row2 button{flex:1;padding:7px;font-size:13px}
 .pf-gold{border:1.5px solid color-mix(in srgb,var(--warn) 35%,transparent)!important;color:var(--warn)!important;background:transparent!important;font-weight:700}
-.pf-acts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
-.pf-act{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px;border-radius:20px;background:var(--card);border:1px solid var(--line);font:inherit;font-size:13px;color:var(--fg);cursor:pointer}
-.pf-act .i{color:var(--accent);width:24px;height:24px}
-.pf-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.pf-tile{background:var(--soft);border-radius:16px;padding:10px 12px;overflow-wrap:anywhere}.pf-tile.wide{grid-column:1/-1}
-.pf-tile small{display:block;color:var(--mute);font-size:12px}.pf-tile b{font-size:17px}.pf-tile b.ok{color:var(--ok)}.pf-tile b.bad{color:var(--bad)}.pf-tile b.warn{color:var(--warn)}
+.pf-acts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}
+.pf-act{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:14px;background:var(--card);border:1px solid var(--line);font:inherit;font-size:11px;color:var(--fg);cursor:pointer}
+.pf-act .i{color:var(--accent);width:19px;height:19px}
+.pf-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.pf-tile{background:var(--soft);border-radius:12px;padding:6px 10px;overflow-wrap:anywhere}.pf-tile.wide{grid-column:1/-1}
+.pf-tile small{display:block;color:var(--mute);font-size:11px}.pf-tile b{font-size:14px}.pf-tile b.ok{color:var(--ok)}.pf-tile b.bad{color:var(--bad)}.pf-tile b.warn{color:var(--warn)}
 .pf-link{font:inherit;font-size:12px;margin-top:4px;padding:3px 8px}
-.pf-empty{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:16px;padding:14px;margin-top:12px}.pf-empty>.i{color:var(--mute);flex:none}
+.pf-empty{display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:12px;padding:10px;margin-top:8px;font-size:13px}.pf-empty>.i{color:var(--mute);flex:none}
 .pf-bottom{position:sticky;bottom:0;padding:8px 0 4px;background:linear-gradient(transparent,var(--bg) 30%)}
-.pf-main{width:100%;padding:16px;border-radius:22px;border:0;background:color-mix(in srgb,var(--accent) 55%,#0b1512);color:#fff;font:inherit;font-size:18px;font-weight:700;display:flex;gap:8px;justify-content:center;align-items:center;cursor:pointer}
+.pf-main{width:100%;padding:11px;border-radius:16px;border:0;background:color-mix(in srgb,var(--accent) 55%,#0b1512);color:#fff;font:inherit;font-size:15px;font-weight:700;display:flex;gap:8px;justify-content:center;align-items:center;cursor:pointer}
 .mini-act{font:inherit;font-size:12px;font-weight:700;padding:4px 6px;border-radius:10px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin-bottom:8px}
 .swatch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;position:relative}
@@ -762,8 +762,33 @@ const UI = (() => {
   let locked = false;
   const close = () => { if (locked) return; $('#modal').hidden = true; $('#modal').innerHTML = ''; typeof Cloud !== 'undefined' && Cloud.fast(false); };
 
-  const field = (name, label, value = '', type = 'text', extra = '') =>
-    `<label>${label}<input name="${name}" id="f-${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  // خانات الهاتف: زر يختار الرقم من جهات اتصال الموبايل (Chrome على أندرويد)
+  const canPick = () => 'contacts' in navigator && 'ContactsManager' in window;
+  const field = (name, label, value = '', type = 'text', extra = '') => type === 'tel' && canPick()
+    ? `<label>${label}<span style="display:flex;gap:6px"><input name="${name}" id="f-${name}" type="${type}" value="${esc(value)}" ${extra} style="flex:1">
+        <button type="button" data-act="pickContact" data-id="f-${name}" aria-label="من جهات الاتصال" title="من جهات الاتصال" style="flex:none;padding:0 12px">📇</button></span></label>`
+    : `<label>${label}<input name="${name}" id="f-${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  // رقم عراقي بالشكل المحلي 07xxxxxxxxx
+  const localPhone = t => { let n = String(t || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d+]/g, '');
+    n = n.replace(/^\+?00?964/, '0').replace(/^\+964/, '0'); if (/^7\d{9}$/.test(n)) n = '0' + n; return n; };
+  actions.pickContact = async inputId => {
+    try {
+      const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      if (!c) return;
+      const tels = (c.tel || []).map(localPhone).filter(Boolean);
+      if (!tels.length) return toast('جهة الاتصال ما بيها رقم');
+      const set = t => { const el = document.getElementById(inputId); if (el) { el.value = t; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+      const nameEl = document.getElementById('f-name');
+      if (nameEl && !nameEl.value.trim() && c.name?.[0]) nameEl.value = c.name[0];
+      if (tels.length === 1) return set(tels[0]);
+      // أكثر من رقم: يختار واحد
+      const box = document.createElement('div');
+      box.className = 'card'; box.style.cssText = 'margin-top:8px';
+      box.innerHTML = '<div class="sub">اختار الرقم:</div>' + tels.map(t => `<button type="button" class="wide" data-t="${t}" dir="ltr">${t}</button>`).join('');
+      box.onclick = e => { const b = e.target.closest('[data-t]'); if (b) { set(b.dataset.t); box.remove(); } };
+      document.getElementById(inputId)?.closest('label')?.after(box);
+    } catch (e) { if (e?.name !== 'AbortError' && e?.name !== 'InvalidStateError') toast('ما كدر يفتح جهات الاتصال'); }
+  };
   const select = (name, label, options, value) =>
     `<label>${label}<select name="${name}" id="f-${name}">${options.map(([v, t]) =>
       `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
