@@ -39,6 +39,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none
 input.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0}
 input.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:var(--mute)}
 input.switch:checked{background:var(--sw,var(--accent))}
+.mini-act{font:inherit;font-size:12px;font-weight:700;padding:4px 6px;border-radius:10px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin-bottom:8px}
 .swatch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;position:relative}
 .swatch i{width:38px;height:38px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 3px rgba(255,255,255,.35)}
@@ -453,6 +454,25 @@ const Store = (() => {
     queue('extend', s, null, { days }); save();
   }
 
+  // تفعيل أو تمديد صار فعلاً بساس: ناخذ تاريخ الانتهاء من ساس ونسجل العملية والرسالة
+  function sasDone(id, kind, { expiry, plan, price = 0, paid = 0 }) {
+    const s = sub(id), old = s.expiry || Date.now();
+    if (expiry) s.expiry = expiry;
+    if (plan) s.plan = plan;
+    if (kind === 'activate') {
+      if (price) s.price = price;
+      s.debt += price - paid;
+      log('renew', `تفعيل ${s.name} بساس`, { subId: id, amount: price, paid });
+      if (paid > 0) log('payment', `تسديد عند التفعيل من ${s.name}`, { subId: id, amount: paid });
+      queue('renew', s, null, { price, paid });
+    } else {
+      const days = Math.max(1, Math.round((s.expiry - Math.max(old, Date.now())) / Logic.DAY));
+      log('renew', `تمديد ${s.name} بساس${plan ? ' - ' + plan : ''}`, { subId: id });
+      queue('extend', s, null, { days });
+    }
+    save();
+  }
+
   // المصاريف: مبلغ يخرج من صندوق الموظف الذي سجّله
   function addExpense({ amount, category, note, ts }) {
     const e = { id: uid(), ts: ts || Date.now(), amount, category, note, userId: user().id, userName: user().name };
@@ -482,7 +502,7 @@ const Store = (() => {
   return {
     get data() { return data; }, get saveFailed() { return saveFailed; },
     ROLES, MODULES, ALERTS, TPL, tpl, tplKey, render, vars, uid, user, perms, can, sees, priceOf, nano, lanOf, extend, sub, iqd, log, message, queue, scan, save,
-    saveSub, removeSub, pay, addDebt, renew, applySync, addExpense, removeExpense,
+    saveSub, removeSub, pay, addDebt, renew, sasDone, applySync, addExpense, removeExpense,
     saveLocal, blank: empty, replace(d) { data = d; saveLocal(); },
     reset() { data = empty(); save(); },
     restore(json) {
@@ -551,23 +571,65 @@ const Store = (() => {
     debt: Number.isFinite(Number(u.loan_balance)) ? Math.abs(Number(u.loan_balance)) : ''
   });
 
-  async function fetchUsers({ url, user, password, aesKey }) {
+  // جلسة دخول لساس: post مشفر و get عادي، بنفس التوكن
+  async function session({ url, user, password, aesKey }) {
     const base = address(url) + '/admin/api/index.php/api/';
-    const post = async (path, data, token) => {
+    let token = '';
+    const call = async (path, data, method = 'POST') => {
       let r;
       try {
         r = await fetch(base + path, {
-          method: 'POST', signal: AbortSignal.timeout(30000),
+          method, signal: AbortSignal.timeout(30000),
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
-          body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) })
+          ...(method === 'POST' && { body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) }) })
         });
       } catch { throw new Error('تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'); }
       const j = await r.json().catch(() => null);
       if (!r.ok || !j) throw new Error(`ساس رفض الطلب (رمز ${r.status}). تأكد من اليوزر والباسورد والرابط`);
       return j;
     };
-    const { token } = await post('login', { username: user, password, language: 'en' });
-    if (!token) throw new Error('فشل الدخول إلى ساس. تأكد من اليوزر والباسورد');
+    const res = await call('login', { username: user, password, language: 'en' });
+    if (!res.token) throw new Error('فشل الدخول إلى ساس. تأكد من اليوزر والباسورد');
+    token = res.token;
+    return { post: (p, d) => call(p, d), get: p => call(p, null, 'GET') };
+  }
+  async function findUser(sx, username) {
+    const res = await sx.post('index/user', { page: 1, count: 50, sortBy: 'username', direction: 'asc', search: username });
+    const u = (res.data || []).find(x => String(x.username).toLowerCase() === String(username).toLowerCase());
+    if (!u) throw new Error('ما لكيت اليوزر «' + username + '» بساس');
+    return u;
+  }
+  const guid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(16) + Math.random().toString(16).slice(2));
+  const fail = (res, what) => { if (res?.status !== 200) throw new Error(what + ': ' + (res?.message || 'ساس رفض العملية')); };
+
+  // بيانات التفعيل: الباقة والسعر من نفس شاشة التفعيل بساس
+  async function activationInfo(cfg, username) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const res = await sx.get('user/activationData/' + u.id);
+    return { user: toRow(u), profile: u.profile_details?.name || '', data: res?.data || {} };
+  }
+  // تفعيل من رصيد المدير (credit). بدون «استلمت الفلوس» ساس يسجلها دين على المشترك
+  async function activate(cfg, { username, moneyCollected, userPrice, comment, units = 1, tid }) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const res = await sx.post('user/activate', { method: 'credit', pin: '', user_id: u.id, units: 1, money_collected: !!moneyCollected,
+      comments: comment || '', user_price: userPrice, issue_invoice: false, transaction_id: tid || guid(), activation_units: units });
+    fail(res, 'فشل التفعيل');
+    return toRow(await findUser(sx, username));
+  }
+  async function extensions(cfg, username) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const res = await sx.get('allowedExtensions/' + u.profile_id);
+    return { user: toRow(u), list: Array.isArray(res?.data) ? res.data : [] };
+  }
+  async function extend(cfg, { username, profileId, tid }) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const res = await sx.post('user/extend', { user_id: u.id, profile_id: profileId, method: 'credit', transaction_id: tid || guid() });
+    fail(res, 'فشل التمديد');
+    return toRow(await findUser(sx, username));
+  }
+
+  async function fetchUsers(cfg) {
+    const sx = await session(cfg), post = (p, d) => sx.post(p, d), token = true;
     const rows = [];
     for (let page = 1, last = 1; page <= last && page <= 500; page++) {
       const res = await post('index/user', { page, count: 200, sortBy: 'username', direction: 'asc', search: '' }, token);
@@ -595,7 +657,7 @@ const Store = (() => {
     return rows;
   }
 
-  const api = { md5, encrypt, address, fetchUsers };
+  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, extensions, extend, guid };
   if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
 })(globalThis);
 </script>
@@ -1014,8 +1076,10 @@ const Subscribers = (() => {
     if (!list.length) return `<p class="sub">${Store.data.subs.length ? 'لا توجد نتائج مطابقة' : 'لا يوجد مشتركون. أضف مشتركاً أو استورد جدولاً.'}</p>`;
     return list.map(s => {
       const r = Logic.remaining(s.expiry);
+      const quick = Store.can('money') && s.panel && (r.state === 'expired' || (r.d != null && r.d <= 3)) && More.sasCfg(s);
       return `<div class="person tap" tabindex="0" role="button" data-act="open" data-id="${s.id}">
-        <div class="tile ${r.state === 'expired' ? 'over' : ''}">${short(r)}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch"><div class="tile ${r.state === 'expired' ? 'over' : ''}">${short(r)}</div>
+          ${quick ? `<button class="mini-act" data-act="sasActivate" data-id="${s.id}">⚡ تفعيل</button>` : ''}</div>
         <div class="grow"><b>${esc(s.name)}</b> <span class="badge ${s.telegram ? 'ok' : 'sub'}">${icon('send')}${s.telegram ? icon('check') : ''}</span>
           <div class="dot ${s.online ? 'ok' : 'bad'}">${s.online ? 'متصل' : 'غير متصل'}</div>
           <div class="num ${s.debt > 0 ? 'bad' : ''}">${Store.iqd(s.debt)}</div>
@@ -1045,6 +1109,69 @@ const Subscribers = (() => {
     };
   }
 
+  // التفعيل والتمديد الحقيقي بساس من رصيد المدير
+  const busy = (on, text) => { const b = $('#modal button.primary'); if (b) { b.disabled = on; if (text) b.textContent = text; } };
+  const num = v => { const n = Logic.toNumber(String(v ?? '').replace(/[^\d.٠-٩-]/g, '')); return n == null || isNaN(n) ? 0 : n; };
+  // إذا باسورد اللوحة مو محفوظ على هذا الموبايل، يطلبه مرة وحدة
+  const needPass = (cfg, again) => form('باسورد ساس', `<p class="sub">اكتب باسورد لوحة «${esc(cfg.panel.name)}» (${esc(cfg.user)}). ينحفظ على هذا الموبايل بس.</p>` +
+    field('pw', 'الباسورد', '', 'password', 'autocomplete="current-password"'), v => {
+      if (!v.pw) return 'اكتب الباسورد';
+      More.setSecret(cfg.panel.id, v.pw); setTimeout(again, 50);
+    }, 'متابعة');
+  async function sasActivate(id) {
+    const s = Store.sub(id), cfg = More.sasCfg(s);
+    if (!cfg) return UI.toast('هذا المشترك مو من لوحة ساس مربوطة');
+    if (!cfg.password) return needPass(cfg, () => sasActivate(id));
+    if (!s.username) return UI.toast('ما عنده يوزر');
+    UI.modal('تفعيل ' + s.name, '<p class="sub">⏳ يجيب بيانات التفعيل من ساس…</p>');
+    let info;
+    try { info = await Sas.activationInfo(cfg, s.username); } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تفعيل ' + s.name, `<p class="bad">${esc(e.message)}</p>`); }
+    const d = info.data, cost = num(d.n_required_amount ?? d.required_amount), price = num(d.user_price) || Store.priceOf(s) || cost;
+    const tid = Sas.guid();
+    form('تفعيل ' + s.name, `
+      <div class="list">
+        <div class="row"><span class="grow sub">اليوزر</span><span dir="ltr">${esc(s.username)}</span></div>
+        <div class="row"><span class="grow sub">الباقة</span><b>${esc(info.profile || d.profile_name || s.plan || '-')}</b></div>
+        <div class="row"><span class="grow sub">ينخصم من رصيدك</span><b class="num">${esc(d.required_amount || Store.iqd(cost))}</b></div>
+        <div class="row"><span class="grow sub">الانتهاء الحالي</span><span dir="ltr">${esc(info.user.expiry || '-')}</span></div>
+      </div>
+      ${field('price', 'سعر المشترك (د.ع)', price, 'text', 'inputmode="numeric"')}
+      <label class="row" style="border:0;padding-inline:0"><span class="grow"><b>استلمت الفلوس</b><div class="sub">إذا تطفيها، المبلغ ينحسب دين على المشترك</div></span>
+        <input class="switch" type="checkbox" name="paid" checked></label>
+      ${field('comment', 'ملاحظة (اختياري)', '')}`,
+      async v => {
+        const userPrice = num(v.price), paid = !!v.paid;
+        if (!(userPrice >= 0)) return 'اكتب السعر';
+        busy(true, '⏳ يفعّل…');
+        try {
+          const row = Logic.normalize(await Sas.activate(cfg, { username: s.username, moneyCollected: paid, userPrice, comment: v.comment, tid }));
+          Store.sasDone(id, 'activate', { expiry: row.expiry, plan: row.plan, price: userPrice, paid: paid ? userPrice : 0 });
+          UI.toast('✓ تم التفعيل بساس');
+        } catch (e) { busy(false, 'تفعيل'); return e.message; }
+      }, 'تفعيل');
+  }
+  async function sasExtend(id) {
+    const s = Store.sub(id), cfg = More.sasCfg(s);
+    if (!cfg) return UI.toast('هذا المشترك مو من لوحة ساس مربوطة');
+    if (!cfg.password) return needPass(cfg, () => sasExtend(id));
+    UI.modal('تمديد ' + s.name, '<p class="sub">⏳ يجيب باقات التمديد من ساس…</p>');
+    let info;
+    try { info = await Sas.extensions(cfg, s.username); } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تمديد ' + s.name, `<p class="bad">${esc(e.message)}</p>`); }
+    if (!info.list.length) return UI.modal('تمديد ' + s.name, '<p class="sub">ماكو باقات تمديد مسموحة لهذي الباقة بساس.</p>');
+    const tid = Sas.guid();
+    form('تمديد ' + s.name, `<p class="sub">الانتهاء الحالي: <span dir="ltr">${esc(info.user.expiry || '-')}</span></p>
+      ${UI.select('profile', 'باقة التمديد', info.list.map(x => [String(x.id), (x.name || x.profile_name || ('#' + x.id)) + (x.price != null ? ' · ' + Store.iqd(num(x.price)) : '')]), String(info.list[0].id))}
+      <div class="note">التمديد ينخصم من رصيدك بساس.</div>`,
+      async v => {
+        busy(true, '⏳ يمدد…');
+        try {
+          const row = Logic.normalize(await Sas.extend(cfg, { username: s.username, profileId: +v.profile, tid }));
+          const ext = info.list.find(x => String(x.id) === v.profile);
+          Store.sasDone(id, 'extend', { expiry: row.expiry, plan: '' , price: 0 }); UI.toast('✓ تم التمديد بساس' + (ext?.name ? ' · ' + ext.name : ''));
+        } catch (e) { busy(false, 'تمديد'); return e.message; }
+      }, 'تمديد');
+  }
+
   function profile(id) {
     const s = Store.sub(id);
     if (!s) return UI.close();
@@ -1068,7 +1195,9 @@ const Subscribers = (() => {
       </div>
       ${nanoBox(s)}
       ${money ? `<button class="wide" data-act="pay" data-id="${id}">${icon('money')} تسديد مبلغ</button>
-        <button class="wide primary" data-act="renew" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button>` : ''}`,
+        ${More.sasCfg(s) ? `<div style="display:flex;gap:8px"><button class="wide primary" data-act="sasActivate" data-id="${id}">⚡ تفعيل بساس</button>
+          <button class="wide" data-act="sasExtend" data-id="${id}">⏩ تمديد بساس</button></div>`
+        : `<button class="wide primary" data-act="renew" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button>`}` : ''}`,
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><span class="grow"></span>
        ${top('debt', 'money', 'إضافة دين', money)}${top('remind', 'bell', 'تذكير')}${top('note', 'note', 'ملاحظة', Store.can('edit'))}
        ${top('subLog', 'history', 'سجل المشترك', Store.sees('log'))}${top('subMenu', 'dots', 'المزيد')}`);
@@ -1185,6 +1314,8 @@ const Subscribers = (() => {
       if (!d || d < 1 || d > 30) return 'من 1 إلى 30 يوماً';
       Store.extend(id, d); UI.toast('تم التمديد');
     }, 'تمديد'),
+    sasActivate: id => sasActivate(id),
+    sasExtend: id => sasExtend(id),
     renew: id => {
       const s = Store.sub(id);
       form('تجديد الاشتراك',
@@ -1947,7 +2078,13 @@ const More = (() => {
     reset: () => UI.confirmBox(Cloud.isActive() ? 'سيتم حذف كل البيانات من القاعدة ومن كل الأجهزة. متأكد؟' : 'سيتم مسح المشتركين والسجل والأجهزة واللوحات. متأكد؟', () => Store.reset())
   });
 
-  return { render, panelForm, showLog, send, connect, goHome: () => (page = '') };
+  // إعداد لوحة ساس المربوطة مباشرة لهذا المشترك (الباسورد محفوظ على هذا الجهاز فقط)
+  const sasCfg = sub => {
+    const p = Store.data.panels.find(x => x.name === sub?.panel && x.type === 'sas' && x.via === 'direct' && x.enabled !== false);
+    return p ? { url: p.url, user: p.user, password: secrets.get(p.id), panel: p } : null;
+  };
+  const setSecret = (id, v) => secrets.set(id, v);
+  return { render, panelForm, showLog, send, connect, sasCfg, setSecret, goHome: () => (page = '') };
 })();
 </script>
 <script>
