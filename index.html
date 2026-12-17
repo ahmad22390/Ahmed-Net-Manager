@@ -345,6 +345,7 @@ const Store = (() => {
   if (!data || !data.subs) data = seed();
   data.expenses ||= [];
   data.nano ||= [];
+  data.stations ||= [];
   data.toggles ||= {};
   for (const k of Object.keys(ALERTS)) if (data.toggles[k] === undefined) data.toggles[k] = true;
 
@@ -860,7 +861,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -1547,6 +1548,33 @@ const Devices = (() => {
   const reading = d => Store.nano(d);
   const val = (d, k) => { const n = reading(d); return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
   const up = d => { const n = reading(d); return n ? n.ok : d.status; };
+  // المتصلين على السكتر: يجيبهم قارئ السكترات بالسيرفر، ونربط كل واحد بالمشترك حسب الـ IP أو اسم النانو
+  const stationsOf = d => (Store.data.stations || []).find(x => x.id === d.id) || null;
+  const sigClass = v => v == null ? '' : v >= -65 ? 'ok' : v >= -75 ? 'warn' : 'bad';
+  const dur = sec => { if (!sec) return ''; const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} يوم و${h} ساعة` : h ? `${h} ساعة و${m} دقيقة` : `${m} دقيقة`; };
+  function matcher() {
+    const byIp = new Map(), byName = new Map();
+    for (const s of Store.data.subs) {
+      const n = Store.nano(s);
+      for (const ip of [s.nanoIp, s.ip, n?.ip]) if (ip) byIp.set(String(ip).split(':')[0], s);
+      for (const nm of [n?.hostname, s.username, s.name]) if (nm) byName.set(String(nm).trim().toLowerCase(), s);
+    }
+    return x => byIp.get(x.ip) || byName.get(String(x.name || '').trim().toLowerCase()) || null;
+  }
+  function showStations(id) {
+    const d = Store.data.devices.find(x => x.id === id), st = stationsOf(d), find = matcher();
+    const body = !st ? '<div class="note">بانتظار قارئ السكترات على السيرفر. القائمة تطلع خلال دقيقتين.</div>'
+      : !st.ok ? `<div class="note bad">ما گدر يقرا السكتر: ${esc(st.error || '')}</div>`
+      : !st.list.length ? '<p class="sub">ماكو مشتركين متصلين هسه</p>'
+      : `<p class="sub">${st.list.length} متصل · آخر قراءة ${when(st.ts)}</p><div class="list">${st.list.map(x => {
+          const s = find(x);
+          return `<div class="row ${s ? 'tap' : ''}" ${s ? `data-act="open" data-id="${s.id}"` : ''}>
+            <div class="grow"><b>${esc(s ? s.name : x.name || x.mac)}</b>
+              <div class="sub" dir="ltr" style="text-align:end">${esc([x.ip, s && x.name && x.name !== s.name ? x.name : ''].filter(Boolean).join(' · '))}</div>
+              <div class="sub">${[x.ccq != null ? `<bdi dir="ltr">CCQ ${x.ccq}%</bdi>` : '', x.tx != null || x.rx != null ? `<bdi dir="ltr">↑${x.tx ?? '-'} ↓${x.rx ?? '-'} Mbps</bdi>` : '', x.uptime ? `<bdi>متصل من ${dur(x.uptime)}</bdi>` : ''].filter(Boolean).join(' · ')}</div></div>
+            <b class="num ${sigClass(x.signal)}" dir="ltr">${x.signal ?? '--'} dBm</b></div>`; }).join('')}</div>`;
+    UI.modal(d.name, body);
+  }
 
   function render() {
     const list = Store.data.devices.filter(d => d.type === tab)
@@ -1571,6 +1599,7 @@ const Devices = (() => {
               ${can ? `<button class="square" data-act="editDev" data-id="${d.id}" aria-label="تعديل">${icon('gear')}</button>` : ''}
             </div>
             <div style="display:flex;gap:24px;margin-top:14px"><div><b>${esc(val(d, 'clients') ?? '--')}</b><small>Clients</small></div><div><b>${esc(val(d, 'ccq') ?? '--')}</b><small>CCQ</small></div></div>
+            ${d.type === 'sector' ? (() => { const st = stationsOf(d); return `<button class="wide" data-act="devStations" data-id="${d.id}" style="margin-top:12px">${icon('subs')} المشتركين المتصلين ${st?.ok ? `(${st.list.length})` : ''}</button>`; })() : ''}
           </div>
           <div class="stats">${STATS.map(([k, t]) => `<div><b dir="ltr">${esc(val(d, k) ?? '--')}</b>${t}</div>`).join('')}</div>`;
         }).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
@@ -1608,6 +1637,7 @@ const Devices = (() => {
 
   Object.assign(actions, {
     devTab: k => { tab = k; App.render(); },
+    devStations: showStations,
     devCreds: () => {
       const c = Store.data.devCreds || {};
       form('باسوردات الأجهزة', `<div class="note">القارئ ياخذها من هنا مباشرة، ما تحتاج تفتح Termux. إذا أكثر من باسورد افصلها بفاصلة، مثل: <b dir="ltr">9999,1234</b> ويجربها بالترتيب.</div>

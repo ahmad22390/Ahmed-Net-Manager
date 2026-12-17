@@ -1,0 +1,223 @@
+'use strict';
+process.env.TZ = process.env.TZ || 'Asia/Baghdad';
+// قارئ السكترات: كل دقيقتين يقرأ قائمة المشتركين المتصلين على كل سكتر (الإشارة، CCQ، السرعة، الـ IP)
+// ويحفظها بقاعدة أزو نت (مجموعة stations) حتى تظهر بالتطبيق من تفتح السكتر
+const fs = require('fs'), http = require('http'), https = require('https'), net = require('net'), crypto = require('crypto');
+const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
+const ROOT = `https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents`;
+const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
+const EVERY = 2 * 60000;
+const log = (...a) => console.log(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad' }), ...a);
+const get = (u, init = {}) => fetch(u, { signal: AbortSignal.timeout(30000), ...init });
+const within = (p, ms, msg = 'timeout') => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
+const num = v => { const m = String(v ?? '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+const list = v => String(v ?? '').split(/[,،]/).map(x => x.trim()).filter(Boolean);
+
+// ---------- Firebase ----------
+let ses = null, TP = '';
+async function token() {
+  if (ses && ses.exp - 120000 > Date.now()) return ses.token;
+  const r = await get(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${APP.apiKey}`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cfg.email, password: cfg.password, returnSecureToken: true }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Firebase: ' + (j.error?.message || r.status));
+  ses = { token: j.idToken, uid: j.localId, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
+  return ses.token;
+}
+const auth = async () => ({ Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' });
+async function tenant() {
+  if (TP) return TP;
+  await token();
+  const r = await get(`${ROOT}/invites/${encodeURIComponent(cfg.email.toLowerCase())}`, { headers: await auth() });
+  const j = r.ok ? await r.json() : null;
+  return (TP = 'tenants/' + (j?.fields?.tenant?.stringValue || ses.uid));
+}
+async function readCollection(name) {
+  const r = await get(`${ROOT}/${await tenant()}:runQuery`, { method: 'POST', headers: await auth(), body: JSON.stringify({ structuredQuery: {
+    from: [{ collectionId: 'docs' }], where: { fieldFilter: { field: { fieldPath: 'collection' }, op: 'EQUAL', value: { stringValue: name } } } } }) });
+  const res = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(res)) throw new Error('Firebase قراءة: ' + (res?.error?.message || r.status));
+  return res.filter(x => x.document && !x.document.fields?.deleted?.booleanValue)
+    .map(x => { try { return JSON.parse(x.document.fields.data.stringValue); } catch { return null; } }).filter(Boolean);
+}
+async function readDoc(name) {
+  const r = await get(`${ROOT}/${await tenant()}/docs/${name}`, { headers: await auth() });
+  if (!r.ok) return null;
+  try { return JSON.parse((await r.json()).fields.data.stringValue); } catch { return null; }
+}
+async function writeDocs(col, items) {
+  if (!items.length) return;
+  const t = await tenant();
+  const writes = items.map(it => ({
+    update: { name: `projects/${APP.projectId}/databases/(default)/documents/${t}/docs/${(col + '__' + it.id).replace(/\//g, '_')}`, fields: {
+      collection: { stringValue: col }, id: { stringValue: it.id }, data: { stringValue: JSON.stringify(it) }, deleted: { booleanValue: false } } },
+    updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }));
+  const r = await get(`${ROOT}:commit`, { method: 'POST', headers: await auth(), body: JSON.stringify({ writes }) });
+  if (!r.ok) throw new Error('Firebase حفظ: ' + r.status);
+}
+
+// ---------- Ubiquiti airOS ----------
+function request(url, { method = 'GET', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url), lib = u.protocol === 'https:' ? https : http;
+    const opts = { method, timeout: 8000, headers: { ...headers, ...(body != null && { 'Content-Length': Buffer.byteLength(body) }) } };
+    if (lib === https) Object.assign(opts, { rejectUnauthorized: false, minVersion: 'TLSv1', ciphers: 'DEFAULT:@SECLEVEL=0',
+      secureOptions: crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT });
+    const req = lib.request(u, opts, res => {
+      const chunks = []; res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+const cookies = (res, jar = {}) => { for (const c of [].concat(res.headers['set-cookie'] || [])) { const kv = c.split(';')[0], i = kv.indexOf('='); if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); } return jar; };
+const cookieHeader = jar => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+const json = t => { try { return JSON.parse(t); } catch { return null; } };
+// يرجع هيدرز جلسة مسجلة، أو null إذا الطريقة ما تناسب الجهاز
+async function airosLogin(base, user, pass) {
+  const r = await request(base + '/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}` });
+  if (r.status === 401 || r.status === 403) throw new Error('باسورد غلط');
+  if (r.status === 200) { const csrf = r.headers['x-csrf-id']; return { Cookie: cookieHeader(cookies(r)), ...(csrf && { 'X-CSRF-ID': csrf }) }; }
+  const page = await request(base + '/login.cgi'), jar = cookies(page), sid = crypto.randomBytes(16).toString('hex');
+  if (!Object.keys(jar).some(k => /^AIROS_/.test(k))) jar.AIROS_SESSIONID = sid;
+  const named = (page.text.match(/AIROS_[A-Za-z0-9]{4,}/) || [])[0];
+  if (named && !jar[named]) jar[named] = sid;
+  const b = '----azonet' + Date.now(), part = (k, v) => `--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`;
+  const r2 = await request(base + '/login.cgi', { method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=' + b, Cookie: cookieHeader(jar) },
+    body: part('uri', '/sta.cgi') + part('username', user) + part('password', pass) + `--${b}--\r\n` });
+  cookies(r2, jar);
+  if (r2.status === 200 && /invalid|incorrect|wrong/i.test(r2.text)) throw new Error('باسورد غلط');
+  return { Cookie: cookieHeader(jar) };
+}
+async function airosStations(ip, users, passes) {
+  let lastErr = 'ما يوصل';
+  for (const scheme of ['https', 'http']) {
+    const base = `${scheme}://${ip}`;
+    for (const user of users) for (const pass of passes) {
+      try {
+        const h = await airosLogin(base, user, pass);
+        const s = await request(base + '/sta.cgi', { headers: h }), arr = json(s.text);
+        if (Array.isArray(arr)) return arr.map(x => ({
+          mac: x.mac || '', ip: x.lastip || x.remote?.ipaddr?.[0] || '', name: x.remote?.hostname || x.name || x.hostname || '',
+          signal: num(x.signal), ccq: num(x.ccq ?? x.airmax?.quality), tx: num(x.tx_rate ?? x.txrate ?? x.tx), rx: num(x.rx_rate ?? x.rxrate ?? x.rx),
+          uptime: num(x.uptime), distance: num(x.distance) }));
+        lastErr = /login/i.test(s.text) ? 'باسورد غلط' : 'رد غير مفهوم';
+      } catch (e) { lastErr = e.message; if (!/باسورد/.test(e.message)) break; }
+    }
+  }
+  throw new Error(/timeout|EHOSTUNREACH|ECONNREFUSED|ENETUNREACH|ECONNRESET/.test(lastErr) ? 'ما يوصل' : lastErr);
+}
+
+// ---------- MikroTik (API 8728) ----------
+function encLen(n) {
+  if (n < 0x80) return Buffer.from([n]);
+  if (n < 0x4000) return Buffer.from([(n >> 8) | 0x80, n & 0xff]);
+  if (n < 0x200000) return Buffer.from([(n >> 16) | 0xc0, (n >> 8) & 0xff, n & 0xff]);
+  return Buffer.from([(n >>> 24) | 0xe0, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]);
+}
+function mtSession(ip) {
+  const [host, port = '8728'] = ip.split(':');
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host, port: +port });
+    let buf = Buffer.alloc(0), sentence = [], waiting = null, replies = [], done = false;
+    const fail = e => { if (waiting) { waiting.reject(e); waiting = null; } else if (!done) reject(e); sock.destroy(); };
+    sock.setTimeout(8000, () => fail(new Error('timeout')));
+    sock.on('error', fail);
+    sock.on('close', () => fail(new Error('انقطع الاتصال')));
+    sock.on('data', d => {
+      buf = Buffer.concat([buf, d]);
+      for (;;) {
+        if (!buf.length) break;
+        const b = buf[0]; let len, hdr;
+        if (b < 0x80) { len = b; hdr = 1; }
+        else if (b < 0xc0) { if (buf.length < 2) break; len = ((b & 0x3f) << 8) | buf[1]; hdr = 2; }
+        else if (b < 0xe0) { if (buf.length < 3) break; len = ((b & 0x1f) << 16) | (buf[1] << 8) | buf[2]; hdr = 3; }
+        else { if (buf.length < 4) break; len = ((b & 0x0f) << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]; hdr = 4; }
+        if (buf.length < hdr + len) break;
+        const w = buf.subarray(hdr, hdr + len).toString('utf8'); buf = buf.subarray(hdr + len);
+        if (w !== '') { sentence.push(w); continue; }
+        const [kind, ...rest] = sentence; sentence = [];
+        const obj = {}; for (const x of rest) { const i = x.indexOf('=', 1); if (x[0] === '=' && i > 0) obj[x.slice(1, i)] = x.slice(i + 1); }
+        if (kind === '!re') replies.push(obj);
+        else if (kind === '!trap') replies.trap = obj.message || 'trap';
+        else if (kind === '!done' || kind === '!fatal') {
+          const r = replies; r.done = obj; replies = [];
+          if (kind === '!fatal') r.trap = rest.join(' ');
+          if (waiting) { const wt = waiting; waiting = null; wt.resolve(r); }
+        }
+      }
+    });
+    sock.on('connect', () => { done = true; resolve({
+      cmd: ws => new Promise((res, rej) => { waiting = { resolve: res, reject: rej };
+        sock.write(Buffer.concat([...ws.flatMap(w => { const b = Buffer.from(w, 'utf8'); return [encLen(b.length), b]; }), Buffer.from([0])])); }),
+      close: () => { done = true; waiting = null; sock.removeAllListeners('close'); sock.destroy(); } }); });
+  });
+}
+const mtRate = v => { const m = String(v ?? '').match(/([\d.]+)\s*([GM])/i); return m ? Math.round(+m[1] * (/g/i.test(m[2]) ? 1000 : 1)) : null; };
+const mtUptime = v => { let s = 0; for (const [, n, u] of String(v || '').matchAll(/(\d+)([wdhms])/g)) s += n * { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }[u]; return s || null; };
+async function mikrotikStations(ip, users, passes) {
+  let lastErr = '';
+  for (const user of users) for (const pass of passes.length ? passes : ['']) {
+    const a = await mtSession(ip);
+    try {
+      let r = await a.cmd(['/login', '=name=' + user, '=password=' + pass]);
+      if (!r.trap && r.done?.ret) {
+        const md5 = crypto.createHash('md5').update(Buffer.concat([Buffer.from([0]), Buffer.from(pass), Buffer.from(r.done.ret, 'hex')])).digest('hex');
+        r = await a.cmd(['/login', '=name=' + user, '=response=00' + md5]);
+      }
+      if (r.trap) { lastErr = r.trap; continue; }
+      for (const path of ['/interface/wireless/registration-table/print', '/interface/wifi/registration-table/print', '/interface/wifiwave2/registration-table/print']) {
+        const reg = await a.cmd([path]);
+        if (reg.trap) continue;
+        return reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '',
+          signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']), tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']),
+          uptime: mtUptime(x.uptime), distance: num(x.distance) }));
+      }
+      return [];
+    } finally { a.close(); }
+  }
+  throw new Error(/invalid|cannot log/i.test(lastErr) ? 'باسورد غلط' : 'رفض الدخول: ' + lastErr);
+}
+
+// ---------- الدورة ----------
+let devices = [], creds = {}, loadedAt = 0;
+async function load() {
+  if (Date.now() - loadedAt < 10 * 60000 && devices.length) return;
+  devices = (await readCollection('devices')).filter(d => d.type === 'sector' && d.ip);
+  creds = (await readDoc('settings__main'))?.devCreds || {};
+  loadedAt = Date.now();
+}
+async function readSector(d) {
+  const host = String(d.ip).trim(), brand = d.brand || 'auto';
+  const pick = (own, app, local, def) => [...new Set([...list(own), ...list(app), ...list(local), def].filter(x => x != null))];
+  const ubnt = () => airosStations(host.split(':')[0], pick(d.user, creds.nanoUser, cfg.nanoUser, 'ubnt'), pick(d.pass, creds.nanoPass, cfg.nanoPass));
+  const mt = () => mikrotikStations(/:/.test(host) ? host : host + ':8728', pick(d.user, creds.mtUser, cfg.mtUser, 'admin'), pick(d.pass, creds.mtPass, cfg.mtPass, ''));
+  if (brand === 'ubnt') return ubnt();
+  if (brand === 'mikrotik') return mt();
+  try { return await mt(); } catch (e) { if (/باسورد/.test(e.message)) throw e; return ubnt(); }
+}
+async function cycle() {
+  await load();
+  const out = [];
+  for (const d of devices) {
+    let item;
+    try { const st = await within(readSector(d), 45000); item = { id: d.id, ts: Date.now(), ok: true, error: "", list: st.sort((a, b) => (b.signal ?? -999) - (a.signal ?? -999)) }; }
+    catch (e) { item = { id: d.id, ts: Date.now(), ok: false, error: /ECONN|EHOST|ENET|timeout|انقطع/.test(e.message) ? 'ما يوصل' : e.message, list: [] }; }
+    out.push(item);
+    log(item.ok ? '✓' : '✗', d.name, d.ip, item.ok ? `${item.list.length} متصل` : item.error);
+  }
+  await writeDocs('stations', out);
+}
+async function main() {
+  log('قارئ السكترات — كل دقيقتين');
+  for (;;) {
+    try { await within(cycle(), 5 * 60000, 'الدورة طولت'); } catch (e) { log('خطأ:', e.message); }
+    await new Promise(r => setTimeout(r, EVERY));
+  }
+}
+if (require.main === module) main();
+module.exports = { airosStations, mikrotikStations };
