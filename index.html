@@ -39,6 +39,33 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none
 input.switch{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0}
 input.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:var(--mute)}
 input.switch:checked{background:var(--sw,var(--accent))}
+.pf-hero{background:color-mix(in srgb,var(--accent) 55%,#0b1512);color:#fff;border-radius:28px;padding:20px;margin-bottom:12px}
+.pf-hero small{display:block;opacity:.75;font-size:13px}
+.pf-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px}.pf-top b{font-size:24px;line-height:1.3;overflow-wrap:anywhere}
+.pf-pill{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.pf-hero .pf-pill{background:rgba(255,255,255,.14)}.pf-hero .pf-pill.on{color:#9ef0b5}.pf-hero .pf-pill.off{color:#ffb3aa}
+.pf-card .pf-pill.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}.pf-card .pf-pill.bad{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}.pf-card .pf-pill.wait{background:var(--soft);color:var(--mute)}
+.pf-login{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:16px;padding:8px 12px;margin:6px 0 12px;font-weight:700}
+.pf-stats{display:grid;grid-template-columns:repeat(3,1fr);background:rgba(255,255,255,.1);border-radius:18px;padding:12px 4px;text-align:center}
+.pf-stats>div{padding:0 6px;border-inline-start:1px solid rgba(255,255,255,.18);overflow-wrap:anywhere}.pf-stats>div:first-child{border:0}
+.pf-stats b{font-size:18px;display:block}.pf-stats b.bad{color:#ffb3aa}.pf-stats b.ok{color:#9ef0b5}
+.pf-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px;opacity:.85}.pf-foot .i{width:16px;height:16px;vertical-align:-3px}
+.pf-ico{background:transparent!important;border:0!important;color:inherit;padding:4px;display:inline-flex;cursor:pointer}
+.pf-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:16px;margin-bottom:12px}
+.pf-head{display:flex;align-items:center;gap:10px}.pf-head>.i{color:var(--accent)}
+.pf-badge{display:inline-flex;padding:10px;border-radius:14px;background:var(--soft);color:var(--mute)}
+.pf-row2{display:flex;gap:8px;margin-top:12px}.pf-row2 button{flex:1}
+.pf-gold{border:1.5px solid color-mix(in srgb,var(--warn) 35%,transparent)!important;color:var(--warn)!important;background:transparent!important;font-weight:700}
+.pf-acts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
+.pf-act{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 2px;border-radius:20px;background:var(--card);border:1px solid var(--line);font:inherit;font-size:13px;color:var(--fg);cursor:pointer}
+.pf-act .i{color:var(--accent);width:24px;height:24px}
+.pf-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pf-tile{background:var(--soft);border-radius:16px;padding:10px 12px;overflow-wrap:anywhere}.pf-tile.wide{grid-column:1/-1}
+.pf-tile small{display:block;color:var(--mute);font-size:12px}.pf-tile b{font-size:17px}.pf-tile b.ok{color:var(--ok)}.pf-tile b.bad{color:var(--bad)}.pf-tile b.warn{color:var(--warn)}
+.pf-link{font:inherit;font-size:12px;margin-top:4px;padding:3px 8px}
+.pf-empty{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:16px;padding:14px;margin-top:12px}.pf-empty>.i{color:var(--mute);flex:none}
+.pf-bottom{position:sticky;bottom:0;padding:8px 0 4px;background:linear-gradient(transparent,var(--bg) 30%)}
+.pf-main{width:100%;padding:16px;border-radius:22px;border:0;background:color-mix(in srgb,var(--accent) 55%,#0b1512);color:#fff;font:inherit;font-size:18px;font-weight:700;display:flex;gap:8px;justify-content:center;align-items:center;cursor:pointer}
 .mini-act{font:inherit;font-size:12px;font-weight:700;padding:4px 6px;border-radius:10px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin-bottom:8px}
 .swatch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;position:relative}
@@ -709,7 +736,10 @@ const UI = (() => {
     gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2 2M16.400 16.400l2 2M18.400 5.600l-2 2M7.600 16.400l-2 2',
     refresh: 'M20 12a8 8 0 1 1-2.500-5.800M20 4v4h-4', home: 'M4 11l8-7 8 7M6 10v10h12V10', shield: 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z',
     finance: 'M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4zM4 7l11-3v3M15 13.500h.01M20 11h-5a2.500 2.500 0 0 0 0 5h5',
-    chat: 'M4 20l1.500-4A8 8 0 1 1 9 19z', check: 'M5 12l5 5 9-10', dots: 'M12 5h.01M12 12h.01M12 19h.01'
+    chat: 'M4 20l1.500-4A8 8 0 1 1 9 19z', check: 'M5 12l5 5 9-10', dots: 'M12 5h.01M12 12h.01M12 19h.01',
+    copy: 'M9 9h10v10H9zM5 15V5h10', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M16 14v4M14 16h4', pen: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+    wifi: 'M2 9a15 15 0 0 1 20 0M5 12.500a10 10 0 0 1 14 0M8.500 16a5 5 0 0 1 7 0M12 19.500h.01', wallet: 'M4 7h14v12H4zM4 7l11-3v3M14 12h4v3h-4z',
+    router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M12 14V9M8 6a6 6 0 0 1 8 0'
   };
   const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}" ${['more', 'dots'].includes(n) ? 'style="stroke-width:3"' : ''}/></svg>`;
 
@@ -1205,32 +1235,50 @@ const Subscribers = (() => {
   function profile(id) {
     const s = Store.sub(id);
     if (!s) return UI.close();
-    const r = Logic.remaining(s.expiry), price = Store.priceOf(s);
-    const line = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}" dir="auto">${v}</span></div>`;
-    const top = (act, ic, label, ok = true) => ok ? `<button class="square" data-act="${act}" data-id="${id}" aria-label="${label}" title="${label}">${icon(ic)}</button>` : '';
-    const money = Store.can('money');
-    const nano = s.nanoIp || Store.nano(s);
-    UI.modal(s.name, `
-      <div class="hero"><small>الاسم</small><b>${esc(s.name)}</b><small style="margin-top:16px">${s.debt < 0 ? 'رصيد للمشترك' : 'الديون'}</small><b>${Store.iqd(Math.abs(s.debt))}</b></div>
-      <div class="list">
-        ${line('الحالة', s.online ? 'متصل' : 'غير متصل', 'dot ' + (s.online ? 'ok' : 'bad'))}
-        ${line('المتبقي', r.d != null ? `${r.d} يوم و ${r.h} ساعة` : r.text, r.state === 'expired' ? 'bad' : '')}
-        ${line('سعر الاشتراك', Store.iqd(price), 'num')}${line('نوع الاشتراك', esc(s.plan || '-'))}
-        <div class="row"><span class="grow sub">حالة تيليجرام</span><span class="${s.telegram ? 'ok' : 'sub'}">${s.telegram ? 'مربوط' : 'غير مربوط'}</span>
-          ${!s.telegram && Store.data.meta?.bot ? `<button data-act="tgLink" data-id="${id}">إرسال رابط الربط</button>` : ''}</div>
-        ${line('المدير', esc(s.manager || '-'))}${line('اليوزر', esc(s.username || '-'))}${line('رقم الهاتف', esc(s.phone || '-'))}
-        ${line('IP', esc(s.ip || '-'))}${nano ? '' : line('سرعة LAN', s.lan ?? '--')}
-        ${line('تاريخ انتهاء الاشتراك', s.expiry ? new Date(s.expiry).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '-')}
-        ${s.notes ? line('ملاحظات', esc(s.notes)) : ''}
+    const r = Logic.remaining(s.expiry), price = Store.priceOf(s), money = Store.can('money'), sas = More.sasCfg(s);
+    const debt = s.debt || 0;
+    const bal = debt > 0 ? [`دين ${Store.iqd(debt)}`, 'bad'] : debt < 0 ? [`رصيد ${Store.iqd(-debt)}`, 'ok'] : ['لا دين ولا رصيد', ''];
+    const exp = s.expiry ? new Date(s.expiry) : null;
+    const expTxt = exp ? `${exp.getFullYear()}/${String(exp.getMonth() + 1).padStart(2, '0')}/${String(exp.getDate()).padStart(2, '0')} ${String(exp.getHours()).padStart(2, '0')}:${String(exp.getMinutes()).padStart(2, '0')}` : '-';
+    const left = r.state === 'expired' ? ['منتهي', ''] : r.d != null ? [`${r.d} ${r.d === 1 ? 'يوم' : 'يوماً'}`, `${r.h}س`] : [r.text || '-', ''];
+    const act = (a, ic, t, ok = true, cls = '') => ok ? `<button class="pf-act ${cls}" data-act="${a}" data-id="${id}">${icon(ic)}<span>${t}</span></button>` : '';
+    const summary = [s.name, s.username && 'اليوزر: ' + s.username, s.phone && 'الهاتف: ' + s.phone, s.plan && 'الباقة: ' + s.plan, 'الانتهاء: ' + expTxt].filter(Boolean).join('\n');
+    UI.modal('تفاصيل المشترك', `
+      <div class="pf-hero">
+        <div class="pf-top"><b class="grow">${esc(s.name)}</b><span class="pf-pill ${s.online ? 'on' : 'off'}">● ${s.online ? 'متصل' : 'غير متصل'}</span></div>
+        ${s.username ? `<small>بيانات الدخول</small><div class="pf-login"><span dir="ltr" class="grow">${esc(s.username)}</span>
+          <button class="pf-ico" data-act="copyText" data-id="${esc(s.username)}" aria-label="نسخ اليوزر">${icon('copy')}</button></div>` : ''}
+        <div class="pf-stats">
+          <div><b>${left[0]}</b><small>${left[1] || 'المتبقي'}</small></div>
+          <div><b dir="auto">${esc(s.plan || '-')}</b><small>الباقة · ${Store.iqd(price).replace(' د.ع', '')}</small></div>
+          <div><b class="${bal[1]}">${debt ? Store.iqd(Math.abs(debt)).replace(' د.ع', '') : '—'}</b><small>${debt > 0 ? 'دين' : debt < 0 ? 'رصيد' : 'الرصيد'}</small></div>
+        </div>
+        <div class="pf-foot"><span>${icon('shield')} تابع إلى <span dir="ltr">${esc(s.manager || '-')}</span></span><span dir="ltr">${icon('cal')} ${expTxt}</span></div>
       </div>
+
+      <div class="pf-card"><div class="pf-head"><span class="pf-badge">${icon('wallet')}</span><div class="grow"><small class="sub">الرصيد</small><b class="${bal[1]}" style="display:block">${bal[0]}</b></div></div>
+        ${money ? `<div class="pf-row2"><button class="pf-gold" data-act="debt" data-id="${id}">+ إضافة دين</button><button data-act="pay" data-id="${id}">${icon('money')} تسديد</button></div>` : ''}</div>
+
+      <div class="pf-acts">
+        ${act(sas ? 'sasExtend' : 'extend', 'cal', 'تمديد', money)}${act('editSub', 'pen', 'تعديل', Store.can('edit'))}
+        ${act('remind', 'bell', 'تذكير')}${act('subLog', 'history', 'السجل', Store.sees('log'))}${act('subMenu', 'more', 'المزيد')}
+      </div>
+
+      <div class="pf-card"><div class="pf-head">${icon('wifi')}<b class="grow">معلومات الاتصال</b><span class="pf-pill ${s.online ? 'ok' : 'bad'}">● ${s.online ? 'متصل' : 'غير متصل'}</span></div>
+        <div class="pf-grid">
+          <div class="pf-tile wide"><small>IP الجلسة</small><b dir="ltr">${esc(s.ip || '-')}</b></div>
+          <div class="pf-tile"><small>الهاتف</small><b dir="ltr">${esc(s.phone || '-')}</b></div>
+          <div class="pf-tile"><small>تيليجرام</small><b class="${s.telegram ? 'ok' : ''}">${s.telegram ? 'مربوط' : 'غير مربوط'}</b>
+            ${!s.telegram && Store.data.meta?.bot ? `<button class="pf-link" data-act="tgLink" data-id="${id}">إرسال رابط</button>` : ''}</div>
+        </div>
+        ${s.notes ? `<div class="note" style="margin-top:10px">📝 ${esc(s.notes)}</div>` : ''}
+      </div>
+
       ${nanoBox(s)}
-      ${money ? `<button class="wide" data-act="pay" data-id="${id}">${icon('money')} تسديد مبلغ</button>
-        ${More.sasCfg(s) ? `<div style="display:flex;gap:8px"><button class="wide primary" data-act="sasActivate" data-id="${id}">⚡ تفعيل بكارت</button>
-          <button class="wide" data-act="sasExtend" data-id="${id}">⏩ تمديد بساس</button></div>`
-        : `<button class="wide primary" data-act="renew" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button>`}` : ''}`,
-      `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><span class="grow"></span>
-       ${top('debt', 'money', 'إضافة دين', money)}${top('remind', 'bell', 'تذكير')}${top('note', 'note', 'ملاحظة', Store.can('edit'))}
-       ${top('subLog', 'history', 'سجل المشترك', Store.sees('log'))}${top('subMenu', 'dots', 'المزيد')}`);
+      ${money ? `<div class="pf-bottom"><button class="pf-main" data-act="${sas ? 'sasActivate' : 'renew'}" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button></div>` : ''}`,
+      `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><b class="grow" style="text-align:center">تفاصيل المشترك</b>
+       <button class="square" data-act="note" data-id="${id}" aria-label="ملاحظة">${icon('note')}</button>
+       <button class="square" data-act="copyText" data-id="${esc(summary)}" aria-label="نسخ">${icon('copy')}</button>`);
     goLive(s);
   }
 
@@ -1238,22 +1286,25 @@ const Subscribers = (() => {
   function nanoBox(s) {
     const n = Store.nano(s);
     if (!s.nanoIp && !s.ip && !n) return '';
-    const line = (k, v, c = '') => `<div class="row"><span class="grow sub">${k}</span><span class="${c}" dir="auto">${v}</span></div>`;
-    const ip = s.nanoIp || n?.ip || '';
-    const sig = n?.signal, q = n?.ccq;
-    const sigClass = sig == null ? '' : sig >= -65 ? 'ok' : sig >= -75 ? 'warn' : 'bad';
-    const lan = Store.lanOf(s);
-    const cable = !n?.ok ? '--' : n.plugged === false ? 'مفصول' : lan != null && lan <= 10 ? `ضعيف (${lan} ميغابت)` : 'سليم';
-    const when = n?.ts ? new Date(n.ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : 'لم يُقرأ بعد';
+    const ip = s.nanoIp || n?.ip || s.ip || '';
+    const sig = n?.signal, q = n?.ccq, lan = Store.lanOf(s);
+    const cls = (v, g, w) => v == null ? '' : v >= g ? 'ok' : v >= w ? 'warn' : 'bad';
+    const cable = !n?.ok ? '--' : n.plugged === false ? 'مفصول' : lan != null && lan <= 10 ? 'ضعيف' : 'سليم';
+    const ago = n?.ts ? Math.round((Date.now() - n.ts) / 60000) : null;
+    const when = ago == null ? 'لم يُقرأ' : ago < 1 ? 'الآن' : ago < 60 ? `قبل ${ago} د` : new Date(n.ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
     const isLive = typeof Cloud !== 'undefined' && Cloud.liveId === s.id;
-    return `<div id="nanobox"><h2>النانو ${isLive ? '<span class="badge bad">🔴 مباشر</span>' : ''}</h2><div class="list">
-      <div class="row"><span class="grow sub">IP النانو</span><span dir="ltr">${esc(ip || '-')}</span>
-        ${ip ? `<a class="btn" href="http://${esc(ip)}" target="_blank" rel="noopener">فتح الصفحة</a>` : ''}</div>
-      ${line('الحالة', !n ? 'بانتظار القراءة' : n.ok ? 'يستجيب' : 'لا يستجيب' + (n.error ? ' · ' + esc(n.error) : ''), !n ? 'sub' : n.ok ? 'dot ok' : 'dot bad')}
-      ${n?.ok ? line('الإشارة Signal', sig != null ? `${sig} dBm` : '--', sigClass) + line('CCQ', q != null ? `${q}%` : '--', q == null ? '' : q >= 80 ? 'ok' : q >= 60 ? 'warn' : 'bad')
-        + line('سرعة LAN', lan != null ? `${lan} ميغابت${n.duplex === false ? ' (Half)' : ''}` : '--') + line('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')
-        + (n.model ? line('الموديل', esc(n.model)) : '') + (n.ap ? line('السكتر', esc(n.ap)) : '') : ''}
-      ${line('آخر قراءة', when, 'sub')}</div></div>`;
+    const state = !n ? ['بانتظار القراءة', 'wait'] : n.ok ? ['يستجيب', 'ok'] : ['لا يستجيب', 'bad'];
+    const tile = (k, v, c = '') => `<div class="pf-tile"><small>${k}</small><b class="${c}" dir="ltr">${v}</b></div>`;
+    return `<div id="nanobox" class="pf-card">
+      <div class="pf-head">${icon('router')}<b class="grow">معلومات الجهاز</b>
+        <span class="pf-pill ${state[1]}">${isLive ? '🔴 ' : ''}${state[0]}</span><small class="sub">${when}</small>
+        ${ip ? `<a class="pf-ico" href="http://${esc(ip)}" target="_blank" rel="noopener" title="فتح صفحة النانو">${icon('gear')}</a>` : ''}</div>
+      ${n?.ok ? `<div class="pf-grid">${tile('Signal', sig != null ? sig + ' dBm' : '--', cls(sig, -65, -75))}${tile('CCQ', q != null ? q + '%' : '--', cls(q, 80, 60))}
+          ${tile('LAN', lan != null ? lan + ' Mb' + (n.duplex === false ? ' Half' : '') : '--', lan != null && lan <= 10 ? 'bad' : '')}${tile('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')}</div>
+          ${n.model || n.ap ? `<div class="sub" style="margin-top:8px">${esc([n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</div>` : ''}`
+        : `<div class="pf-empty">${icon('router')}<div><b>${!n ? 'بانتظار قارئ النانو' : 'الجهاز لا يستجيب'}</b>
+          <div class="sub">${!n ? 'تنقرا القراءة خلال دقيقتين' : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
+      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}</div></div>`;
   }
   // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
   function goLive(s) {
