@@ -852,7 +852,11 @@ const Cloud = (() => {
   let cfg = window.ISP_CLOUD || read('isp-fb-cfg');
   let session = read('isp-fb-session');
   let snap = new Map(), since = '', role = '', active = false, error = '', timer = null, chain = Promise.resolve(), debounce = null;
-  const poll = { ms: 20000 };
+  const poll = { ms: 45000 };
+  // بصمة قصيرة لكل مستند حتى نعرف شنو تغيّر بدون ما نخزن نسخة كاملة
+  const H = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 ^ str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + str.length; };
+  // آخر حالة مزامنة محفوظة على الجهاز: فتح التطبيق يجيب التغييرات بس بدل كل البيانات (توفير قراءات Firebase)
+  const saveSync = () => { try { localStorage.setItem('isp-fb-sync', JSON.stringify({ tenant: TP(), since, snap: [...snap] })); } catch {} };
 
   const configured = () => !embedded() && !!(cfg && cfg.apiKey && cfg.projectId);
   const label = () => embedded() ? 'غير متاحة في الصفحة المنشورة' : !configured() ? 'غير مربوطة' : active ? `متصل: ${session.email}` : 'غير مسجل الدخول';
@@ -967,7 +971,7 @@ const Cloud = (() => {
     for (;;) {
       const q = { from: [{ collectionId: 'docs' }], limit: 1000,
         orderBy: [{ field: { fieldPath: 'updated_at' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }] };
-      if (from) q.where = { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: from } } };
+      if (from) q.where = { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN', value: { timestampValue: from } } };
       if (cursor) q.startAt = { values: cursor, before: false };
       const r = await req(url, { structuredQuery: q });
       if (!r.ok) throw await fail(r, 'تعذر قراءة البيانات');
@@ -993,13 +997,13 @@ const Cloud = (() => {
     }
     for (const l of ['log', 'alerts', 'expenses']) (d[l] ||= []).sort((a, b) => b.ts - a.ts);
     const cur = snapshot(d);
-    for (const k of touched) cur.has(k) ? snap.set(k, cur.get(k)) : snap.delete(k);
+    for (const k of touched) cur.has(k) ? snap.set(k, H(cur.get(k))) : snap.delete(k);
     Store.saveLocal();
   }
 
   async function pushNow() {
     const cur = snapshot(Store.data), changes = [];
-    for (const [k, v] of cur) if (snap.get(k) !== v) { const [collection, id] = split(k); changes.push({ k, row: { collection, id, data: v, deleted: false } }); }
+    for (const [k, v] of cur) if (snap.get(k) !== H(v)) { const [collection, id] = split(k); changes.push({ k, row: { collection, id, data: v, deleted: false } }); }
     for (const k of snap.keys()) if (!cur.has(k)) { const [collection, id] = split(k); changes.push({ k, gone: true, row: { collection, id, data: '{}', deleted: true } }); }
     for (let i = 0; i < changes.length; i += 400) {
       const part = changes.slice(i, i + 400);
@@ -1010,7 +1014,7 @@ const Cloud = (() => {
       }));
       const r = await req(DB() + ':commit', { writes });
       if (!r.ok) throw await fail(r, 'تعذر الحفظ في القاعدة');
-      for (const c of part) c.gone ? snap.delete(c.k) : snap.set(c.k, cur.get(c.k));
+      for (const c of part) c.gone ? snap.delete(c.k) : snap.set(c.k, H(cur.get(c.k)));
     }
   }
 
@@ -1022,9 +1026,9 @@ const Cloud = (() => {
         await pushNow();
         await syncAccess().catch(() => {});
         const rows = await fetchRows(since);
-        const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== JSON.stringify(r.data) || r.deleted);
+        const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== H(JSON.stringify(r.data)) || r.deleted);
         if (fresh.length) { applyRows(rows); if (UI.$('#modal').hidden) App.render(); } else if (rows.length) since = rows[rows.length - 1].updated_at;
-        error = '';
+        error = ''; saveSync();
         return fresh.length;
       } catch (e) {
         if (e.message === 'AUTH') { await gate('انتهت الجلسة، سجّل الدخول من جديد'); await init().catch(x => (error = x.message)); return 0; }
@@ -1067,6 +1071,22 @@ const Cloud = (() => {
   async function init() {
     await resolveTenant();
     accessSig = null;
+    const cache = read('isp-fb-sync'), d0 = Store.data;
+    if (cache && cache.tenant === TP() && cache.since && !d0.demo && (d0.team || []).some(u => (u.login || '').toLowerCase() === session.email.toLowerCase())) {
+      snap = new Map(cache.snap || []); since = cache.since;
+      const rows = await fetchRows(since);
+      if (rows.length) applyRows(rows);
+      const me = d0.team.find(u => (u.login || '').toLowerCase() === session.email.toLowerCase());
+      if (me.off) { logout(); return; }
+      Store.data.currentUser = me.id; me.seen = Date.now();
+      active = true;
+      await pushNow(); await syncAccess().catch(() => {}); saveSync();
+      Store.saveLocal();
+      clearInterval(timer); timer = setInterval(() => { if (!document.hidden) sync(); }, poll.ms);
+      if (!watching) { watching = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); }); }
+      Store.scan(); App.render();
+      return;
+    }
     let rows = await fetchRows(''), migrated = false;
     // نقل البيانات القديمة لمساحة صاحبها (مرة وحدة)
     if (!rows.length && owner() && legacyOwner()) {
@@ -1100,7 +1120,7 @@ const Cloud = (() => {
     if (migrated) { snap = new Map(); since = ''; note = 'تم نقل بياناتك لمساحتك الخاصة ✓'; }
     await pushNow();
     await syncAccess().catch(() => {});
-    Store.saveLocal();
+    saveSync(); Store.saveLocal();
     clearInterval(timer); timer = setInterval(() => { if (!document.hidden) sync(); }, poll.ms);
     if (!watching) { watching = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); }); }
     Store.scan(); App.render(); UI.toast(note);
@@ -1134,7 +1154,7 @@ const Cloud = (() => {
     if (on && active) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
     if (!on) liveId = '';
   }
-  function logout() { clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); location.reload(); }
+  function logout() { clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); write('isp-fb-sync', null); location.reload(); }
   // يقبل لصق كود firebaseConfig كما هو من Firebase
   const parseConfig = text => {
     const get = k => (String(text).match(new RegExp(k + '["\']?\\s*:\\s*["\']([^"\']+)')) || [])[1] || '';
