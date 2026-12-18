@@ -2,7 +2,8 @@
 process.env.TZ = process.env.TZ || 'Asia/Baghdad';
 // قارئ السكترات: كل دقيقتين يقرأ قائمة المشتركين المتصلين على كل سكتر (الإشارة، CCQ، السرعة، الـ IP)
 // ويحفظها بقاعدة أزو نت (مجموعة stations) حتى تظهر بالتطبيق من تفتح السكتر
-const fs = require('fs'), http = require('http'), https = require('https'), net = require('net'), crypto = require('crypto');
+const { execFile } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), https = require('https'), net = require('net'), crypto = require('crypto');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const ROOT = `https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents`;
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
@@ -44,6 +45,13 @@ async function readDoc(name) {
   const r = await get(`${ROOT}/${await tenant()}/docs/${name}`, { headers: await auth() });
   if (!r.ok) return null;
   try { return JSON.parse((await r.json()).fields.data.stringValue); } catch { return null; }
+}
+// باسوردات الأجهزة: من مستند الأسرار (صاحب الشغل بس)، وإذا بعدها ما انتقلت من الإعدادات
+async function secrets() {
+  const r = await get(`${ROOT}/${await tenant()}/secrets/main`, { headers: await auth() });
+  if (r.ok) return JSON.parse((await r.json()).fields.data.stringValue);
+  if (r.status !== 404 && r.status !== 403) throw new Error('Firebase أسرار: ' + r.status);
+  return { devCreds: (await readDoc('settings__main'))?.devCreds || {}, dev: {} };
 }
 async function writeDocs(col, items) {
   if (!items.length) return;
@@ -183,12 +191,159 @@ async function mikrotikStations(ip, users, passes) {
   throw new Error(/invalid|cannot log/i.test(lastErr) ? 'باسورد غلط' : 'رفض الدخول: ' + lastErr);
 }
 
+// ---------- الريبوت ----------
+// التطبيق يحط الطلب بمجموعة rebootq، وهنا ينسحب وينفذ مرة وحدة بس، وتنكتب النتيجة بمجموعة reboots
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const REBOOT_POLL = 10000, REBOOT_MAX_AGE = 120000;
+const T = { down: +process.env.T_DOWN || 60000, back: +process.env.T_BACK || 300000, step: +process.env.T_STEP || 3000 };
+const unreachable = e => /timeout|EHOSTUNREACH|ECONNREFUSED|ENETUNREACH|ECONNRESET|EPROTO|socket hang up|SSL/i.test(e.message);
+const pickList = (...a) => [...new Set(a.flat())];
+
+async function airosOpen(host, users, passes) {
+  let err = 'ما يوصل';
+  for (const scheme of ['https', 'http']) {
+    const base = `${scheme}://${host}`;
+    for (const user of users) for (const pass of passes) {
+      try {
+        const h = await airosLogin(base, user, pass);
+        // نتأكد إن الدخول صحيح وإن الجهاز Ubiquiti قبل أي أمر
+        const st = json((await request(base + '/status.cgi', { headers: h })).text);
+        if (st?.host) return { base, h, user, pass, uptime: num(st.host.uptime) };
+        err = 'باسورد غلط';
+      } catch (e) { if (unreachable(e)) break; err = e.message; }
+    }
+  }
+  throw new Error(err);
+}
+async function airosReboot(s) {
+  // airOS 6 يحتاج أحياناً token من الصفحة
+  const page = await request(s.base + '/index.cgi', { headers: s.h }).catch(() => null);
+  const tag = (page?.text.match(/<input[^>]*name=["']?token["']?[^>]*>/i) || [])[0] || '';
+  const tok = (tag.match(/value=["']?([^"'\s>]+)/i) || [])[1];
+  const r = await request(s.base + '/reboot.cgi', { method: 'POST', headers: { ...s.h, 'Content-Type': 'application/x-www-form-urlencoded', Referer: s.base + '/index.cgi' },
+    body: 'reboot=yes' + (tok ? '&token=' + encodeURIComponent(tok) : '') }).catch(e => ({ status: 0, text: e.message }));
+  log('reboot.cgi', r.status);
+}
+// الطريقة الثانية إذا الويب ما طفّى الجهاز
+function sshReboot(host, user, pass) {
+  if (!/^[\w.-]+$/.test(user) || user[0] === '-') return Promise.resolve();
+  const ask = path.join(os.tmpdir(), `azo-ask-${process.pid}.sh`);
+  fs.writeFileSync(ask, '#!/bin/sh\nprintf "%s\\n" "$AZO_PW"\n', { mode: 0o700 });
+  return new Promise(res => execFile('ssh', ['-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'ConnectTimeout=8', '-o', 'NumberOfPasswordPrompts=1',
+    '-o', 'PubkeyAuthentication=no', '-o', 'HostKeyAlgorithms=+ssh-rsa', '-o', 'KexAlgorithms=+diffie-hellman-group1-sha1,diffie-hellman-group14-sha1', '-o', 'Ciphers=+aes128-cbc',
+    '-l', user, host, 'reboot'], { timeout: 20000, env: { ...process.env, SSH_ASKPASS: ask, SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', AZO_PW: pass } },
+    () => { try { fs.unlinkSync(ask); } catch {} res(); }));
+}
+async function mikrotikOpen(ip, users, passes) {
+  let err = 'باسورد غلط';
+  for (const user of users) for (const pass of passes.length ? passes : ['']) {
+    const a = await mtSession(ip);
+    try {
+      let r = await a.cmd(['/login', '=name=' + user, '=password=' + pass]);
+      if (!r.trap && r.done?.ret) {
+        const md5 = crypto.createHash('md5').update(Buffer.concat([Buffer.from([0]), Buffer.from(pass), Buffer.from(r.done.ret, 'hex')])).digest('hex');
+        r = await a.cmd(['/login', '=name=' + user, '=response=00' + md5]);
+      }
+      if (!r.trap) return a;
+      a.close();
+    } catch (e) { a.close(); err = e.message; }
+  }
+  throw new Error(err);
+}
+const tcpUp = (host, port) => new Promise(res => {
+  const s = net.connect({ host, port }); const end = v => { s.destroy(); res(v); };
+  s.setTimeout(4000, () => end(false)); s.on('connect', () => end(true)); s.on('error', () => end(false));
+});
+// ينتظر الجهاز يطفي: مرتين ورا بعض بدون رد
+async function waitDown(alive, ms) {
+  let miss = 0;
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(T.step)) { miss = await alive() ? 0 : miss + 1; if (miss >= 2) return true; }
+  return false;
+}
+async function waitBack(alive, ms) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(T.step)) if (await alive()) return true;
+  return false;
+}
+async function target(q, sec) {
+  if (q.kind === 'device') {
+    const d = await readDoc('devices__' + String(q.id).replace(/\//g, '_'));
+    if (!d?.ip || d.type !== 'sector') throw new Error('السكتر مو موجود');
+    return { ip: d.ip, brand: d.brand || 'auto', user: sec.dev?.[d.id]?.user || d.user, pass: sec.dev?.[d.id]?.pass || d.pass };
+  }
+  const s = await readDoc('subs__' + String(q.id).replace(/\//g, '_'));
+  if (!s?.id) throw new Error('المشترك مو موجود');
+  // IP الجلسة يتبدل: إذا المشترك فاصل ممكن صار لغيره، فما نسوي ريبوت لجهاز شخص ثاني
+  if (!s.nanoIp && !s.online) throw new Error('المشترك غير متصل هسه');
+  return { ip: s.nanoIp || s.ip, brand: 'auto' };
+}
+async function runReboot(q, set) {
+  const sec = await secrets(), t = await target(q, sec), full = String(t.ip || '').trim(), host = full.split(':')[0];
+  if (!/^[0-9a-zA-Z][0-9a-zA-Z.-]*$/.test(host)) throw new Error('الجهاز ما عنده IP صحيح');
+  const c = sec.devCreds || {};
+  const ubnt = () => airosOpen(host, pickList(list(t.user), list(c.nanoUser), list(cfg.nanoUser), 'ubnt'), pickList(list(t.pass), list(c.nanoPass), list(cfg.nanoPass)));
+  const mtIp = /:/.test(full) ? full : host + ':8728';
+  const mt = () => mikrotikOpen(mtIp, pickList(list(t.user), list(c.mtUser), list(cfg.mtUser), 'admin'), pickList(list(t.pass), list(c.mtPass), list(cfg.mtPass), ''));
+  let u = null, m = null;
+  if (t.brand === 'mikrotik') m = await mt();
+  else if (t.brand === 'ubnt') u = await ubnt();
+  else try { u = await ubnt(); } catch (e) { try { m = await mt(); } catch (e2) { throw unreachable(e2) ? e : e2; } }
+  let alive, down;
+  if (m) {
+    alive = () => tcpUp(host, +mtIp.split(':')[1]);
+    let trap = '';
+    await m.cmd(['/system/reboot']).then(r => { trap = r.trap || ''; }, () => {});
+    m.close();
+    if (trap) throw new Error('المايكروتك رفض: ' + trap);
+    await set('sent'); down = await waitDown(alive, T.down);
+  } else {
+    alive = () => tcpUp(host, u.base.startsWith('https') ? 443 : 80);
+    await airosReboot(u);
+    await set('sent'); down = await waitDown(alive, T.down);
+    if (!down) { log('الويب ما طفّاه، نجرب SSH'); await sshReboot(host, u.user, u.pass); down = await waitDown(alive, T.down); }
+  }
+  if (!down) throw new Error('الجهاز استلم الأمر بس ما طفى');
+  await set('down');
+  return await waitBack(alive, T.back) ? 'back' : 'lost';
+}
+// يحجز الطلب بشرط إنه ما تغيّر، حتى لو أكثر من نسخة شغالة ينفذ مرة وحدة
+async function claim(doc, item) {
+  const r = await get(`${ROOT}:commit`, { method: 'POST', headers: await auth(), body: JSON.stringify({ writes: [{
+    update: { name: doc.name, fields: { collection: { stringValue: 'reboots' }, id: { stringValue: item.id }, data: { stringValue: JSON.stringify(item) }, deleted: { booleanValue: false } } },
+    currentDocument: { updateTime: doc.updateTime }, updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }) });
+  return r.ok;
+}
+async function pollReboots() {
+  const r = await get(`${ROOT}/${await tenant()}:runQuery`, { method: 'POST', headers: await auth(), body: JSON.stringify({ structuredQuery: {
+    from: [{ collectionId: 'docs' }], where: { fieldFilter: { field: { fieldPath: 'collection' }, op: 'EQUAL', value: { stringValue: 'rebootq' } } } } }) });
+  const res = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(res)) throw new Error('Firebase قراءة: ' + (res?.error?.message || r.status));
+  for (const { document: doc } of res.filter(x => x.document)) {
+    const q = json(doc.fields?.data?.stringValue); if (!q?.id) continue;
+    const item = { id: q.id, kind: q.kind, req: q.req, name: q.name, by: q.by, ts: Date.now(), status: 'run' };
+    // طلب قديم (السيرفر جان طافي): ما ينفذ متأخر
+    const old = Date.now() - Date.parse(doc.updateTime) > REBOOT_MAX_AGE;
+    if (old) Object.assign(item, { status: 'fail', error: 'الطلب قديم، أرسله من جديد' });
+    if (!await claim(doc, item) || old) continue;
+    const set = (status, error = '') => writeDocs('reboots', [Object.assign(item, { status, error, ts: Date.now() })]).catch(e => log('خطأ:', e.message));
+    log('ريبوت', q.name, '—', q.by);
+    runReboot(q, set).then(s => { log('ريبوت', q.name, s); return set(s); }, e => { log('✗ ريبوت', q.name, e.message); return set('fail', unreachable(e) ? 'ما يوصل' : e.message); });
+  }
+}
+async function rebootLoop() {
+  for (;;) {
+    try { await within(pollReboots(), 60000); } catch (e) { log('خطأ الريبوت:', e.message); }
+    await sleep(REBOOT_POLL);
+  }
+}
+
 // ---------- الدورة ----------
 let devices = [], creds = {}, loadedAt = 0;
 async function load() {
   if (Date.now() - loadedAt < 10 * 60000 && devices.length) return;
-  devices = (await readCollection('devices')).filter(d => d.type === 'sector' && d.ip);
-  creds = (await readDoc('settings__main'))?.devCreds || {};
+  const sec = await secrets();
+  devices = (await readCollection('devices')).filter(d => d.type === 'sector' && d.ip)
+    .map(d => ({ ...d, user: sec.dev?.[d.id]?.user || d.user, pass: sec.dev?.[d.id]?.pass || d.pass }));
+  creds = sec.devCreds || {};
   loadedAt = Date.now();
 }
 async function readSector(d) {
@@ -213,11 +368,12 @@ async function cycle() {
   await writeDocs('stations', out);
 }
 async function main() {
-  log('قارئ السكترات — كل دقيقتين');
+  log('قارئ السكترات — كل دقيقتين، والريبوت جاهز');
+  rebootLoop();
   for (;;) {
     try { await within(cycle(), 5 * 60000, 'الدورة طولت'); } catch (e) { log('خطأ:', e.message); }
     await new Promise(r => setTimeout(r, EVERY));
   }
 }
 if (require.main === module) main();
-module.exports = { airosStations, mikrotikStations };
+module.exports = { airosStations, mikrotikStations, runReboot, pollReboots };
