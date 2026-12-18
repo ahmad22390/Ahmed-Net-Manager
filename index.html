@@ -1066,10 +1066,55 @@ const Cloud = (() => {
     accessSig = sig;
   }
 
+  // ---------- الأسرار: tenants/{uid}/secrets/main يقراها صاحب الشغل وسيرفره بس ----------
+  let secHash = null, secLoaded = 0;
+  const secretsOf = d => ({ tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {},
+    dev: Object.fromEntries((d.devices || []).filter(x => x.user || x.pass).map(x => [x.id, { user: x.user || '', pass: x.pass || '' }])) });
+  const secretsFrom = (s, d) => {
+    if (s.secAt) return owner() ? { secAt: s.secAt } : { secAt: s.secAt, tgToken: '', tgRelay: '', devCreds: {} };
+    // نسخة قديمة من التطبيق كتبت الإعدادات بعد النقل: ما نخلي الفارغ يمسح الموجود
+    const keep = owner() && secHash;
+    return { secAt: 0, tgToken: s.tgToken || (keep && d.tgToken) || '', tgRelay: s.tgRelay || (keep && d.tgRelay) || '', devCreds: { ...(keep && d.devCreds), ...s.devCreds } };
+  };
+  const secPath = () => TP() + '/secrets/main';
+  async function writeSecrets(d, at) {
+    const v = JSON.stringify(secretsOf(d));
+    const r = await req(DB() + ':commit', { writes: [{ update: { name: `projects/${cfg.projectId}/databases/(default)/documents/${secPath()}`, fields: { data: { stringValue: v } } } }] });
+    if (!r.ok) throw await fail(r, 'تعذر حفظ الباسوردات');
+    d.secAt = secLoaded = at; secHash = H(v);
+  }
+  async function loadSecrets() {
+    const d = Store.data;
+    if (!owner() || (d.secAt && d.secAt === secLoaded)) return;
+    const r = await net(`${DB()}/${secPath()}`, { headers: { Authorization: 'Bearer ' + session.idToken } });
+    if (!r.ok && r.status !== 404) return; // ما وصلنا للأسرار: نخلي كل شي مثل ما هو
+    let s = null;
+    if (r.ok) try { s = JSON.parse((await r.json()).fields.data.stringValue); } catch { return; }
+    if (s && d.secAt) {
+      Object.assign(d, { tgToken: s.tgToken || '', tgRelay: s.tgRelay || '', devCreds: s.devCreds || {} });
+      for (const x of d.devices || []) Object.assign(x, { user: s.dev?.[x.id]?.user || '', pass: s.dev?.[x.id]?.pass || '' });
+      secLoaded = d.secAt; secHash = H(JSON.stringify(secretsOf(d)));
+    } else {
+      // أول نقل: تنكتب الأسرار بمكانها الجديد أول، وبعدها pushNow ينظف المكان القديم
+      if (s) {
+        Object.assign(d, { tgToken: d.tgToken || s.tgToken || '', tgRelay: d.tgRelay || s.tgRelay || '', devCreds: { ...s.devCreds, ...Object.fromEntries(Object.entries(d.devCreds || {}).filter(x => x[1])) } });
+        for (const x of d.devices || []) { x.user ||= s.dev?.[x.id]?.user || ''; x.pass ||= s.dev?.[x.id]?.pass || ''; }
+      }
+      await writeSecrets(d, Date.now());
+    }
+    Store.saveLocal();
+  }
+  async function pushSecrets() {
+    const d = Store.data;
+    if (!owner() || !secHash || d.secAt === 0) return;
+    if (!d.secAt || H(JSON.stringify(secretsOf(d))) !== secHash) await writeSecrets(d, Date.now());
+  }
+
   const snapshot = d => {
     const m = new Map();
-    for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(it));
-    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9, devCreds: d.devCreds || {} }));
+    // بعد النقل: باسوردات الأجهزة والتوكن ما تنكتب ويا البيانات العادية (الموظف يقراها)، بس بمستند الأسرار
+    for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(c === 'devices' && d.secAt ? { ...it, user: undefined, pass: undefined } : it));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9 }));
     m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
     return m;
   };
@@ -1105,8 +1150,8 @@ const Cloud = (() => {
       const k = r.collection + '/' + r.id; touched.add(k);
       if (ARR.includes(r.collection)) {
         const arr = (d[r.collection] ||= []), i = arr.findIndex(x => x.id === r.id);
-        if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.data; else arr.push(r.data);
-      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, tgToken: r.data.tgToken || '', tgRelay: r.data.tgRelay || '', waPhone: r.data.waPhone || '', waPerHour: r.data.waPerHour ?? 20, quietFrom: r.data.quietFrom ?? 22, quietTo: r.data.quietTo ?? 9, devCreds: r.data.devCreds || {} });
+        if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.collection === 'devices' && owner() ? { ...r.data, user: r.data.user || arr[i].user, pass: r.data.pass || arr[i].pass } : r.data; else arr.push(r.data);
+      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, waPhone: r.data.waPhone || '', waPerHour: r.data.waPerHour ?? 20, quietFrom: r.data.quietFrom ?? 22, quietTo: r.data.quietTo ?? 9, ...secretsFrom(r.data, d) });
       else if (r.collection === 'meta' && !r.deleted) { d.meta ||= {}; d.meta[r.id] = r.data; }
       else if (r.collection === 'state' && !r.deleted) Object.assign(d, { sent: r.data.sent || {}, lanBad: r.data.lanBad || {} });
       if (norm(r.updated_at) > norm(since)) since = r.updated_at;
@@ -1118,6 +1163,7 @@ const Cloud = (() => {
   }
 
   async function pushNow() {
+    await pushSecrets();
     const cur = snapshot(Store.data), changes = [];
     for (const [k, v] of cur) if (snap.get(k) !== H(v)) { const [collection, id] = split(k); changes.push({ k, row: { collection, id, data: v, deleted: false } }); }
     for (const k of snap.keys()) if (!cur.has(k)) { const [collection, id] = split(k); changes.push({ k, gone: true, row: { collection, id, data: '{}', deleted: true } }); }
@@ -1144,6 +1190,7 @@ const Cloud = (() => {
         const rows = await fetchRows(since);
         const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== H(JSON.stringify(r.data)) || r.deleted);
         if (fresh.length) { applyRows(rows); if (UI.$('#modal').hidden) App.render(); } else if (rows.length) since = rows[rows.length - 1].updated_at;
+        if (owner() && Store.data.secAt !== secLoaded) { await loadSecrets(); await pushNow(); }
         error = ''; saveSync();
         return fresh.length;
       } catch (e) {
@@ -1196,7 +1243,7 @@ const Cloud = (() => {
       if (me.off) { logout(); return; }
       Store.data.currentUser = me.id; me.seen = Date.now();
       active = true;
-      await pushNow(); await syncAccess().catch(() => {}); saveSync();
+      await loadSecrets(); await pushNow(); await syncAccess().catch(() => {}); saveSync();
       Store.saveLocal();
       clearInterval(timer); timer = setInterval(() => { if (!document.hidden) sync(); }, poll.ms);
       if (!watching) { watching = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); }); }
@@ -1234,7 +1281,7 @@ const Cloud = (() => {
     Store.data.demo = false;
     active = true;
     if (migrated) { snap = new Map(); since = ''; note = 'تم نقل بياناتك لمساحتك الخاصة ✓'; }
-    await pushNow();
+    await loadSecrets(); await pushNow();
     await syncAccess().catch(() => {});
     saveSync(); Store.saveLocal();
     clearInterval(timer); timer = setInterval(() => { if (!document.hidden) sync(); }, poll.ms);
@@ -1286,7 +1333,7 @@ const Cloud = (() => {
   };
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
-  return { configured, isActive: () => active, waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -1770,7 +1817,7 @@ const Devices = (() => {
           <div class="stats">${STATS.map(([k, t]) => `<div><b dir="ltr">${esc(val(d, k) ?? '--')}</b>${t}</div>`).join('')}</div>`;
         }).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
         <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
-        ${can ? `<button data-act="devCreds" style="width:100%;margin-top:8px">🔑 باسوردات الأجهزة</button>` : ''}
+        ${can && Cloud.seesSecrets() ? `<button data-act="devCreds" style="width:100%;margin-top:8px">🔑 باسوردات الأجهزة</button>` : ''}
         ${can ? `<button class="fab" data-act="addDev">${icon('plus')} إضافة</button>` : ''}`,
       after: () => (UI.$('#only').onchange = e => { only = e.target.value; App.render(); })
     };
@@ -1782,10 +1829,10 @@ const Devices = (() => {
       UI.select('type', 'النوع', Object.entries(TABS), d.type) + UI.select('brand', 'الشركة', BRANDS, d.brand || 'auto') +
       field('name', 'الاسم', d.name) + field('ip', 'عنوان IP (ويا المنفذ إذا مختلف، مثل 10.0.0.5:8728)', d.ip, 'text', 'dir="ltr"') +
       '<p class="sub">الخانات التالية اختيارية: إذا القارئ شغال تتعبأ تلقائياً.</p>' +
-      `<details style="margin:8px 0"><summary class="sub">🔑 يوزر وباسورد خاص بهذا الجهاز (اختياري)</summary>
+      (!Cloud.seesSecrets() ? '' : `<details style="margin:8px 0"><summary class="sub">🔑 يوزر وباسورد خاص بهذا الجهاز (اختياري)</summary>
         <p class="sub">إذا فارغ يستخدم الباسوردات العامة من «🔑 باسوردات الأجهزة».</p>
         ${field('user', 'اليوزر', d.user || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}
-        ${field('pass', 'الباسورد', d.pass || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}</details>` +
+        ${field('pass', 'الباسورد', d.pass || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}</details>`) +
       NUMS.map(([n, l]) => field(n, l, d[n] ?? '', 'text', 'inputmode="decimal"')).join('') + field('uptime', 'Uptime', d.uptime) +
       (id ? `<p><button type="button" class="danger" data-act="delDev" data-id="${id}">حذف الجهاز</button></p>` : ''),
       v => {
@@ -2388,7 +2435,7 @@ const More = (() => {
         if (!(per >= 1 && per <= 200)) return 'اكتب رقم بين 1 و 200';
         Object.assign(Store.data, { waPerHour: per, quietFrom: +v.from, quietTo: +v.to }); Store.save(); UI.toast('انحفظت');
       }, 'حفظ'),
-    tgSetup: () => form('ربط بوت تيليجرام', `<div class="note">
+    tgSetup: () => !Cloud.seesSecrets() ? UI.toast('ربط البوت لصاحب الحساب بس') : form('ربط بوت تيليجرام', `<div class="note">
         ١. افتح تيليجرام وابحث عن <b dir="ltr">@BotFather</b> واكتب له <b dir="ltr">/newbot</b><br>
         ٢. اكتب اسم للبوت، وبعده يوزر ينتهي بـ <b dir="ltr">bot</b><br>
         ٣. يعطيك <b>توكن</b> طويل، انسخه والصقه هنا</div>` +
