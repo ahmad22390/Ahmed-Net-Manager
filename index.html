@@ -243,7 +243,7 @@ h2{font-size:15px;margin:14px 0 8px}
 <div id="toast" dir="rtl" role="status" hidden></div>
 <script>
 // إعدادات Firebase لمشروع ahmed-f644f (مفتاح الويب عام ومحمي بقواعد Firestore)
-window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f', legacyOwner: 'ahmaddawood22390@gmail.com' };
+window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 </script>
 <script>
 // منطق صرف بدون واجهة: التواريخ والمبالغ وتحليل الاستيراد والدمج
@@ -382,7 +382,7 @@ const Store = (() => {
   const KEY = 'isp-manager-v1';
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const MODULES = { edit: 'المشتركين', delete: 'حذف مشترك', money: 'التسديد والديون', sync: 'المزامنة', panels: 'اللوحات',
-    devices: 'الأجهزة', alerts: 'التنبيهات', log: 'سجل العمليات', stats: 'الإحصائيات', team: 'الفريق', settings: 'الإعدادات' };
+    devices: 'الأجهزة', reboot: 'ريبوت الأجهزة', alerts: 'التنبيهات', log: 'سجل العمليات', stats: 'الإحصائيات', team: 'الفريق', settings: 'الإعدادات' };
   // 2 كامل، 1 قراءة، 0 ممنوع
   const preset = (label, levels) => ({ label, perms: Object.fromEntries(Object.keys(MODULES).map(k => [k, levels[k] ?? 0])) });
   const ROLES = {
@@ -427,6 +427,7 @@ const Store = (() => {
   data.expenses ||= [];
   data.nano ||= [];
   data.stations ||= [];
+  data.reboots ||= [];
   data.toggles ||= {};
   for (const k of Object.keys(ALERTS)) if (data.toggles[k] === undefined) data.toggles[k] = true;
 
@@ -438,7 +439,8 @@ const Store = (() => {
   function save() { saveLocal(); typeof Cloud !== 'undefined' && Cloud.changed(); }
 
   const user = () => data.team.find(u => u.id === data.currentUser) || data.team[0];
-  const perms = u => u.perms || ROLES[u.role].perms;
+  // الصلاحيات الجديدة اللي ما موجودة بصلاحيات محفوظة قديمة تنأخذ من الدور
+  const perms = u => ({ ...ROLES[u.role].perms, ...u.perms });
   const can = p => perms(user())[p] === 2;
   const sees = p => perms(user())[p] >= 1;
   const priceOf = s => s.price || data.prices?.[s.plan] || 0;
@@ -942,7 +944,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -964,7 +966,7 @@ const Cloud = (() => {
   const owner = () => !session.tenant || session.tenant === session.uid;
   const docName = (c, id) => `projects/${cfg.projectId}/databases/(default)/documents/${TP()}/docs/${(c + '__' + id).replace(/\//g, '_')}`;
   // صاحب البيانات القديمة (قبل الفصل) تنتقل بياناته مرة وحدة لمساحته
-  const legacyOwner = () => String(cfg.legacyOwner || '').toLowerCase() === String(session?.email || '').toLowerCase();
+  const legacyOwner = () => !!cfg.legacyOwner && String(cfg.legacyOwner).toLowerCase() === String(session?.email || '').toLowerCase();
   // مقارنة أوقات Firestore بدقة النانو ثانية
   const norm = t => String(t || '').replace(/(:\d\d)(?:\.(\d+))?Z$/, (_, s, f = '') => s + '.' + f.padEnd(9, '0') + 'Z');
 
@@ -1027,25 +1029,41 @@ const Cloud = (() => {
   async function resolveTenant() {
     const inv = await getJSON(`${DB()}/invites/${encodeURIComponent(session.email.toLowerCase())}`).catch(() => null);
     const t = inv?.fields?.tenant?.stringValue;
-    session.tenant = t && t !== session.uid ? t : session.uid;
+    let next = t && t !== session.uid ? t : session.uid;
+    // دعوة جديدة: ما ندخل على مساحة أحد إلا بموافقة صاحب الحساب
+    const ok = read('isp-fb-accepted') || {};
+    if (next !== session.uid && session.tenant !== next && ok[session.uid] !== next) {
+      if (await askInvite(inv.fields.by?.stringValue || '')) write('isp-fb-accepted', { ...ok, [session.uid]: next }); else next = session.uid;
+    }
+    session.tenant = next;
     write('isp-fb-session', session);
   }
+  const askInvite = by => new Promise(done => {
+    UI.lock(true);
+    UI.modal('', `<p>الحساب <b dir="ltr">${UI.esc(by)}</b> ضافك كموظف عنده. تدخل على بياناته؟</p><p class="sub">إذا ما تعرفه اضغط لا.</p>
+      <button class="primary wide" id="inv-yes">نعم، أعرفه</button><button class="wide" id="inv-no">لا، ادخل على بياناتي</button>`, '<h2>دعوة موظف</h2>');
+    const end = v => { UI.lock(false); UI.close(); done(v); };
+    UI.$('#inv-yes').onclick = () => end(true); UI.$('#inv-no').onclick = () => end(false);
+  });
   // صاحب الشغل: إيميلات الموظفين المسموح لهم + دعوات بإيميلاتهم
   let accessSig = null;
   const teamEmails = () => [...new Set((Store.data.team || []).filter(u => !u.off && u.login && /@/.test(u.login))
     .map(u => u.login.trim().toLowerCase()).filter(e => e !== session.email.toLowerCase()))].sort();
   async function syncAccess() {
     if (!owner()) return;
-    const emails = teamEmails(), sig = JSON.stringify(emails);
+    const emails = teamEmails(), mine = (Store.data.subs || []).length > 0 && !Store.data.demo, sig = JSON.stringify([emails, mine]);
     if (sig === accessSig) return;
     const base = `projects/${cfg.projectId}/databases/(default)/documents`;
     const cur = await getJSON(`${DB()}/${TP()}/access/members`).catch(() => null);
     const before = (cur?.fields?.emails?.arrayValue?.values || []).map(v => v.stringValue);
     const writes = [{ update: { name: `${base}/${TP()}/access/members`, fields: { emails: { arrayValue: { values: emails.map(e => ({ stringValue: e })) } } } } }];
-    for (const e of emails) writes.push({ update: { name: `${base}/invites/${e}`, fields: { tenant: { stringValue: session.uid }, by: { stringValue: session.email } } } });
-    for (const e of before.filter(e => !emails.includes(e))) writes.push({ delete: `${base}/invites/${e}` });
     const r = await req(DB() + ':commit', { writes });
-    if (r.ok) accessSig = sig;
+    if (!r.ok) return;
+    const self = session.email.toLowerCase(), put = e => ({ update: { name: `${base}/invites/${e}`, fields: { tenant: { stringValue: session.uid }, by: { stringValue: session.email } } } });
+    // كل دعوة وحدها حتى وحدة مرفوضة ما توقف الباقي. وصاحب الشغل يحجز إيميله حتى ما أحد يحوّل حسابه أو سيرفره لمساحة ثانية
+    for (const w of [...(mine ? [put(self)] : []), ...emails.map(put), ...before.filter(e => !emails.includes(e) && e !== self).map(e => ({ delete: `${base}/invites/${e}` }))])
+      await req(DB() + ':commit', { writes: [w] });
+    accessSig = sig;
   }
 
   const snapshot = d => {
@@ -1247,6 +1265,14 @@ const Cloud = (() => {
       updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }).catch(() => null);
     return !!r?.ok;
   }
+  // طلب ريبوت: ينحط بالطابور، والسيرفر ياخذه خلال 10 ثواني وينفذه مرة وحدة
+  async function reboot(item) {
+    if (!active) throw new Error('سجّل الدخول للقاعدة أولاً');
+    const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('reboots', item.id), fields: {
+      collection: { stringValue: 'rebootq' }, id: { stringValue: item.id }, data: { stringValue: JSON.stringify(item) }, deleted: { booleanValue: false } } },
+      updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] });
+    if (!r.ok) throw await fail(r, 'ما انرسل الأمر');
+  }
   function fast(on) {
     clearInterval(fastTimer); fastTimer = null;
     if (on && active) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
@@ -1260,7 +1286,7 @@ const Cloud = (() => {
   };
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
-  return { configured, isActive: () => active, waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, fast, get liveId() { return liveId; },
+  return { configured, isActive: () => active, waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -1510,7 +1536,7 @@ const Subscribers = (() => {
           ${n.model || n.ap ? `<div class="sub" style="margin-top:8px">${esc([n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</div>` : ''}`
         : `<div class="pf-empty">${icon('router')}<div><b>${!n ? 'بانتظار قارئ النانو' : 'الجهاز لا يستجيب'}</b>
           <div class="sub">${!n ? 'تنقرا القراءة خلال دقيقتين' : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
-      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}</div></div>`;
+      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}</div>${ip ? Reboot.box(s.id, 'sub') : ''}</div>`;
   }
   // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
   function goLive(s) {
@@ -1623,6 +1649,59 @@ const Subscribers = (() => {
 })();
 </script>
 <script>
+// ريبوت النانو والسكتر: التطبيق يرسل الطلب، والسيرفر (sectors.js) ينفذه ويرجع النتيجة
+const Reboot = (() => {
+  const { esc, icon, actions } = UI;
+  const WAIT = 150000, sent = new Map();
+  const TXT = { run: ['⏳ السيرفر يدخل على الجهاز…', 'warn'], sent: ['⏳ انرسل الأمر، ننتظر الجهاز يطفي…', 'warn'], down: ['🔄 الجهاز طفى وهسه يشتغل من جديد…', 'warn'],
+    back: ['✓ سوّى ريبوت ورجع اشتغل', 'ok'], lost: ['الجهاز طفى وبعده ما رجع، تأكد منه', 'bad'], fail: ['✗ ما صار الريبوت', 'bad'] };
+  function state(id) {
+    const r = (Store.data.reboots || []).find(x => x.id === id), p = sent.get(id);
+    if (p && r?.req !== p.req) return Date.now() - p.ts < WAIT ? { busy: true, text: '⏳ انرسل الطلب للسيرفر…', cls: 'warn' }
+      : { text: '✗ السيرفر ما رد، تأكد إنه شغال ومحدّث', cls: 'bad' };
+    if (!r || Date.now() - r.ts > 3600000) return null;
+    const busy = ['run', 'sent', 'down'].includes(r.status);
+    if (busy && Date.now() - r.ts > 7 * 60000) return { text: 'انقطعت المتابعة، شوف حالة الجهاز', cls: 'bad' };
+    const [text, cls] = TXT[r.status] || TXT.fail;
+    return { busy, text: r.status === 'fail' && r.error ? `${text}: ${r.error}` : text, cls };
+  }
+  const box = (id, kind) => {
+    const st = state(id), can = Store.can('reboot');
+    return (can ? `<button class="wide" data-act="${kind === 'sub' ? 'rebootSub' : 'rebootDev'}" data-id="${esc(id)}" ${st?.busy ? 'disabled' : ''} style="margin-top:10px">${icon('refresh')} ريبوت</button>` : '')
+      + (st ? `<div class="${kind === 'sub' ? st.cls : ''}" role="status" style="margin-top:6px;font-size:13px">${esc(st.text)}</div>` : '');
+  };
+  async function go(kind, id, name, after) {
+    if (!Store.can('reboot')) return UI.toast('ما عندك صلاحية الريبوت');
+    if (state(id)?.busy) return UI.toast('أكو ريبوت شغال على هذا الجهاز');
+    const req = Store.uid(); sent.set(id, { req, ts: Date.now() }); after();
+    try {
+      await Cloud.reboot({ id, kind, req, name, by: Store.user().name, ts: Date.now() });
+      Store.log('reboot', `ريبوت ${kind === 'sub' ? 'نانو' : 'سكتر'} ${name}`, kind === 'sub' ? { subId: id } : {}); Store.save();
+      UI.toast('انرسل طلب الريبوت');
+    } catch (e) { sent.delete(id); after(); UI.toast(e.message); }
+  }
+  let stop = null;
+  Object.assign(actions, {
+    rebootSub: id => {
+      const s = Store.sub(id);
+      UI.modal('ريبوت النانو', `<p>تسوي ريبوت لنانو <b>${esc(s.name)}</b>؟</p><p class="sub">ينقطع النت عنه دقيقة أو دقيقتين ويرجع وحده.</p>
+        <button class="primary wide" id="yes">نعم، ريبوت</button><button class="wide" data-act="open" data-id="${esc(id)}">رجوع</button>`);
+      UI.$('#yes').onclick = () => go('sub', id, s.name, () => actions.open(id));
+    },
+    rebootDev: id => {
+      const d = Store.data.devices.find(x => x.id === id), st = (Store.data.stations || []).find(x => x.id === id);
+      UI.confirmBox(`ريبوت السكتر «${d.name}» (${d.ip})؟ ${st?.ok ? `راح ينقطع النت عن ${st.list.length} مشترك متصل عليه` : 'راح ينقطع النت عن كل المشتركين عليه'} لحد ما يرجع.`, () => {
+        go('device', id, d.name, () => App.render());
+        Cloud.fast(true); clearInterval(stop);
+        const t0 = Date.now();
+        stop = setInterval(() => { if (UI.$('#modal').hidden) App.render(); if (!state(id)?.busy || Date.now() - t0 > 8 * 60000) { clearInterval(stop); if (UI.$('#modal').hidden) Cloud.fast(false); } }, 5000);
+      });
+    }
+  });
+  return { box, state };
+})();
+</script>
+<script>
 const Devices = (() => {
   const { esc, icon, actions, field, form } = UI;
   const TABS = { ping: 'Ping', switch: 'Switch', link: 'Link', sector: 'Sector' };
@@ -1686,7 +1765,7 @@ const Devices = (() => {
               ${can ? `<button class="square" data-act="editDev" data-id="${d.id}" aria-label="تعديل">${icon('gear')}</button>` : ''}
             </div>
             <div style="display:flex;gap:24px;margin-top:14px"><div><b>${esc(val(d, 'clients') ?? '--')}</b><small>Clients</small></div><div><b>${esc(val(d, 'ccq') ?? '--')}</b><small>CCQ</small></div></div>
-            ${d.type === 'sector' ? (() => { const st = stationsOf(d); return `<button class="wide" data-act="devStations" data-id="${d.id}" style="margin-top:12px">${icon('subs')} المشتركين المتصلين ${st?.ok ? `(${st.list.length})` : ''}</button>`; })() : ''}
+            ${d.type === 'sector' ? (() => { const st = stationsOf(d); return `<button class="wide" data-act="devStations" data-id="${d.id}" style="margin-top:12px">${icon('subs')} المشتركين المتصلين ${st?.ok ? `(${st.list.length})` : ''}</button>${Reboot.box(d.id, 'device')}`; })() : ''}
           </div>
           <div class="stats">${STATS.map(([k, t]) => `<div><b dir="ltr">${esc(val(d, k) ?? '--')}</b>${t}</div>`).join('')}</div>`;
         }).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
@@ -1801,11 +1880,11 @@ const More = (() => {
   const sel = (name, label, value) => `<label>${label}<select name="${name}">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === +value ? 'selected' : ''}>${hourTxt(h)}</option>`).join('')}</select></label>`;
   let lastTpl = null, tplPos = 0;
   let page = '', logType = '', logUser = '', logSub = '', from = '', to = '';
-  const TYPES = { add: 'إضافة', edit: 'تعديل', delete: 'حذف', payment: 'تسديد', debt: 'دين', renew: 'تجديد', sync: 'مزامنة', expense: 'مصروف' };
+  const TYPES = { add: 'إضافة', edit: 'تعديل', delete: 'حذف', payment: 'تسديد', debt: 'دين', renew: 'تجديد', sync: 'مزامنة', expense: 'مصروف', reboot: 'ريبوت' };
   const PANEL_TYPES = [['sas', 'SAS'], ['mikrotik', 'MikroTik'], ['radius', 'Radius'], ['demo', 'تجريبية']];
   const STATUS = { pending: ['بانتظار الإرسال', 'warn'], sent: ['تم الإرسال', 'ok'], failed: ['فشل', 'bad'], ignored: ['متجاهل', 'sub'] };
   const HINTS = { before24: 'يوم قبل الانتهاء', before48: 'يومين قبل الانتهاء', before72: 'ثلاثة أيام قبل الانتهاء', expired: 'قبل 5 دقائق من الانتهاء', lan: 'عند انخفاض سرعة LAN إلى 10 أو أقل، وعند عودتها' };
-  const ICONS = { payment: ['money', 'c1'], renew: ['refresh', 'c2'], debt: ['note', 'c3'], add: ['plus', 'c4'], edit: ['note', 'c5'], delete: ['note', 'c3'], sync: ['refresh', 'c6'], expense: ['finance', 'c6'] };
+  const ICONS = { payment: ['money', 'c1'], renew: ['refresh', 'c2'], debt: ['note', 'c3'], add: ['plus', 'c4'], edit: ['note', 'c5'], delete: ['note', 'c3'], sync: ['refresh', 'c6'], expense: ['finance', 'c6'], reboot: ['router', 'c2'] };
   const when = ts => new Date(ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
   const back = `<button class="square" data-act="page" data-id="" aria-label="رجوع" style="order:-1">${icon('back')}</button>`;
 
