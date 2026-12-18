@@ -101,6 +101,19 @@ async function airosLogin(base, user, pass) {
   if (r2.status === 200 && /invalid|incorrect|wrong/i.test(r2.text)) throw new Error('باسورد غلط');
   return { Cookie: cookieHeader(jar) };
 }
+// معلومات السكتر نفسه (المعالج، الذاكرة، التردد ...) من status.cgi، لـ airOS 6 و 8
+const pct = v => v == null || !isFinite(v) ? null : Math.max(0, Math.min(100, Math.round(v)));
+function airosInfo(s, stats) {
+  if (!s?.host) return null;
+  const h = s.host, w = s.wireless || {}, p = w.polling || {}, ifs = s.interfaces || [];
+  const eth = ifs.find(i => /^eth\d/.test(i.ifname) && i.status?.plugged) || ifs.find(i => /^eth\d/.test(i.ifname));
+  const bytes = list => { const i = (list || []).find(x => /^(ath|wifi|wlan)\d/.test(x.ifname) && (x.stats || x.status)?.tx_bytes != null), b = i && (i.stats || i.status); return b ? [num(b.tx_bytes), num(b.rx_bytes)] : null; };
+  const ccq = num(w.ccq);
+  return { model: String(h.devmodel || '').trim(), fw: h.fwversion || '', cpu: pct(num(h.cpuload)), mem: h.totalram ? pct((h.totalram - h.freeram) / h.totalram * 100) : null, temp: num(h.temperature) || null,
+    ccq: ccq ? pct(ccq > 100 ? ccq / 10 : ccq) : null, quality: pct(num(p.quality)), capacity: pct(num(p.capacity)), use: p.use != null ? pct(num(p.use) / 10) : null,
+    freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: w.signal ? num(w.signal) : null, ssid: w.essid || '',
+    uptime: num(h.uptime), lan: eth ? (eth.status?.plugged ? num(eth.status.speed) : 0) : null, bytes: bytes(ifs) || bytes(stats) };
+}
 async function airosStations(ip, users, passes) {
   let lastErr = 'ما يوصل';
   for (const scheme of ['https', 'http']) {
@@ -109,10 +122,17 @@ async function airosStations(ip, users, passes) {
       try {
         const h = await airosLogin(base, user, pass);
         const s = await request(base + '/sta.cgi', { headers: h }), arr = json(s.text);
-        if (Array.isArray(arr)) return arr.map(x => ({
+        if (Array.isArray(arr)) {
+          const st = json((await request(base + '/status.cgi', { headers: h }).catch(() => ({}))).text || '');
+          let info = airosInfo(st);
+          if (info && !info.bytes) info = airosInfo(st, json((await request(base + '/ifstats.cgi', { headers: h }).catch(() => ({}))).text || '')?.interfaces);
+          return { info, list: arr.map(x => ({
           mac: x.mac || '', ip: x.lastip || x.remote?.ipaddr?.[0] || '', name: x.remote?.hostname || x.name || x.hostname || '',
           signal: num(x.signal), ccq: num(x.ccq ?? x.airmax?.quality), tx: num(x.tx_rate ?? x.txrate ?? x.tx), rx: num(x.rx_rate ?? x.rxrate ?? x.rx),
-          uptime: num(x.uptime), distance: num(x.distance) }));
+          rsig: num(x.remote?.signal), lat: num(x.tx_latency ?? x.remote?.tx_latency), model: x.remote?.platform || '',
+          lan: (e => !e ? null : e.plugged === false || e.plugged === 0 ? 0 : num(e.speed))((x.remote?.ethlist || [])[0]),
+          uptime: num(x.uptime), distance: num(x.distance) })) };
+        }
         lastErr = /login/i.test(s.text) ? 'باسورد غلط' : 'رد غير مفهوم';
       } catch (e) { lastErr = e.message; if (!/باسورد/.test(e.message)) break; }
     }
@@ -181,11 +201,18 @@ async function mikrotikStations(ip, users, passes) {
       for (const path of ['/interface/wireless/registration-table/print', '/interface/wifi/registration-table/print', '/interface/wifiwave2/registration-table/print']) {
         const reg = await a.cmd([path]);
         if (reg.trap) continue;
-        return reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '',
+        const one = async p => { const z = await a.cmd([p]).catch(() => []); return z.trap ? [] : z; };
+        const res = (await one('/system/resource/print'))[0] || {}, wl = (await one(path.replace('/registration-table', '')))[0] || {};
+        const all = await one('/interface/print'), wi = all.filter(i => /wlan|wifi|wireless/i.test(i.type + ' ' + i.name));
+        const tot = num(res['total-memory']);
+        const info = { model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
+          freq: num(wl.frequency), bw: num(wl['channel-width']), power: num(wl['tx-power']), ssid: wl.ssid || '', uptime: mtUptime(res.uptime),
+          bytes: wi.length ? [wi.reduce((n, i) => n + (num(i['tx-byte']) || 0), 0), wi.reduce((n, i) => n + (num(i['rx-byte']) || 0), 0)] : null };
+        return { info, list: reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '',
           signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']), tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']),
-          uptime: mtUptime(x.uptime), distance: num(x.distance) }));
+          uptime: mtUptime(x.uptime), distance: num(x.distance) })) };
       }
-      return [];
+      return { info: null, list: [] };
     } finally { a.close(); }
   }
   throw new Error(/invalid|cannot log/i.test(lastErr) ? 'باسورد غلط' : 'رفض الدخول: ' + lastErr);
@@ -338,10 +365,23 @@ async function rebootLoop() {
 
 // ---------- الدورة ----------
 let devices = [], creds = {}, loadedAt = 0;
+// آخر 60 قراءة لكل سكتر (حوالي ساعتين) للرسم البياني: [الوقت، الإرسال، الاستقبال، المتصلين] بالميغا
+const hist = new Map(), prev = new Map();
+let histLoaded = false;
+function track(id, info, clients) {
+  const now = Date.now(), b = info?.bytes, p = prev.get(id); let tx = null, rx = null;
+  if (b && p) {
+    const sec = (now - p.ts) / 1000, rate = i => { const d = b[i] - p.b[i]; return d < 0 || sec < 5 ? null : Math.round(d * 8 / sec / 1e5) / 10; };
+    tx = rate(0); rx = rate(1);
+  }
+  if (b) prev.set(id, { ts: now, b }); else prev.delete(id);
+  const h = [...(hist.get(id) || []), [now, tx, rx, clients]].slice(-60); hist.set(id, h);
+  return { tx, rx, hist: h };
+}
 async function load() {
   if (Date.now() - loadedAt < 10 * 60000 && devices.length) return;
   const sec = await secrets();
-  devices = (await readCollection('devices')).filter(d => d.type === 'sector' && d.ip)
+  devices = (await readCollection('devices')).filter(d => ['sector', 'link'].includes(d.type) && d.ip)
     .map(d => ({ ...d, user: sec.dev?.[d.id]?.user || d.user, pass: sec.dev?.[d.id]?.pass || d.pass }));
   creds = sec.devCreds || {};
   loadedAt = Date.now();
@@ -357,11 +397,13 @@ async function readSector(d) {
 }
 async function cycle() {
   await load();
+  if (!histLoaded) { for (const s of await readCollection('stations')) if (Array.isArray(s.hist)) hist.set(s.id, s.hist); histLoaded = true; }
   const out = [];
   for (const d of devices) {
     let item;
-    try { const st = await within(readSector(d), 45000); item = { id: d.id, ts: Date.now(), ok: true, error: "", list: st.sort((a, b) => (b.signal ?? -999) - (a.signal ?? -999)) }; }
-    catch (e) { item = { id: d.id, ts: Date.now(), ok: false, error: /ECONN|EHOST|ENET|timeout|انقطع/.test(e.message) ? 'ما يوصل' : e.message, list: [] }; }
+    try { const { list: st, info } = await within(readSector(d), 45000), tr = track(d.id, info, st.length); if (info) delete info.bytes;
+      item = { id: d.id, ts: Date.now(), ok: true, error: "", info: info && { ...info, txr: tr.tx, rxr: tr.rx }, hist: tr.hist, list: st.sort((a, b) => (b.signal ?? -999) - (a.signal ?? -999)) }; }
+    catch (e) { item = { id: d.id, ts: Date.now(), ok: false, error: /ECONN|EHOST|ENET|timeout|انقطع/.test(e.message) ? 'ما يوصل' : e.message, hist: track(d.id, null, 0).hist, list: [] }; }
     out.push(item);
     log(item.ok ? '✓' : '✗', d.name, d.ip, item.ok ? `${item.list.length} متصل` : item.error);
   }
@@ -376,4 +418,4 @@ async function main() {
   }
 }
 if (require.main === module) main();
-module.exports = { airosStations, mikrotikStations, runReboot, pollReboots };
+module.exports = { airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots };
