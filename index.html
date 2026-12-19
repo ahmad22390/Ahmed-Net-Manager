@@ -1333,6 +1333,15 @@ const Cloud = (() => {
       write('isp-plan', plan && { t, ...plan, contact });
     } catch { const c = read('isp-plan'); if (c?.t === t) { plan = c; contact = c.contact || ''; } }
   }
+  // عدد المشتركين والأجهزة يوصل للوحة المدير لما يتغيّر (مرة بالدقيقة كحد أقصى)
+  let sentCounts = '', sentAt = 0;
+  async function reportCounts() {
+    const d = Store.data, now = [(d.subs || []).length, (d.devices || []).length], sig = session.uid + now;
+    if (!plan || !owner() || d.demo || sig === sentCounts || Date.now() - sentAt < 60000) return;
+    sentAt = Date.now();
+    const r = await put('accounts/' + session.uid, { subs: now[0], devices: now[1] }, { updateMask: { fieldPaths: ['subs', 'devices'] }, currentDocument: { exists: true } });
+    if (r.ok) sentCounts = sig;
+  }
   const expired = () => !!plan && plan.kind !== 'admin' && !(plan.until > Date.now());
   const isAdmin = () => plan?.kind === 'admin' && owner();
   const savePhone = async phone => { const r = await put('accounts/' + session.uid, { phone }, { updateMask: { fieldPaths: ['phone'] } }); if (!r.ok) throw await fail(r, 'ما انحفظ الرقم'); if (plan) plan.phone = phone; };
@@ -1377,6 +1386,7 @@ const Cloud = (() => {
         if (plan && plan.kind !== 'admin' && Date.now() - planAt > (expired() ? 60000 : 3600e3)) { const was = expired(); await loadPlan(); if (was !== expired() && UI.$('#modal').hidden) App.render(); }
         await pushNow();
         await syncAccess().catch(() => {});
+        await reportCounts().catch(() => {});
         const rows = await fetchRows(since);
         const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== H(JSON.stringify(r.data)) || r.deleted);
         if (fresh.length) { applyRows(rows); if (UI.$('#modal').hidden) App.render(); } else if (rows.length) since = rows[rows.length - 1].updated_at;
