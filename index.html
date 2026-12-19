@@ -1142,13 +1142,19 @@ const Cloud = (() => {
   }
   // الموظف لازم يأكد إن الإيميل مالته، حتى ما أحد يسجل بإيميل غيره ويشوف بيانات صاحب الشغل
   const verified = () => { try { return JSON.parse(atob(session.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email_verified === true; } catch { return false; } };
+  async function sendReset(email) {
+    const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${cfg.apiKey}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'ar' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }) });
+    if (r.ok) return;
+    const j = await r.clone().json().catch(() => null);
+    if (j?.error?.message !== 'EMAIL_NOT_FOUND') throw await fail(r, 'ما انرسلت الرسالة'); // ما نكشف إذا البريد مسجّل لو لا
+  }
   async function sendVerify() {
     const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${cfg.apiKey}`, { method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'ar' }, body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: session.idToken }) });
     if (!r.ok) throw await fail(r, 'ما انرسلت الرسالة');
   }
-  // إذا القواعد تسمح للموظف يدخل مباشرة بدون أي شاشة. NEED_MAIL تنفتح لما القواعد تصير تطلب إيميل مؤكد
-  const NEED_MAIL = false;
+  // إذا القواعد تسمح للموظف يدخل مباشرة بدون أي شاشة. إذا منعته وإيميله مو مؤكد، يأكده أول
   async function canRead(tenant) {
     const r = await req(`${DB()}/tenants/${tenant}:runQuery`, { structuredQuery: { from: [{ collectionId: 'docs' }], limit: 1 } });
     if (!r.ok && r.status !== 403) throw await fail(r, 'تعذر قراءة البيانات');
@@ -1156,7 +1162,12 @@ const Cloud = (() => {
   }
   async function allowedIn(tenant) {
     if (await canRead(tenant)) return true;
-    return NEED_MAIL && !verified() ? confirmMail() : notMember(tenant);
+    if (!verified()) {
+      await refresh(); // ممكن أكده من تليفون ثاني
+      if (!verified() && !await confirmMail(true)) return false;
+      if (await canRead(tenant)) return true;
+    }
+    return notMember(tenant);
   }
   const notMember = tenant => new Promise(done => {
     UI.lock(true);
@@ -1167,13 +1178,13 @@ const Cloud = (() => {
     UI.$('#nm-own').onclick = () => end(false);
   });
   // يرجع true إذا تأكد الإيميل، و false إذا اختار بياناته هو
-  function confirmMail() {
+  function confirmMail(staff) {
     return new Promise(done => {
       UI.lock(true);
-      UI.modal('', `<p>حتى تدخل كموظف لازم نتأكد إن هذا إيميلك: <b dir="ltr">${UI.esc(session.email)}</b></p>
+      UI.modal('', `<p>${staff ? 'حتى تدخل كموظف لازم نتأكد إن هذا إيميلك' : 'نتأكد إن هذا إيميلك، حتى ترجع حسابك إذا نسيت الباسورد'}: <b dir="ltr">${UI.esc(session.email)}</b></p>
         <p class="sub">اضغط «أرسل الرسالة»، افتح بريدك (وشوف الـ Spam هم)، واضغط الرابط اللي بيها. بعدها ارجع واضغط «أكدته».</p><p id="vf-msg" role="status"></p>
         <button class="primary wide" id="vf-send">أرسل الرسالة</button><button class="wide" id="vf-ok">أكدته</button>
-        <button class="wide" id="vf-own">ادخل على بياناتي أنا</button>`, '<h2>تأكيد الإيميل</h2>');
+        <button class="wide" id="vf-own">${staff ? 'ادخل على بياناتي أنا' : 'بعدين'}</button>`, '<h2>تأكيد الإيميل</h2>');
       const $ = q => UI.$(q), msg = t => ($('#vf-msg').textContent = t);
       const end = v => { UI.lock(false); UI.close(); done(v); };
       const busy = (q, f) => ($(q).onclick = async () => { $(q).disabled = true; try { await f(); } catch (e) { msg(e.message); } if ($(q)) $(q).disabled = false; });
@@ -1331,7 +1342,11 @@ const Cloud = (() => {
       const me = (Store.data.team || []).find(u => (u.login || '').toLowerCase() === session.email.toLowerCase());
       const info = { email: session.email, name: String(me?.name || '').slice(0, 80), subs: Store.data.demo ? 0 : (Store.data.subs || []).length, devices: Store.data.demo ? 0 : (Store.data.devices || []).length };
       const stamp = f => ({ updateTransforms: f.map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })) });
-      if (mine && acc.status === 404) { if ((await put('accounts/' + t, { ...info, phone: '' }, { ...stamp(['created', 'seen']), currentDocument: { exists: false } })).ok) acc = await getDoc('accounts/' + t); }
+      if (mine && acc.status === 404) { if (!verified()) await refresh();
+        const r = await put('accounts/' + t, { ...info, phone: '' }, { ...stamp(['created', 'seen']), currentDocument: { exists: false } });
+        if (r.ok) acc = await getDoc('accounts/' + t);
+        else if (r.status === 403 && !verified() && !lic.f) { contact = txt(conf.f?.phone); plan = { until: 0, kind: 'verify' }; planAt = Date.now(); return; } // التجربة تبدي بعد تأكيد الإيميل
+      }
       else if (mine && acc.f && Date.now() - (ms(acc.f.seen) || 0) > 6 * 3600e3) await put('accounts/' + t, info, { updateMask: { fieldPaths: Object.keys(info) }, ...stamp(['seen']) });
       contact = txt(conf.f?.phone);
       const l = lic.f, a = acc.f;
@@ -1420,8 +1435,15 @@ const Cloud = (() => {
           ${UI.field('password', 'الباسورد', '', 'password', `dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"`)}
           ${signup ? UI.field('password2', 'أعد الباسورد', '', 'password', 'dir="ltr" autocomplete="new-password"') + '<p class="sub">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : ''}
           <p class="bad" id="err">${UI.esc(msg)}</p><button class="primary wide">${signup ? 'إنشاء الحساب' : 'دخول'}</button>
-          <button type="button" class="wide" id="swap">${signup ? 'عندي حساب، تسجيل دخول' : 'ما عندي حساب، حساب جديد'}</button></form>`, `<h2>${signup ? 'حساب جديد' : 'تسجيل الدخول'}</h2>`);
+          <button type="button" class="wide" id="swap">${signup ? 'عندي حساب، تسجيل دخول' : 'ما عندي حساب، حساب جديد'}</button>${signup ? '' : '<button type="button" class="wide" id="forgot">نسيت الباسورد</button>'}</form>`, `<h2>${signup ? 'حساب جديد' : 'تسجيل الدخول'}</h2>`);
         UI.$('#swap').onclick = () => { signup = !signup; msg = ''; draw(); };
+        if (!signup) UI.$('#forgot').onclick = async e => {
+          const b = e.currentTarget, say = t => { const p = UI.$('#err'); if (p) p.textContent = t; }, email = UI.$('#modal [name=email]').value.trim();
+          if (!/^\S+@\S+\.\S+$/.test(email)) return say('اكتب بريدك فوق أول، وبعدها اضغط نسيت الباسورد');
+          b.disabled = true; say('لحظة…');
+          try { await sendReset(email); say('إذا هذا البريد مسجّل، توصلك رسالة بيها رابط تكتب بيه باسورد جديد. شوف الـ Spam هم.'); } catch (x) { say(x.message); }
+          b.disabled = false;
+        };
         UI.$('#modal form').addEventListener('submit', async e => {
           e.preventDefault();
           const v = Object.fromEntries(new FormData(e.target));
@@ -1429,6 +1451,7 @@ const Cloud = (() => {
           UI.$('#err').textContent = signup ? 'جاري إنشاء الحساب…' : 'جاري الدخول…';
           try {
             await login(v.email.trim(), v.password, signup);
+            if (signup) sendVerify().catch(() => {});
             cfg.last = v.email.trim(); if (!window.ISP_CLOUD) write('isp-fb-cfg', cfg);
             UI.lock(false); UI.close(); resolve();
           } catch (x) { UI.$('#err').textContent = x.message; }
@@ -1544,7 +1567,8 @@ const Cloud = (() => {
   };
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
-  return { expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
+  return { mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -1928,13 +1952,16 @@ const Plan = (() => {
   const ask = text => { const l = Cloud.contact() && UI.whatsapp(Cloud.contact(), text); return l ? ` <a class="btn" href="${esc(l)}" target="_blank" rel="noopener">واتساب للتفعيل</a>` : ''; };
   function banner() {
     const p = Cloud.plan(); if (!p || p.kind === 'admin' || !Cloud.isActive()) return '';
+    const mail = Cloud.mailOk() ? '' : ' <button data-act="mailConfirm">أكّد إيميلي</button>';
+    if (p.kind === 'verify') return `<div class="note bad" role="status"><b>أكّد إيميلك حتى تبدي التجربة المجانية</b><br>دزينالك رسالة على <bdi dir="ltr">${esc(Cloud.email())}</bdi>. افتحها واضغط الرابط (شوف الـ Spam هم).${mail}</div>`;
     const msg = `السلام عليكم، أريد تفعيل اشتراك أزو نت. إيميلي: ${Cloud.label().replace(/^متصل: /, '')}`;
     if (Cloud.expired()) return `<div class="note bad" role="status"><b>${p.kind === 'trial' ? 'انتهت التجربة المجانية' : p.kind === 'stopped' ? 'الاشتراك موقوف' : 'انتهى الاشتراك'}</b><br>بياناتك محفوظة وتكدر تشوفها، بس التعديل متوقف لحد التفعيل.${ask(msg)}</div>`;
     const n = left(p.until);
-    return p.kind === 'trial' || n <= 5 ? `<div class="note" role="status">${p.kind === 'trial' ? 'تجربة مجانية' : 'الاشتراك قرب ينتهي'}: باقي ${days(n)}.${n <= 5 ? ask(msg) : ''}</div>` : '';
+    return (mail ? `<div class="note" role="status">إيميلك بعده مو مؤكد.${mail}</div>` : '') + (p.kind === 'trial' || n <= 5 ? `<div class="note" role="status">${p.kind === 'trial' ? 'تجربة مجانية' : 'الاشتراك قرب ينتهي'}: باقي ${days(n)}.${n <= 5 ? ask(msg) : ''}</div>` : '');
   }
-  const row = () => { const p = Cloud.plan(); if (!p || p.kind === 'admin') return '';
-    return `<div class="row"><span class="grow">الاشتراك<div class="sub">${Cloud.expired() ? 'منتهي' : `${p.kind === 'trial' ? 'تجربة' : 'فعّال'} لحد ${date(p.until)}`}</div></span></div>
+  const mailRow = () => Cloud.isActive() ? `<div class="row"><span class="grow">تأكيد الإيميل<div class="sub">${Cloud.mailOk() ? 'مؤكد ✓' : 'بعده مو مؤكد'}</div></span>${Cloud.mailOk() ? '' : '<button data-act="mailConfirm">تأكيد</button>'}</div>` : '';
+  const row = () => { const p = Cloud.plan(); if (!p || p.kind === 'admin') return mailRow();
+    return mailRow() + `<div class="row"><span class="grow">الاشتراك<div class="sub">${p.kind === 'verify' ? 'ينتظر تأكيد الإيميل' : Cloud.expired() ? 'منتهي' : `${p.kind === 'trial' ? 'تجربة' : 'فعّال'} لحد ${date(p.until)}`}</div></span></div>
       ${Cloud.seesSecrets() ? `<div class="row"><span class="grow">رقم واتساب مالتك<div class="sub" dir="ltr" style="text-align:end">${esc(p.phone || '-')}</div></span><button data-act="planPhone">تعديل</button></div>` : ''}`; };
 
   let list = null, err = '', busy = false, find = '';
@@ -1962,6 +1989,7 @@ const Plan = (() => {
   // التمديد يبدي من نهاية الاشتراك الحالي إذا بعده شغال، وإلا من هسه
   async function extend(id, n) { const a = get(id), from = a.kind === 'stopped' ? Date.now() : Math.max(Date.now(), a.until || 0), until = from + n * DAY; await Cloud.admin.set(id, until, false); UI.toast(`تفعّل لحد ${date(until)}`); await load(); }
   Object.assign(actions, {
+    mailConfirm: () => Cloud.confirmMine().catch(e => UI.toast(e.message)),
     agReload: load,
     agMonth: id => UI.confirmBox(`تفعيل ${get(id).name || get(id).email} 30 يوم؟`, () => { extend(id, 30).catch(e => UI.toast(e.message)); }),
     agDays: id => form('تفعيل بالأيام', `<p class="sub">${esc(get(id).name || get(id).email)}</p>` + field('days', 'عدد الأيام', 30, 'number', 'min="1" max="400"'), async v => {
@@ -1977,14 +2005,14 @@ const Plan = (() => {
 })();
 </script>
 <script>
-// ريبوت النانو والسكتر: التطبيق يرسل الطلب، والسيرفر (sectors.js) ينفذه ويرجع النتيجة
+// ريبوت النانو والسكتر: إذا الـ VPN شغال بالتليفون ينفذه التليفون مباشرة، وإلا السيرفر (sectors.js)
 const Reboot = (() => {
   const { esc, icon, actions } = UI;
-  const WAIT = 150000, sent = new Map();
-  const TXT = { run: ['⏳ السيرفر يدخل على الجهاز…', 'warn'], sent: ['⏳ انرسل الأمر، ننتظر الجهاز يطفي…', 'warn'], down: ['🔄 الجهاز طفى وهسه يشتغل من جديد…', 'warn'],
+  const WAIT = 150000, sent = new Map(), local = new Map(); // local: ريبوت نفذه هذا التليفون
+  const TXT = { run: ['⏳ ندخل على الجهاز…', 'warn'], sent: ['⏳ انرسل الأمر، ننتظر الجهاز يطفي…', 'warn'], down: ['🔄 الجهاز طفى وهسه يشتغل من جديد…', 'warn'],
     back: ['✓ سوّى ريبوت ورجع اشتغل', 'ok'], lost: ['الجهاز طفى وبعده ما رجع، تأكد منه', 'bad'], fail: ['✗ ما صار الريبوت', 'bad'] };
   function state(id) {
-    const r = (Store.data.reboots || []).find(x => x.id === id), p = sent.get(id);
+    const mine = local.get(id), saved = (Store.data.reboots || []).find(x => x.id === id), r = mine && !(saved?.ts > mine.ts) ? mine : saved, p = sent.get(id);
     if (p && r?.req !== p.req) return Date.now() - p.ts < WAIT ? { busy: true, text: '⏳ انرسل الطلب للسيرفر…', cls: 'warn' }
       : { text: '✗ السيرفر ما رد، تأكد إنه شغال ومحدّث', cls: 'bad' };
     if (!r || Date.now() - r.ts > 3600000) return null;
@@ -2001,10 +2029,20 @@ const Reboot = (() => {
   async function go(kind, id, name, after) {
     if (!Store.can('reboot')) return UI.toast('ما عندك صلاحية الريبوت');
     if (state(id)?.busy) return UI.toast('أكو ريبوت شغال على هذا الجهاز');
+    const done = () => { Store.log('reboot', `ريبوت ${kind === 'sub' ? 'نانو' : 'سكتر'} ${name}`, kind === 'sub' ? { subId: id } : {}); Store.save(); };
+    if (window.PhoneReader?.ready()) {
+      const open = UI.$('#modal'), set = (status, error = '') => { local.set(id, { id, status, error, ts: Date.now() }); if (kind === 'device') { if (open.hidden) App.render(); } };
+      sent.delete(id); set('run'); after();
+      try { set(await PhoneReader.reboot(kind, id, st => { if (st === 'sent') done(); set(st); })); } catch (e) { set('fail', e.message); }
+      return;
+    }
+    // الوكيل ما عنده سيرفر: ما نخليه ينتظر رد ما يجي
+    const plan = Cloud.plan();
+    if (plan && plan.kind !== 'admin') return UI.toast(!window.PhoneReader ? 'الريبوت يشتغل من تطبيق الأندرويد والـ VPN شغال' : !Cloud.seesSecrets() ? 'الريبوت من التليفون لحساب صاحب الشغل بس' : 'شغّل الـ VPN وحط باسوردات الأجهزة أول');
     const req = Store.uid(); sent.set(id, { req, ts: Date.now() }); after();
     try {
       await Cloud.reboot({ id, kind, req, name, by: Store.user().name, ts: Date.now() });
-      Store.log('reboot', `ريبوت ${kind === 'sub' ? 'نانو' : 'سكتر'} ${name}`, kind === 'sub' ? { subId: id } : {}); Store.save();
+      done();
       UI.toast('انرسل طلب الريبوت');
     } catch (e) { sent.delete(id); after(); UI.toast(e.message); }
   }

@@ -1,6 +1,6 @@
 'use strict';
 // قارئ التليفون: يشتغل بس داخل تطبيق الأندرويد (AzoNative).
-// لما الـ VPN شغال بتليفون الوكيل، يقرأ النانوات والسكترات مباشرة من التليفون. قراءة فقط، ما يغيّر شي بالأجهزة.
+// لما الـ VPN شغال بتليفون الوكيل، يقرأ النانوات والسكترات مباشرة من التليفون. قراءة فقط، والشي الوحيد اللي يغيّره هو الريبوت لما المستخدم يضغطه ويأكد.
 window.PhoneReader = (() => {
   const N = window.AzoNative;
   if (!N) return null;
@@ -171,6 +171,50 @@ window.PhoneReader = (() => {
     }
   }
 
+  // ---------- ريبوت: نفس خطوات السيرفر ----------
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function alive(host) {
+    try { return !!(await native('ping', { host })).alive; }
+    catch { if (!vpnOn()) throw new Error('انطفى الـ VPN قبل ما نتأكد، شوف حالة الجهاز'); return false; }
+  }
+  async function reboot(kind, id, set) {
+    const c = creds(), d = kind === 'device' && Store.data.devices.find(x => x.id === id), s = kind === 'sub' && Store.sub(id);
+    // بدون IP ثابت والمشترك فاصل: الـ IP ممكن صار لغيره، فما نسوي ريبوت لجهاز شخص ثاني
+    if (s && !targetOf(s)) throw new Error('المشترك غير متصل هسه');
+    const full = String(d ? d.ip : s ? targetOf(s) : '').trim(), host = full.split(':')[0], own = d ? { user: d.user, pass: d.pass } : {}, brand = d?.brand || 'auto';
+    if (!IPOK.test(full)) throw new Error('الجهاز ما عنده IP صحيح');
+    const ubnt = async () => {
+      sessions.delete(host); // دخول جديد، ونتأكد إنه Ubiquiti قبل أي أمر
+      const x = await airosStatus(host, uniq([...list(own.user), ...list(c.nanoUser), 'ubnt']), uniq([...list(own.pass), ...list(c.nanoPass)]));
+      return async () => {
+        const page = await http(x.base + '/index.cgi', { headers: x.h }).catch(() => null); // airOS 6 يحتاج أحياناً token
+        const tok = ((page?.text.match(/<input[^>]*name=["']?token["']?[^>]*>/i) || [])[0] || '').match(/value=["']?([^"'\s>]+)/i)?.[1];
+        await http(x.base + '/reboot.cgi', { method: 'POST', headers: { ...x.h, 'Content-Type': FORM, Referer: x.base + '/index.cgi' }, body: 'reboot=yes' + (tok ? '&token=' + encodeURIComponent(tok) : '') }).catch(() => {});
+      };
+    };
+    const mt = async () => {
+      const ip = full.includes(':') ? full : host + ':8728';
+      await mikrotik(ip, uniq([...list(own.user), ...list(c.mtUser), 'admin']), uniq([...list(own.pass), ...list(c.mtPass)]));
+      const [user, pass] = goodMt.get(ip), [h, port] = ip.split(':');
+      return async () => {
+        // ينقطع الاتصال وقت الريبوت، وهذا طبيعي. الفحص الحقيقي إنه يطفي
+        const r = await native('mikrotik', { host: h, port: +port, user, pass, cmds: [['/system/reboot']] }).catch(() => null);
+        if (r?.replies?.[0]?.trap) throw new Error('المايكروتك رفض: ' + r.replies[0].trap);
+      };
+    };
+    const has = f => !!(own.pass || (f === ubnt ? c.nanoPass : c.mtPass));
+    const tries = (brand === 'ubnt' ? [ubnt] : brand === 'mikrotik' ? [mt] : full.includes(':') ? [mt, ubnt] : [ubnt, mt]).filter(has);
+    if (!tries.length) throw new Error('ماكو باسورد لهذا النوع');
+    let send = null, err;
+    for (const f of tries) try { send = await f(); break; } catch (e) { if (!err || isPw(e)) err = e; }
+    if (!send) throw err;
+    await send(); sessions.delete(host); set('sent');
+    const until = async (want, times, ms) => { let n = 0; for (const end = Date.now() + ms; Date.now() < end; await wait(3000)) { n = await alive(host) === want ? n + 1 : 0; if (n >= times) return true; } return false; };
+    if (!await until(false, 2, 75000)) throw new Error('الجهاز استلم الأمر بس ما طفى');
+    set('down');
+    return await until(true, 1, 300000) ? 'back' : 'lost';
+  }
+
   // الأحدث من الاثنين: قراءة التليفون أو قراءة السيرفر المحفوظة
   const newer = (a, b) => b && (!a || b.ts > a.ts) ? b : a || null;
   const nano = (id, saved) => newer(saved, readings.get(id));
@@ -230,5 +274,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack = () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { ready, nano, station, watch, unwatch, bar, sweep, readSub, readDevice };
+  return { ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice };
 })();
