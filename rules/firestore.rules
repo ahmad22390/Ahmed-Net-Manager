@@ -7,7 +7,8 @@ service cloud.firestore {
     function owner(t) { return signed() && request.auth.uid == t; }
     function doc(p) { return /databases/$(db)/documents/$(p[0])/$(p[1]); }
     function members(t) { return /databases/$(db)/documents/tenants/$(t)/access/members; }
-    function member(t) { return signed() && exists(members(t)) && mail() in get(members(t)).data.emails; }
+    function confirmed() { return request.auth.token.email_verified == true; }
+    function member(t) { return signed() && confirmed() && exists(members(t)) && mail() in get(members(t)).data.emails; }
     function licensed(t) { return get(doc(['licenses', t])).data.until > request.time; }
     function trial(t) { return exists(doc(['accounts', t])) && get(doc(['accounts', t])).data.created + duration.value(14, 'd') > request.time; }
     function active(t) { return exists(doc(['licenses', t])) ? licensed(t) : trial(t); }
@@ -39,7 +40,7 @@ service cloud.firestore {
       }
       allow get: if admin() || owner(t) || member(t);
       allow list: if admin();
-      allow create: if owner(t) && ok() && request.resource.data.created == request.time;
+      allow create: if owner(t) && confirmed() && ok() && request.resource.data.created == request.time;
       allow update: if owner(t) && ok() && request.resource.data.created == resource.data.created;
     }
     match /licenses/{t} {
