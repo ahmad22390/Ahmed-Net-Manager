@@ -1,0 +1,156 @@
+package com.azonet.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+    static final String HOST = "ahmad22390.github.io", PATH = "/Ahmed-Net-Manager/", HOME = "https://" + HOST + PATH;
+    private static final int PICK = 1;
+    private final ExecutorService pool = Executors.newFixedThreadPool(10);
+    private WebView web;
+    private ValueCallback<Uri[]> picking;
+    private volatile boolean trusted;
+
+    static boolean ours(Uri u) {
+        return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(PATH);
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(new Bridge(), "AzoNative");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) { trusted = ours(Uri.parse(url)); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (ours(u)) return false;
+                String k = String.valueOf(u.getScheme());
+                // واتساب وتيليجرام والاتصال وصفحات الأجهزة تنفتح برّه التطبيق
+                if (k.matches("https?|tel|sms|smsto|mailto|whatsapp|tg"))
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                return true;
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<html dir=rtl><meta name=viewport content='width=device-width'><body style='font:18px sans-serif;text-align:center;padding:40px 20px'>"
+                    + "<p>ماكو إنترنت</p><a href='" + HOME + "'>حاول مرة ثانية</a></body></html>", "text/html", "utf-8", null);
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (picking != null) picking.onReceiveValue(null);
+                picking = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try { startActivityForResult(i, PICK); } catch (Exception e) { picking = null; return false; }
+                return true;
+            }
+        });
+        web.loadUrl(HOME);
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PICK || picking == null) return;
+        picking.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        picking = null;
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("!!(window.__azoBack&&window.__azoBack())", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
+    }
+
+    @Override protected void onDestroy() { pool.shutdownNow(); web.destroy(); super.onDestroy(); }
+
+    private interface Job { JSONObject run(JSONObject in) throws Exception; }
+
+    /** الجسر: يشتغل بس لما صفحة التطبيق نفسها مفتوحة، وبس لعناوين داخلية (Net.local). */
+    final class Bridge {
+        private void go(int id, String arg, Job job) {
+            if (!trusted) return;
+            pool.execute(() -> {
+                JSONObject r;
+                try { if (!vpnActive()) throw new Exception("الـ VPN مطفي"); r = job.run(new JSONObject(arg)); }
+                catch (Exception e) { r = new JSONObject(); try { r.put("error", Net.explain(e)); } catch (Exception ignored) { } }
+                String js = "window.__azo&&window.__azo(" + id + "," + JSONObject.quote(r.toString()) + ")";
+                runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
+            });
+        }
+        @JavascriptInterface public boolean vpn() { return trusted && vpnActive(); }
+        @JavascriptInterface public void http(int id, String arg) {
+            go(id, arg, in -> {
+                Map<String, String> h = new HashMap<>();
+                JSONObject o = in.getJSONObject("headers");
+                for (Iterator<String> k = o.keys(); k.hasNext(); ) { String n = k.next(); h.put(n, o.getString(n)); }
+                Net.Reply r = Net.http(in.getString("url"), in.getString("method"), h, in.isNull("body") ? null : in.getString("body"));
+                return new JSONObject().put("status", r.status).put("text", r.text).put("csrf", r.csrf).put("cookies", new JSONArray(r.cookies));
+            });
+        }
+        @JavascriptInterface public void mikrotik(int id, String arg) {
+            go(id, arg, in -> {
+                List<List<String>> cmds = new ArrayList<>();
+                JSONArray a = in.getJSONArray("cmds");
+                for (int i = 0; i < a.length(); i++) {
+                    List<String> c = new ArrayList<>();
+                    for (int k = 0; k < a.getJSONArray(i).length(); k++) c.add(a.getJSONArray(i).getString(k));
+                    cmds.add(c);
+                }
+                JSONArray out = new JSONArray();
+                for (Net.Rows r : Net.mikrotik(in.getString("host"), in.getInt("port"), in.getString("user"), in.getString("pass"), cmds)) {
+                    JSONArray re = new JSONArray();
+                    for (Map<String, String> m : r.re) re.put(new JSONObject(m));
+                    out.put(new JSONObject().put("re", re).put("trap", r.trap));
+                }
+                return new JSONObject().put("replies", out);
+            });
+        }
+        @JavascriptInterface public void ping(int id, String arg) {
+            go(id, arg, in -> { long ms = Net.ping(in.getString("host")); return new JSONObject().put("alive", ms >= 0).put("ms", ms); });
+        }
+        @JavascriptInterface public void print() {
+            if (trusted) runOnUiThread(() -> ((PrintManager) getSystemService(Context.PRINT_SERVICE))
+                .print("أزو نت", web.createPrintDocumentAdapter("azonet"), new PrintAttributes.Builder().build()));
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean vpnActive() {
+        ConnectivityManager m = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        for (Network n : m.getAllNetworks()) {
+            NetworkCapabilities c = m.getNetworkCapabilities(n);
+            if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+        }
+        return false;
+    }
+}

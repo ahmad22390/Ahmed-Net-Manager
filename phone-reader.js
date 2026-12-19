@@ -1,0 +1,234 @@
+'use strict';
+// قارئ التليفون: يشتغل بس داخل تطبيق الأندرويد (AzoNative).
+// لما الـ VPN شغال بتليفون الوكيل، يقرأ النانوات والسكترات مباشرة من التليفون. قراءة فقط، ما يغيّر شي بالأجهزة.
+window.PhoneReader = (() => {
+  const N = window.AzoNative;
+  if (!N) return null;
+  const SWEEP = 2 * 60000, LIVE = 4000, SERVER_FRESH = 3 * 60000, BAD_PW = 30 * 60000, PAR = 8;
+  const num = v => { const m = String(v ?? '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+  const list = v => String(v ?? '').split(/[,،]/).map(x => x.trim()).filter(Boolean);
+  const uniq = a => [...new Set(a)];
+  const pct = v => v == null || !isFinite(v) ? null : Math.max(0, Math.min(100, Math.round(v)));
+  const json = t => { try { return JSON.parse(t); } catch { return null; } };
+
+  // ---------- الاتصال بالجزء الأصلي ----------
+  let seq = 0; const pending = new Map();
+  window.__azo = (id, text) => { const p = pending.get(id); pending.delete(id); p?.(json(text) || { error: 'رد غير مفهوم' }); };
+  const native = (fn, arg) => new Promise((ok, no) => {
+    const id = ++seq; pending.set(id, r => r.error ? no(new Error(r.error)) : ok(r)); N[fn](id, JSON.stringify(arg));
+  });
+  const vpnOn = () => { try { return !!N.vpn(); } catch { return false; } };
+
+  // ---------- Ubiquiti airOS ----------
+  const http = (url, o = {}) => native('http', { url, method: o.method || 'GET', headers: o.headers || {}, body: o.body ?? null });
+  const take = (r, jar = {}) => { for (const c of r.cookies || []) { const kv = c.split(';')[0], i = kv.indexOf('='); if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); } return jar; };
+  const cookie = jar => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+  const FORM = 'application/x-www-form-urlencoded';
+  const isPw = e => /باسورد/.test(e.message);
+  async function airosLogin(base, user, pass) {
+    const r = await http(base + '/api/auth', { method: 'POST', headers: { 'Content-Type': FORM }, body: `username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}` });
+    if (r.status === 401 || r.status === 403) throw new Error('باسورد غلط');
+    if (r.status === 200) return { Cookie: cookie(take(r)), ...(r.csrf && { 'X-CSRF-ID': r.csrf }) };
+    const page = await http(base + '/login.cgi'), jar = take(page);
+    const sid = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (!Object.keys(jar).some(k => /^AIROS_/.test(k))) jar.AIROS_SESSIONID = sid;
+    const named = (page.text.match(/AIROS_[A-Za-z0-9]{4,}/) || [])[0];
+    if (named && !jar[named]) jar[named] = sid;
+    const b = '----azonet' + Date.now(), part = (k, v) => `--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`;
+    const r2 = await http(base + '/login.cgi', { method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=' + b, Cookie: cookie(jar) },
+      body: part('uri', '/status.cgi') + part('username', user) + part('password', pass) + `--${b}--\r\n` });
+    take(r2, jar);
+    if (r2.status === 200 && /invalid|incorrect|wrong/i.test(r2.text)) throw new Error('باسورد غلط');
+    return { Cookie: cookie(jar) };
+  }
+  const sessions = new Map(); // الجلسة تنحفظ بالذاكرة حتى ما نسجل دخول كل 4 ثواني
+  async function airosStatus(host, users, passes) {
+    const old = sessions.get(host);
+    if (old) {
+      const st = json((await http(old.base + '/status.cgi', { headers: old.h })).text);
+      if (st?.host) return { ...old, st };
+      sessions.delete(host);
+    }
+    let err = new Error('ما يوصل');
+    for (const base of ['https://' + host, 'http://' + host]) {
+      let reached = false;
+      for (const user of users) for (const pass of passes) {
+        if (err.down === base) break;
+        try {
+          const h = await airosLogin(base, user, pass); reached = true;
+          const st = json((await http(base + '/status.cgi', { headers: h })).text);
+          if (st?.host) { const s = { base, h }; sessions.set(host, s); return { ...s, st }; }
+          err = new Error('باسورد غلط');
+        } catch (e) { if (isPw(e)) { reached = true; err = e; } else if (!isPw(err)) { err = e; err.down = base; } else break; }
+      }
+      if (reached) break;
+    }
+    throw err;
+  }
+  const ethOf = s => { const i = s.interfaces || []; return i.find(x => /^eth\d/.test(x.ifname) && x.status?.plugged) || i.find(x => /^eth\d/.test(x.ifname)); };
+  function airosInfo(s) {
+    const h = s.host, w = s.wireless || {}, p = w.polling || {}, eth = ethOf(s), ccq = num(w.ccq);
+    const radio = (s.interfaces || []).find(x => /^(ath|wifi|wlan)\d/.test(x.ifname) && (x.stats || x.status)?.tx_bytes != null), by = radio && (radio.stats || radio.status);
+    return { model: String(h.devmodel || '').trim(), fw: h.fwversion || '', cpu: pct(num(h.cpuload)), mem: h.totalram ? pct((h.totalram - h.freeram) / h.totalram * 100) : null, temp: num(h.temperature) || null,
+      ccq: ccq ? pct(ccq > 100 ? ccq / 10 : ccq) : null, quality: pct(num(p.quality)), capacity: pct(num(p.capacity)), use: p.use != null ? pct(num(p.use) / 10) : null,
+      freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: num(w.signal) || num(w.sta?.[0]?.signal) || null, ssid: w.essid || '',
+      uptime: num(h.uptime), lan: eth ? (eth.status?.plugged ? num(eth.status.speed) : 0) : null, duplex: eth?.status?.plugged ? !!eth.status.duplex : null,
+      hostname: h.hostname || '', bytes: by ? [num(by.tx_bytes), num(by.rx_bytes)] : null };
+  }
+  const airosClients = arr => arr.map(x => {
+    const e = (x.remote?.ethlist || [])[0];
+    return { mac: x.mac || '', ip: x.lastip || x.remote?.ipaddr?.[0] || '', name: x.remote?.hostname || x.name || x.hostname || '',
+      signal: num(x.signal), ccq: num(x.ccq ?? x.airmax?.quality), tx: num(x.tx_rate ?? x.txrate ?? x.tx), rx: num(x.rx_rate ?? x.rxrate ?? x.rx),
+      rsig: num(x.remote?.signal), lat: num(x.tx_latency ?? x.remote?.tx_latency), model: x.remote?.platform || '',
+      lan: !e ? null : !e.plugged && e.plugged != null ? 0 : num(e.speed), uptime: num(x.uptime), distance: num(x.distance) };
+  });
+
+  // ---------- MikroTik ----------
+  const mtRate = v => { const m = String(v ?? '').match(/([\d.]+)\s*([GM])/i); return m ? Math.round(+m[1] * (/g/i.test(m[2]) ? 1000 : 1)) : null; };
+  const mtUptime = v => { let s = 0; for (const [, n, u] of String(v || '').matchAll(/(\d+)([wdhms])/g)) s += n * { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }[u]; return s || null; };
+  const REG = ['/interface/wireless', '/interface/wifi', '/interface/wifiwave2'];
+  const goodMt = new Map();
+  async function mikrotik(full, users, passes) {
+    const [host, port = '8728'] = full.split(':');
+    const cmds = [['/system/resource/print'], ['/interface/print'], ['/interface/ethernet/monitor', '=numbers=ether1', '=once='], ['/system/identity/print'],
+      ...REG.flatMap(p => [[p + '/registration-table/print'], [p + '/print']])];
+    let pairs = users.flatMap(u => passes.map(p => [u, p])); const g = goodMt.get(full);
+    if (g) pairs = [g, ...pairs.filter(x => x[0] !== g[0] || x[1] !== g[1])];
+    let err = new Error('باسورد غلط');
+    for (const pr of pairs) {
+      let r; try { r = (await native('mikrotik', { host, port: +port, user: pr[0], pass: pr[1], cmds })).replies; } catch (e) { err = e; if (isPw(e)) continue; throw e; }
+      goodMt.set(full, pr);
+      const rows = i => r[i]?.trap ? [] : r[i]?.re || [], res = rows(0)[0] || {}, eth = rows(2)[0], k = REG.findIndex((_, i) => !r[4 + i * 2]?.trap);
+      const reg = k < 0 ? [] : rows(4 + k * 2), wl = k < 0 ? {} : rows(5 + k * 2)[0] || {}, wi = rows(1).filter(i => /wlan|wifi|wireless/i.test(i.type + ' ' + i.name)), tot = num(res['total-memory']);
+      const clients = reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '', signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']),
+        tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']), uptime: mtUptime(x.uptime), distance: num(x.distance) }));
+      const sta = /station/.test(wl.mode || wl['configuration.mode'] || '') ? clients[0] : null;
+      return { info: { model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
+        freq: num(wl.frequency), bw: num(wl['channel-width']), power: num(wl['tx-power']), ssid: wl.ssid || '', uptime: mtUptime(res.uptime), signal: sta?.signal ?? null, ccq: sta?.ccq ?? null,
+        lan: !eth ? null : eth.status === 'link-ok' ? mtRate(eth.rate) : 0, duplex: eth?.['full-duplex'] ? eth['full-duplex'] === 'true' : null, hostname: rows(3)[0]?.name || '',
+        bytes: wi.length ? [wi.reduce((n, i) => n + (num(i['tx-byte']) || 0), 0), wi.reduce((n, i) => n + (num(i['rx-byte']) || 0), 0)] : null }, list: clients };
+    }
+    throw err;
+  }
+
+  // ---------- قراءة جهاز واحد ----------
+  const creds = () => Store.data.devCreds || {};
+  const hasCreds = () => !!(creds().nanoPass || creds().mtPass || (Store.data.devices || []).some(d => d.pass));
+  const IPOK = /^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/;
+  const badPw = new Map(); // ما نعيد باسورد غلط كل دقيقتين حتى الجهاز ما يقفل
+  async function readHost(ip, brand, own, wantClients) {
+    ip = String(ip || '').trim();
+    if (!IPOK.test(ip)) throw new Error('الـ IP مو صحيح');
+    const c = creds(), host = ip.split(':')[0], key = ip + JSON.stringify([c, own, brand]), b = badPw.get(key);
+    if (b && Date.now() - b < BAD_PW) throw new Error('باسورد غلط');
+    const ubnt = async () => {
+      const s = await airosStatus(host, uniq([...list(own.user), ...list(c.nanoUser), 'ubnt']), uniq([...list(own.pass), ...list(c.nanoPass)]));
+      let cl = [];
+      if (wantClients) { const a = json((await http(s.base + '/sta.cgi', { headers: s.h })).text); cl = airosClients(Array.isArray(a) ? a : s.st.wireless?.sta || []); }
+      return { info: airosInfo(s.st), list: cl };
+    };
+    const mt = () => mikrotik(ip.includes(':') ? ip : host + ':8728', uniq([...list(own.user), ...list(c.mtUser), 'admin']), uniq([...list(own.pass), ...list(c.mtPass)]));
+    const order = brand === 'ubnt' ? [ubnt] : brand === 'mikrotik' ? [mt] : ip.includes(':') ? [mt, ubnt] : [ubnt, mt];
+    const has = f => !!(own.pass || (f === ubnt ? c.nanoPass : c.mtPass)), tries = order.filter(has);
+    if (!tries.length) throw new Error('ماكو باسورد لهذا النوع');
+    let err;
+    for (const f of tries) try { const r = await f(); badPw.delete(key); return r; } catch (e) { if (!err || isPw(e)) err = e; }
+    if (isPw(err)) badPw.set(key, Date.now());
+    throw err;
+  }
+
+  const readings = new Map(), stations = new Map(), prev = new Map();
+  function track(id, info, count) {
+    const now = Date.now(), b = info?.bytes, p = prev.get(id); let tx = null, rx = null;
+    if (b && p) { const sec = (now - p.ts) / 1000, rate = i => { const d = b[i] - p.b[i]; return d < 0 || sec < 3 ? null : Math.round(d * 8 / sec / 1e5) / 10; }; tx = rate(0); rx = rate(1); }
+    if (b) prev.set(id, { ts: now, b });
+    const base = station(id)?.hist || [], last = base[base.length - 1];
+    return { tx, rx, hist: last && now - last[0] < 100000 ? base : [...base, [now, tx, rx, count]].slice(-60) };
+  }
+  // sub: النانو من IP ثابت، أو IP الجلسة إذا المشترك متصل هسه (لأن بعد ما يفصل ممكن يصير لغيره)
+  const targetOf = s => String(s.nanoIp || (s.online ? s.ip : '') || '').trim();
+  async function readSub(s) {
+    const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' };
+    let r;
+    try { const { info: i } = await readHost(ip, 'auto', {}, false);
+      r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: i.ssid, hostname: i.hostname, noise: i.noise };
+    } catch (e) { r = { ...base, ok: false, error: e.message }; }
+    r.ts = Date.now(); readings.set(s.id, r); return r;
+  }
+  async function readDevice(d) {
+    const base = { id: d.id, ip: d.ip, via: 'phone' }, radio = ['sector', 'link'].includes(d.type);
+    if (!radio) { // Ping و Switch: بس نعرف يستجيب لو لا
+      const r = await native('ping', { host: String(d.ip).split(':')[0] }).catch(e => ({ alive: false, why: e.message }));
+      readings.set(d.id, { ...base, ts: Date.now(), ok: !!r.alive, error: r.alive ? '' : r.why || 'ما يوصل', latency: r.ms ?? null }); return;
+    }
+    try {
+      const { info, list: cl } = await readHost(d.ip, d.brand || 'auto', { user: d.user, pass: d.pass }, true), t = track(d.id, info, cl.length), { bytes, ...i } = info;
+      stations.set(d.id, { id: d.id, via: 'phone', ts: Date.now(), ok: true, error: '', info: { ...i, txr: t.tx, rxr: t.rx }, hist: t.hist, list: cl.sort((a, b) => (b.signal ?? -999) - (a.signal ?? -999)) });
+      readings.set(d.id, { ...base, ts: Date.now(), ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, noise: i.noise, model: i.model, clients: cl.length });
+    } catch (e) {
+      stations.set(d.id, { id: d.id, via: 'phone', ts: Date.now(), ok: false, error: e.message, hist: station(d.id)?.hist || [], list: [] });
+      readings.set(d.id, { ...base, ts: Date.now(), ok: false, error: e.message });
+    }
+  }
+
+  // الأحدث من الاثنين: قراءة التليفون أو قراءة السيرفر المحفوظة
+  const newer = (a, b) => b && (!a || b.ts > a.ts) ? b : a || null;
+  const nano = (id, saved) => newer(saved, readings.get(id));
+  const station = id => newer((Store.data.stations || []).find(x => x.id === id), stations.get(id));
+
+  // نحفظ بالقاعدة بس إذا تغيّر شي مهم أو مرّت ساعة، حتى ما تخلص حصة Firebase
+  const far = (a, b, n) => (a == null) !== (b == null) || a != null && Math.abs(a - b) >= n;
+  const worth = (o, n, gap) => !o || o.ok !== n.ok || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 4) || far(o.ccq, n.ccq, 15) || o.lan !== n.lan : o.error !== n.error);
+  function persist() {
+    let dirty = false;
+    for (const [map, key, gap] of [[readings, 'nano', 3600e3], [stations, 'stations', 1800e3]]) {
+      const arr = (Store.data[key] ||= []), at = new Map(arr.map((x, i) => [x.id, i]));
+      for (const [id, n] of map) {
+        const i = at.get(id), o = arr[i];
+        if (o && o.ts >= n.ts) continue;
+        if (key === 'nano' ? !worth(o, n, gap) : o && o.ok === n.ok && n.ts - o.ts < gap) continue;
+        if (i == null) arr.push(n); else arr[i] = n;
+        dirty = true;
+      }
+    }
+    if (dirty) Store.save();
+  }
+
+  // ---------- الدورات ----------
+  let vpn = vpnOn(), running = false, done = 0, total = 0, lastSweep = 0, watchId = '', until = 0, liveBusy = false;
+  const ready = () => vpn && !Store.data.demo && Cloud.isActive() && Cloud.seesSecrets() && hasCreds();
+  const redraw = () => { if (UI.$('#modal').hidden && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) App.render(); };
+  async function sweep() {
+    if (running || !ready() || document.hidden) return;
+    running = true; done = 0;
+    const stale = id => { const s = (Store.data.nano || []).find(x => x.id === id) || (Store.data.stations || []).find(x => x.id === id); return !s || s.via === 'phone' || Date.now() - s.ts > SERVER_FRESH; };
+    const jobs = [...(Store.data.devices || []).filter(d => d.ip && stale(d.id)).map(d => () => readDevice(d)), ...(Store.data.subs || []).filter(s => targetOf(s) && stale(s.id)).map(s => () => readSub(s))];
+    total = jobs.length; bars(); let i = 0, stopped = false;
+    const worker = async () => { while (i < jobs.length) { vpn = vpnOn(); if (!vpn || !Cloud.isActive()) { stopped = true; return; } const j = jobs[i++]; await j().catch(() => {}); done++; bars(); } };
+    try { await Promise.all(Array.from({ length: PAR }, worker)); if (!stopped) { lastSweep = Date.now(); persist(); } } finally { running = false; }
+    redraw(); bars();
+  }
+  async function liveTick() {
+    if (!watchId || liveBusy || document.hidden) return;
+    if (Date.now() > until || !ready()) { watchId = ''; return; }
+    liveBusy = true;
+    try { const id = watchId, d = Store.data.devices.find(x => x.id === id), s = !d && Store.sub(id); if (d) { await readDevice(d); redraw(); } else if (s && targetOf(s)) await readSub(s); } finally { liveBusy = false; }
+  }
+  const watch = id => { if (id !== watchId) { watchId = id; setTimeout(liveTick, 0); } until = Date.now() + 180000; };
+  const unwatch = () => { watchId = ''; };
+  setInterval(liveTick, LIVE);
+  setInterval(() => { const v = vpnOn(); if (v !== vpn) { vpn = v; if (!v) sessions.clear(); redraw(); bars(); if (v) sweep(); } else if (Date.now() - lastSweep > SWEEP) sweep(); }, 5000);
+
+  // ---------- شريط الحالة بصفحة الأجهزة ----------
+  const barHtml = () => !vpn ? '<b class="warn">شغّل الـ VPN حتى نقرأ الأجهزة</b><div class="sub">هسه تشوف آخر قراءات محفوظة.</div>'
+    : !Cloud.seesSecrets() ? '<b>الـ VPN شغال</b><div class="sub">القراءة من التليفون لحساب صاحب الشغل بس.</div>'
+    : !hasCreds() ? '<b class="warn">الـ VPN شغال، بس ماكو باسوردات</b><div class="sub">حطها من «🔑 باسوردات الأجهزة» جوه.</div>'
+    : running ? `<b class="ok">الـ VPN شغال</b><div class="sub">نقرأ الأجهزة… ${done} من ${total}</div>`
+    : `<b class="ok">الـ VPN شغال</b><div class="sub">${lastSweep ? 'آخر قراءة ' + new Date(lastSweep).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'نبدي القراءة بعد لحظات'}</div>`;
+  const bar = () => `<div class="card" id="phonebar" role="status">${barHtml()}</div>`;
+  const bars = () => { const b = document.getElementById('phonebar'); if (b) b.innerHTML = barHtml(); };
+
+  window.print = () => N.print();
+  window.__azoBack = () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
+  return { ready, nano, station, watch, unwatch, bar, sweep, readSub, readDevice };
+})();

@@ -532,7 +532,7 @@ const Store = (() => {
   const sees = p => perms(user())[p] >= 1;
   const priceOf = s => s.price || data.prices?.[s.plan] || 0;
   // قراءة النانو التي يرسلها برنامج قارئ النانو (id = id المشترك)
-  const nano = s => (data.nano || []).find(n => n.id === s.id) || null;
+  const nano = s => { const n = (data.nano || []).find(n => n.id === s.id) || null; return window.PhoneReader ? PhoneReader.nano(s.id, n) : n; };
   // سرعة الكيبل: من النانو إن وجدت، وإلا المكتوبة يدوياً. الكيبل المفصول = 0
   const lanOf = s => { const n = nano(s); return n && n.ok ? (n.plugged === false ? 0 : n.lan ?? s.lan) : s.lan; };
   const sub = id => data.subs.find(s => s.id === id);
@@ -1394,6 +1394,7 @@ const Cloud = (() => {
   let liveId = '', liveAt = 0, fastTimer = null;
   async function live(id) {
     if (!active || !id) return false;
+    if (window.PhoneReader?.ready()) { liveId = id; liveAt = 0; PhoneReader.watch(id); return true; } // الـ VPN شغال: القراءة من التليفون مباشرة
     if (id === liveId && Date.now() - liveAt < 120000) return true;
     liveId = id; liveAt = Date.now();
     const data = JSON.stringify({ id, until: Date.now() + 180000 });
@@ -1412,7 +1413,8 @@ const Cloud = (() => {
   }
   function fast(on) {
     clearInterval(fastTimer); fastTimer = null;
-    if (on && active) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
+    if (!on) window.PhoneReader?.unwatch();
+    if (on && active && !window.PhoneReader?.ready()) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
     if (!on) liveId = '';
   }
   function logout() { clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); write('isp-fb-sync', null); location.reload(); }
@@ -1853,7 +1855,7 @@ const Devices = (() => {
   const val = (d, k) => { const n = reading(d); return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
   const up = d => { const n = reading(d); return n ? n.ok : d.status; };
   // المتصلين على السكتر: يجيبهم قارئ السكترات بالسيرفر، ونربط كل واحد بالمشترك حسب الـ IP أو اسم النانو
-  const stationsOf = d => (Store.data.stations || []).find(x => x.id === d.id) || null;
+  const stationsOf = d => window.PhoneReader ? PhoneReader.station(d.id) : (Store.data.stations || []).find(x => x.id === d.id) || null;
   const sigClass = v => v == null ? '' : v >= -65 ? 'ok' : v >= -75 ? 'warn' : 'bad';
   const dur = sec => { if (!sec) return ''; const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} يوم و${h} ساعة` : h ? `${h} ساعة و${m} دقيقة` : `${m} دقيقة`; };
   function matcher() {
@@ -1944,6 +1946,7 @@ const Devices = (() => {
       top: `<select class="pill" id="only" style="flex:0 0 auto" aria-label="تصفية">${[['', 'الكل'], ['up', 'يستجيب'], ['down', 'لا يستجيب']]
         .map(([v, t]) => `<option value="${v}" ${v === only ? 'selected' : ''}>${t}</option>`).join('')}</select>`,
       html: `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-act="devTab" data-id="${k}">${t}</button>`).join('')}</div>
+        ${window.PhoneReader ? PhoneReader.bar() : ''}
         ${list.length ? `<input class="dv-q" id="dvq" type="search" value="${esc(find)}" placeholder="ابحث عن جهاز أو مشترك" aria-label="ابحث عن جهاز أو مشترك">` : ''}
         ${list.map(d => card(d, can)).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
         <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
@@ -2869,6 +2872,7 @@ const Home = (() => {
   return { render };
 })();
 </script>
+<script src="phone-reader.js"></script>
 <script>
 const App = (() => {
   const { $, icon } = UI;
