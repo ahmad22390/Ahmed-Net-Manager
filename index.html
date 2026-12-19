@@ -528,7 +528,8 @@ const Store = (() => {
   const user = () => data.team.find(u => u.id === data.currentUser) || data.team[0];
   // الصلاحيات الجديدة اللي ما موجودة بصلاحيات محفوظة قديمة تنأخذ من الدور
   const perms = u => ({ ...ROLES[u.role].perms, ...u.perms });
-  const can = p => perms(user())[p] === 2;
+  // إذا انتهى اشتراك الحساب يصير عرض فقط
+  const can = p => perms(user())[p] === 2 && !(typeof Cloud !== 'undefined' && Cloud.expired());
   const sees = p => perms(user())[p] >= 1;
   const priceOf = s => s.price || data.prices?.[s.plan] || 0;
   // قراءة النانو التي يرسلها برنامج قارئ النانو (id = id المشترك)
@@ -1279,7 +1280,59 @@ const Cloud = (() => {
     Store.saveLocal();
   }
 
+  // ---------- الاشتراك: accounts/{uid} يكتبه الوكيل، و licenses/{uid} يكتبه مدير التطبيق بس (القواعد تفرضه) ----------
+  const TRIAL = 14 * 864e5, FAR = '2100-01-01T00:00:00Z';
+  let plan = null, contact = '', planAt = 0;
+  const ms = f => f?.timestampValue ? Date.parse(f.timestampValue) : null, txt = f => f?.stringValue || '';
+  const ref = path => `projects/${cfg.projectId}/databases/(default)/documents/${path}`;
+  const str = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v && typeof v === 'object' ? { timestampValue: v.at } : { stringValue: String(v) }]));
+  const put = (path, fields, extra = {}) => req(DB() + ':commit', { writes: [{ update: { name: ref(path), fields: str(fields) }, ...extra }] });
+  async function getDoc(path) {
+    if (session.exp - 60000 < Date.now()) await refresh();
+    const r = await net(`${DB()}/${path}`, { headers: { Authorization: 'Bearer ' + session.idToken } });
+    return { status: r.status, f: r.ok ? (await r.json()).fields || {} : null };
+  }
+  async function loadPlan() {
+    const t = session.tenant || session.uid, mine = owner();
+    try {
+      let [acc, lic, conf] = await Promise.all([getDoc('accounts/' + t), getDoc('licenses/' + t), getDoc('config/main')]);
+      if (acc.status === 403) { plan = null; return; } // القواعد الجديدة بعدها ما منشورة: ماكو اشتراكات
+      if (mine && lic.status === 404) { // ينجح لمدير التطبيق بس
+        const r = await put('licenses/' + t, { until: { at: FAR }, admin: true, stopped: false });
+        if (r.ok) lic = await getDoc('licenses/' + t);
+      }
+      const me = (Store.data.team || []).find(u => (u.login || '').toLowerCase() === session.email.toLowerCase());
+      const info = { email: session.email, name: String(me?.name || '').slice(0, 80), subs: Store.data.demo ? 0 : (Store.data.subs || []).length, devices: Store.data.demo ? 0 : (Store.data.devices || []).length };
+      const stamp = f => ({ updateTransforms: f.map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })) });
+      if (mine && acc.status === 404) { if ((await put('accounts/' + t, { ...info, phone: '' }, { ...stamp(['created', 'seen']), currentDocument: { exists: false } })).ok) acc = await getDoc('accounts/' + t); }
+      else if (mine && acc.f && Date.now() - (ms(acc.f.seen) || 0) > 6 * 3600e3) await put('accounts/' + t, info, { updateMask: { fieldPaths: Object.keys(info) }, ...stamp(['seen']) });
+      contact = txt(conf.f?.phone);
+      const l = lic.f, a = acc.f;
+      plan = l ? { until: ms(l.until), kind: l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid' } : a ? { until: ms(a.created) + TRIAL, kind: 'trial' } : null;
+      if (plan && a) plan.phone = txt(a.phone);
+      planAt = Date.now();
+      write('isp-plan', plan && { t, ...plan, contact });
+    } catch { const c = read('isp-plan'); if (c?.t === t) { plan = c; contact = c.contact || ''; } }
+  }
+  const expired = () => !!plan && plan.kind !== 'admin' && !(plan.until > Date.now());
+  const isAdmin = () => plan?.kind === 'admin' && owner();
+  const savePhone = async phone => { const r = await put('accounts/' + session.uid, { phone }, { updateMask: { fieldPaths: ['phone'] } }); if (!r.ok) throw await fail(r, 'ما انحفظ الرقم'); if (plan) plan.phone = phone; };
+  const admin = {
+    async list() {
+      const all = async col => { const out = []; let page = '';
+        do { const j = await getJSON(`${DB()}/${col}?pageSize=300${page ? '&pageToken=' + encodeURIComponent(page) : ''}`); if (!j) throw new Error('ما انقرت القائمة. تأكد من القواعد'); out.push(...(j.documents || [])); page = j.nextPageToken || ''; } while (page);
+        return out; };
+      const [acc, lic] = await Promise.all([all('accounts'), all('licenses')]), L = new Map(lic.map(d => [d.name.split('/').pop(), d.fields || {}]));
+      return acc.map(d => { const id = d.name.split('/').pop(), f = d.fields || {}, l = L.get(id);
+        return { id, email: txt(f.email), name: txt(f.name), phone: txt(f.phone), subs: +(f.subs?.integerValue || 0), devices: +(f.devices?.integerValue || 0), created: ms(f.created), seen: ms(f.seen),
+          until: l ? ms(l.until) : ms(f.created) + TRIAL, kind: l ? (l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid') : 'trial' }; });
+    },
+    async set(id, until, stopped) { const r = await put('licenses/' + id, { until: { at: new Date(until).toISOString() }, stopped, admin: false }); if (!r.ok) throw await fail(r, 'ما انحفظ الاشتراك'); },
+    async contact(phone) { const r = await put('config/main', { phone }); if (!r.ok) throw await fail(r, 'ما انحفظ الرقم'); contact = phone; }
+  };
+
   async function pushNow() {
+    if (expired()) return; // عرض فقط: ما ينكتب شي لحد ما يتفعّل
     await pushSecrets();
     const cur = snapshot(Store.data), changes = [];
     for (const [k, v] of cur) if (snap.get(k) !== H(v)) { const [collection, id] = split(k); changes.push({ k, row: { collection, id, data: v, deleted: false } }); }
@@ -1302,6 +1355,7 @@ const Cloud = (() => {
     chain = chain.then(async () => {
       if (!active) return 0;
       try {
+        if (plan && plan.kind !== 'admin' && Date.now() - planAt > (expired() ? 60000 : 3600e3)) { const was = expired(); await loadPlan(); if (was !== expired() && UI.$('#modal').hidden) App.render(); }
         await pushNow();
         await syncAccess().catch(() => {});
         const rows = await fetchRows(since);
@@ -1350,6 +1404,7 @@ const Cloud = (() => {
   let watching = false;
   async function init() {
     await resolveTenant();
+    await loadPlan();
     accessSig = null;
     const cache = read('isp-fb-sync'), d0 = Store.data;
     if (cache && cache.tenant === TP() && cache.since && !d0.demo && (d0.team || []).some(u => (u.login || '').toLowerCase() === session.email.toLowerCase())) {
@@ -1452,7 +1507,7 @@ const Cloud = (() => {
   };
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
-  return { configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -1813,6 +1868,64 @@ const Subscribers = (() => {
   });
 
   return { render };
+})();
+</script>
+<script>
+// اشتراكات الوكلاء: شريط الحالة للوكيل، ولوحة المدير
+const Plan = (() => {
+  const { esc, actions, field, form } = UI, DAY = 864e5;
+  const date = t => t ? new Date(t).toLocaleDateString('en-GB') : '-';
+  const left = t => Math.max(0, Math.ceil((t - Date.now()) / DAY));
+  const days = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوم`;
+  const ask = text => { const l = Cloud.contact() && UI.whatsapp(Cloud.contact(), text); return l ? ` <a class="btn" href="${esc(l)}" target="_blank" rel="noopener">واتساب للتفعيل</a>` : ''; };
+  function banner() {
+    const p = Cloud.plan(); if (!p || p.kind === 'admin' || !Cloud.isActive()) return '';
+    const msg = `السلام عليكم، أريد تفعيل اشتراك أزو نت. إيميلي: ${Cloud.label().replace(/^متصل: /, '')}`;
+    if (Cloud.expired()) return `<div class="note bad" role="status"><b>${p.kind === 'trial' ? 'انتهت التجربة المجانية' : p.kind === 'stopped' ? 'الاشتراك موقوف' : 'انتهى الاشتراك'}</b><br>بياناتك محفوظة وتكدر تشوفها، بس التعديل متوقف لحد التفعيل.${ask(msg)}</div>`;
+    const n = left(p.until);
+    return p.kind === 'trial' || n <= 5 ? `<div class="note" role="status">${p.kind === 'trial' ? 'تجربة مجانية' : 'الاشتراك قرب ينتهي'}: باقي ${days(n)}.${n <= 5 ? ask(msg) : ''}</div>` : '';
+  }
+  const row = () => { const p = Cloud.plan(); if (!p || p.kind === 'admin') return '';
+    return `<div class="row"><span class="grow">الاشتراك<div class="sub">${Cloud.expired() ? 'منتهي' : `${p.kind === 'trial' ? 'تجربة' : 'فعّال'} لحد ${date(p.until)}`}</div></span></div>
+      ${Cloud.seesSecrets() ? `<div class="row"><span class="grow">رقم واتساب مالتك<div class="sub" dir="ltr" style="text-align:end">${esc(p.phone || '-')}</div></span><button data-act="planPhone">تعديل</button></div>` : ''}`; };
+
+  let list = null, err = '', busy = false, find = '';
+  async function load() { if (busy) return; busy = true; err = ''; try { list = await Cloud.admin.list(); } catch (e) { err = e.message; } busy = false; if (UI.$('#modal').hidden) App.render(); }
+  const state = a => a.kind === 'stopped' ? ['موقوف', 'bad', 0] : !(a.until > Date.now()) ? ['منتهي', 'bad', 1] : a.kind === 'trial' ? ['تجربة', 'warn', 2] : ['مشترك', 'ok', 3];
+  function page(back) {
+    if (!Cloud.isAdmin()) return { title: 'الوكلاء', top: back, html: '<p class="sub">هذه الصفحة لمدير التطبيق بس</p>' };
+    if (!list && !err) load();
+    const all = (list || []).filter(a => a.kind !== 'admin').sort((a, b) => a.until - b.until), count = i => all.filter(a => state(a)[2] === i).length;
+    const kpi = (t, v, c) => `<div class="kpi"><span class="sub">${t}</span><b class="${c}">${v}</b></div>`;
+    return { title: 'الوكلاء', top: back + '<button data-act="agReload">تحديث</button>',
+      html: `${err ? `<div class="note bad">${esc(err)}</div>` : ''}
+        <div class="kpis">${kpi('مشترك', count(3), 'ok')}${kpi('تجربة', count(2), 'warn')}${kpi('منتهي', count(1), 'bad')}${kpi('موقوف', count(0), 'bad')}</div>
+        <div class="list"><div class="row"><span class="grow">رقم واتساب للتفعيل<div class="sub">يطلع للوكيل لما يقرب اشتراكه ينتهي: <bdi dir="ltr">${esc(Cloud.contact() || 'ما محدد')}</bdi></div></span><button data-act="agContact">تعديل</button></div></div>
+        ${all.length > 5 ? `<input class="dv-q" id="agq" type="search" value="${esc(find)}" placeholder="ابحث عن وكيل" aria-label="ابحث عن وكيل">` : ''}
+        ${!list && !err ? '<p class="sub">جاري التحميل…</p>' : list && !all.length ? '<p class="sub">ماكو وكلاء بعد. يطلعون هنا لما يسوون حساب ويفتحون التطبيق.</p>' : ''}
+        ${all.map(a => { const [t, c] = state(a), wa = a.phone && UI.whatsapp(a.phone, ''), live = a.until > Date.now() && a.kind !== 'stopped';
+          return `<div class="card ag" data-q="${esc([a.name, a.email, a.phone].join(' ').toLowerCase())}"><div class="row" style="padding:0;border:0"><span class="grow"><b>${esc(a.name || a.email)}</b><div class="sub"><bdi dir="ltr">${esc(a.email)}</bdi></div>${a.phone ? `<div class="sub"><bdi dir="ltr">${esc(a.phone)}</bdi></div>` : ''}</span><span class="chip ${c}">${t}</span></div>
+            <div class="sub" style="margin:8px 0">${live ? `باقي ${days(left(a.until))}، لحد ${date(a.until)}` : `انتهى ${date(a.until)}`}<br>${a.subs} مشترك، ${a.devices} جهاز. آخر دخول ${date(a.seen)}</div>
+            <div class="actions"><button class="primary" data-act="agMonth" data-id="${esc(a.id)}">تفعيل شهر</button><button data-act="agDays" data-id="${esc(a.id)}">أيام</button>
+              ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}${live ? `<button class="danger" data-act="agStop" data-id="${esc(a.id)}">إيقاف</button>` : ''}</div></div>`; }).join('')}`,
+      after: () => { const q = UI.$('#agq'), go = () => document.querySelectorAll('.ag').forEach(x => (x.hidden = !x.dataset.q.includes(find.trim().toLowerCase()))); if (q) { q.oninput = () => { find = q.value; go(); }; go(); } } };
+  }
+  const get = id => list.find(a => a.id === id);
+  // التمديد يبدي من نهاية الاشتراك الحالي إذا بعده شغال، وإلا من هسه
+  async function extend(id, n) { const a = get(id), from = a.kind === 'stopped' ? Date.now() : Math.max(Date.now(), a.until || 0), until = from + n * DAY; await Cloud.admin.set(id, until, false); UI.toast(`تفعّل لحد ${date(until)}`); await load(); }
+  Object.assign(actions, {
+    agReload: load,
+    agMonth: id => UI.confirmBox(`تفعيل ${get(id).name || get(id).email} 30 يوم؟`, () => { extend(id, 30).catch(e => UI.toast(e.message)); }),
+    agDays: id => form('تفعيل بالأيام', `<p class="sub">${esc(get(id).name || get(id).email)}</p>` + field('days', 'عدد الأيام', 30, 'number', 'min="1" max="400"'), async v => {
+      const n = Logic.toNumber(v.days); if (!Number.isInteger(n) || n < 1 || n > 400) return 'من 1 إلى 400 يوم';
+      try { await extend(id, n); } catch (e) { return e.message; } }, 'تفعيل'),
+    agStop: id => UI.confirmBox(`إيقاف ${get(id).name || get(id).email} هسه؟ يصير عرض فقط، وتروح الأيام الباقية. بياناته ما تنمسح.`, () => { Cloud.admin.set(id, Date.now(), true).then(load, e => UI.toast(e.message)); }),
+    agContact: () => form('رقم واتساب للتفعيل', field('phone', 'الرقم', Cloud.contact(), 'tel', 'dir="ltr"'), async v => {
+      const p = Logic.digits(v.phone).trim(); if (p && !UI.whatsapp(p, '')) return 'اكتب رقم صحيح'; try { await Cloud.admin.contact(p); } catch (e) { return e.message; } }),
+    planPhone: () => form('رقم واتساب مالتك', field('phone', 'الرقم', Cloud.plan()?.phone || '', 'tel', 'dir="ltr"'), async v => {
+      const p = Logic.digits(v.phone).trim(); if (p && !UI.whatsapp(p, '')) return 'اكتب رقم صحيح'; try { await Cloud.savePhone(p); } catch (e) { return e.message; } })
+  });
+  return { banner, row, page };
 })();
 </script>
 <script>
@@ -2268,10 +2381,11 @@ const More = (() => {
         <div class="note">اللون ينحفظ على هذا الموبايل.</div>`,
       after: () => { const c = $('#customColor'); if (c) c.oninput = () => { Store.data.colorCustom = c.value; Store.data.color = 'custom'; App.applyColor(); }; if (c) c.onchange = () => { Store.save(); App.render(); }; }
     }),
+    agents: () => Plan.page(back),
     account: () => ({
       title: 'حسابي', top: back,
       html: `<div class="list"><div class="row"><span class="ico c1">${icon('user')}</span><span class="grow"><b>${esc(Store.user().name)}</b><div class="sub">${Store.ROLES[Store.user().role].label}</div></span></div>
-        <div class="row"><span class="grow">الوضع الليلي</span><button data-act="theme">تبديل</button></div></div>
+        <div class="row"><span class="grow">الوضع الليلي</span><button data-act="theme">تبديل</button></div>${Plan.row()}</div>
         ${Store.data.team.length > 1 && !Cloud.isActive() ? `<h2>تبديل الحساب</h2><div class="list">${Store.data.team.filter(u => !u.off && u.id !== Store.user().id).map(u =>
           `<div class="row"><span class="grow">${esc(u.name)}</span><button data-act="switchUser" data-id="${u.id}">دخول</button></div>`).join('')}</div>` : ''}`
     }),
@@ -2320,7 +2434,7 @@ const More = (() => {
     const item = (k, t, ic, color, extra = '', hint = '') => `<div class="row tap" tabindex="0" data-act="page" data-id="${k}"><span class="ico ${color}">${icon(ic)}</span>
       <span class="grow"><b>${t}</b>${hint ? `<div class="sub">${hint}</div>` : ''}</span>${extra}<span class="sub">‹</span></div>`;
     const group = items => items.join('') ? `<div class="list">${items.join('')}</div>` : '';
-    return { title: 'المزيد', top: '', html: group([
+    return { title: 'المزيد', top: '', html: (Cloud.isAdmin() ? `<div class="list">${item('agents', 'الوكلاء والاشتراكات', 'user', 'c1', '', 'تفعيل وتمديد وإيقاف')}</div>` : '') + group([
         item('account', 'حسابي', 'user', 'c1'),
         item('look', 'الألوان والمظهر', 'spark', 'c3'),
         item('panels', 'اللوحات', 'panel', 'c2'),
@@ -2919,6 +3033,7 @@ const App = (() => {
     $('#top').hidden = !(view.title || view.top);
     $('#view').innerHTML =
       (Store.data.demo ? '<div class="note">البيانات الحالية أمثلة. للبدء ببياناتك: المزيد ← الإعدادات ← مسح.</div>' : '') +
+      Plan.banner() +
       (Cloud.error ? `<div class="note bad">${UI.esc(Cloud.error)}. سيُعاد الحفظ تلقائياً.</div>` : '') +
       (Store.saveFailed ? '<div class="note bad">المتصفح يمنع الحفظ. خذ نسخة احتياطية قبل الإغلاق.</div>' : '') + view.html;
     $('#nav').innerHTML = Object.entries(screens).map(([k, [t]]) =>
