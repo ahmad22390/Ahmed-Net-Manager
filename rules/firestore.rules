@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    function mail() { return request.auth.token.email.lower(); }
+    function admin() { return signed() && request.auth.uid == 'ADMIN_UID'; }
+    function owner(t) { return signed() && request.auth.uid == t; }
+    function doc(p) { return /databases/$(db)/documents/$(p[0])/$(p[1]); }
+    function members(t) { return /databases/$(db)/documents/tenants/$(t)/access/members; }
+    function member(t) { return signed() && exists(members(t)) && mail() in get(members(t)).data.emails; }
+    function licensed(t) { return get(doc(['licenses', t])).data.until > request.time; }
+    function trial(t) { return exists(doc(['accounts', t])) && get(doc(['accounts', t])).data.created + duration.value(14, 'd') > request.time; }
+    function active(t) { return exists(doc(['licenses', t])) ? licensed(t) : trial(t); }
+
+    match /users/{userId}/{document=**} {
+      allow read, write: if owner(userId);
+    }
+    match /tenants/{t}/{col}/{path=**} {
+      allow read, write: if owner(t) && col != 'docs';
+    }
+    match /tenants/{t}/docs/{id} {
+      allow read: if owner(t) || member(t);
+      allow create, update: if (owner(t) || member(t)) && (admin() || active(t));
+      allow delete: if owner(t);
+    }
+    match /invites/{email} {
+      allow get: if signed() && (email == mail() || resource.data.tenant == request.auth.uid);
+      allow create: if signed() && request.resource.data.tenant == request.auth.uid;
+      allow update: if signed() && resource.data.tenant == request.auth.uid
+                    && request.resource.data.tenant == request.auth.uid;
+      allow delete: if signed() && (resource == null || resource.data.tenant == request.auth.uid);
+    }
+    match /accounts/{t} {
+      function ok() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['email', 'name', 'phone', 'subs', 'devices', 'created', 'seen'])
+          && d.email == request.auth.token.email && d.name is string && d.name.size() <= 80
+          && d.phone is string && d.phone.size() <= 20 && d.subs is int && d.devices is int;
+      }
+      allow get: if admin() || owner(t) || member(t);
+      allow list: if admin();
+      allow create: if owner(t) && ok() && request.resource.data.created == request.time;
+      allow update: if owner(t) && ok() && request.resource.data.created == resource.data.created;
+    }
+    match /licenses/{t} {
+      allow get: if admin() || owner(t) || member(t);
+      allow list, write: if admin();
+    }
+    match /config/{id} {
+      allow get: if signed();
+      allow write: if admin();
+    }
+  }
+}
