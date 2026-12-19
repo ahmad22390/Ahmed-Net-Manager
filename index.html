@@ -1125,8 +1125,35 @@ const Cloud = (() => {
     if (next !== session.uid && session.tenant !== next && ok[session.uid] !== next) {
       if (await askInvite(inv.fields.by?.stringValue || '')) write('isp-fb-accepted', { ...ok, [session.uid]: next }); else next = session.uid;
     }
+    if (next !== session.uid && !verified() && !await confirmMail(next)) next = session.uid;
     session.tenant = next;
     write('isp-fb-session', session);
+  }
+  // الموظف لازم يأكد إن الإيميل مالته، حتى ما أحد يسجل بإيميل غيره ويشوف بيانات صاحب الشغل
+  const verified = () => { try { return JSON.parse(atob(session.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email_verified === true; } catch { return false; } };
+  async function sendVerify() {
+    const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${cfg.apiKey}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'ar' }, body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: session.idToken }) });
+    if (!r.ok) throw await fail(r, 'ما انرسلت الرسالة');
+  }
+  // يرجع true إذا تأكد الإيميل (أو القواعد بعدها تسمح وأجّلها)، و false إذا اختار بياناته هو
+  async function confirmMail(tenant) {
+    const probe = await net(`${DB()}/tenants/${tenant}/docs?pageSize=1`, { headers: { Authorization: 'Bearer ' + session.idToken } });
+    const later = probe.ok;
+    return new Promise(done => {
+      UI.lock(true);
+      UI.modal('', `<p>حتى تدخل كموظف لازم نتأكد إن هذا إيميلك: <b dir="ltr">${UI.esc(session.email)}</b></p>
+        <p class="sub">اضغط «أرسل الرسالة»، افتح بريدك (وشوف الـ Spam هم)، واضغط الرابط اللي بيها. بعدها ارجع واضغط «أكدته».</p><p id="vf-msg" role="status"></p>
+        <button class="primary wide" id="vf-send">أرسل الرسالة</button><button class="wide" id="vf-ok">أكدته</button>
+        ${later ? '<button class="wide" id="vf-later">بعدين</button>' : ''}<button class="wide" id="vf-own">ادخل على بياناتي أنا</button>`, '<h2>تأكيد الإيميل</h2>');
+      const $ = q => UI.$(q), msg = t => ($('#vf-msg').textContent = t);
+      const end = v => { UI.lock(false); UI.close(); done(v); };
+      const busy = (q, f) => ($(q).onclick = async () => { $(q).disabled = true; try { await f(); } catch (e) { msg(e.message); } if ($(q)) $(q).disabled = false; });
+      busy('#vf-send', async () => { if (!await refresh()) throw new Error('انتهت الجلسة، سجّل الدخول من جديد'); await sendVerify(); msg('انرسلت، شوف بريدك'); });
+      busy('#vf-ok', async () => { await refresh(); verified() ? end(true) : msg('بعده ما متأكد. اضغط الرابط اللي بالرسالة أول'); });
+      if (later) $('#vf-later').onclick = () => end(true);
+      $('#vf-own').onclick = () => end(false);
+    });
   }
   const askInvite = by => new Promise(done => {
     UI.lock(true);
@@ -2228,7 +2255,7 @@ const More = (() => {
             ${item('userStats', 'stats', 'c6', 'الإحصائيات', '<div class="sub">أداء الموظف بالأرقام</div>')}
             ${Store.can('team') ? item('editUser', 'user', 'c1', 'تعديل الحساب', '') : ''}</div>`;
         }).join('')}
-        <div class="note">حتى يشتغل الموظف وياك: يسوي حساب بالتطبيق بإيميله، وأنت تضيفه هنا بنفس الإيميل. بعدها يسجّل خروج ودخول ويشوف بياناتك حسب صلاحياته. تعطيل أو حذف الموظف يقطع دخوله.</div>`
+        <div class="note">حتى يشتغل الموظف وياك: يسوي حساب بالتطبيق بإيميله أول، وبعدها أنت تضيفه هنا بنفس الإيميل. بعدها يسجّل خروج ودخول، يأكد إيميله من رسالة توصله، ويشوف بياناتك حسب صلاحياته. تعطيل أو حذف الموظف يقطع دخوله.</div>`
     }),
     look: () => ({
       title: 'الألوان والمظهر', top: back,

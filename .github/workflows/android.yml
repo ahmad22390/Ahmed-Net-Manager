@@ -14,11 +14,33 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: gradle assembleDebug --no-daemon
+      - name: Build
+        id: build
         working-directory: android
-      - name: Publish APK
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env:
+          SIGNING: '${{ secrets.AZONET_SIGNING }}'
+          BUILD_NO: '${{ github.run_number }}'
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk azonet-test.apk
-          gh release view test >/dev/null 2>&1 || gh release create test --prerelease --title "AzoNet test" --notes "نسخة تجريبية"
-          gh release upload test azonet-test.apk --clobber
+          if [ -z "$SIGNING" ]; then
+            gradle assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../azonet-test.apk
+            echo "tag=test" >> "$GITHUB_OUTPUT"; echo "file=azonet-test.apk" >> "$GITHUB_OUTPUT"
+          else
+            SIGNING=$(printf %s "$SIGNING" | tr -d '[:space:]')
+            export KEY_FILE="$RUNNER_TEMP/azonet.p12" KEY_PASS="${SIGNING%%.*}"
+            echo "::add-mask::$KEY_PASS"
+            printf %s "${SIGNING#*.}" | base64 -d > "$KEY_FILE"
+            gradle assembleRelease --no-daemon
+            rm -f "$KEY_FILE"
+            cp app/build/outputs/apk/release/app-release.apk ../azonet.apk
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs ../azonet.apk
+            echo "tag=app" >> "$GITHUB_OUTPUT"; echo "file=azonet.apk" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish APK
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          TAG: '${{ steps.build.outputs.tag }}'
+          FILE: '${{ steps.build.outputs.file }}'
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "AzoNet $TAG" --notes "AzoNet"
+          gh release upload "$TAG" "$FILE" --clobber
