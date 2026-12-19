@@ -181,6 +181,7 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 [data-theme="dark"] .row{border-color:var(--line)}
 [data-theme="dark"] .note{border-color:var(--line);background:rgba(255,255,255,.02)}
 :root .note.ok{color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+:root .note.warn{color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 :root .note.bad{color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 [data-theme="dark"] .sheet{background:radial-gradient(700px 400px at 110% -10%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 60%),var(--bg)}
 [data-theme="dark"] #modal{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
@@ -825,7 +826,7 @@ const Store = (() => {
     const res = await call('login', { username: user, password, language: 'en' });
     if (!res.token) throw new Error('فشل الدخول إلى ساس. تأكد من اليوزر والباسورد');
     token = res.token;
-    return { post: (p, d) => call(p, d), get: p => call(p, null, 'GET') };
+    return { token, post: (p, d) => call(p, d), get: p => call(p, null, 'GET') };
   }
   async function findUser(sx, username) {
     const res = await sx.post('index/user', { page: 1, count: 50, sortBy: 'username', direction: 'asc', search: username });
@@ -876,6 +877,50 @@ const Store = (() => {
       comments: comment || '', user_price: userPrice, issue_invoice: false, transaction_id: tid || guid(), activation_units: 1 });
     fail(res, 'فشل التفعيل بالكارت');
     return { row: toRow(await findUser(sx, username)), pin: card.pin, serial: card.serialnumber || '' };
+  }
+  // متجر الكروت (إضافة vouchers بساس): نفس طلبات صفحة Purchase Cards. null إذا اللوحة ما بيها هذي الصفحة
+  async function cardShop(cfg) {
+    const sx = await session(cfg), page = await sx.get('plugin/load/vouchers').catch(() => null);
+    if (page?.status !== 200 || !page.data?.html) return null;
+    const sel = page.data.html.match(/<select[^>]*id="cardValue"[\s\S]*?<\/select>/i)?.[0] || '';
+    const options = [...sel.matchAll(/<option[^>]*value="(\d+)"[^>]*>([^<]*)</gi)]
+      .map(m => ({ value: +m[1], name: m[2].replace(/&amp;/g, '&').replace(/^\s*IQD\s*[\d,.]+/i, '').trim() })).filter(x => x.value > 0 && x.name);
+    const call = async (path, data) => {
+      const q = await fetch(address(cfg.url) + '/VoucherStore/index.php/api/' + path, { method: data ? 'POST' : 'GET', signal: AbortSignal.timeout(30000),
+        headers: { Authorization: 'Bearer ' + sx.token, ...(data && { 'Content-Type': 'application/json' }) }, ...(data && { body: JSON.stringify(data) }) });
+      const j = await q.json().catch(() => null);
+      if (!q.ok || !j) throw Object.assign(new Error(`متجر الكروت رفض الطلب (رمز ${q.status})`), { code: q.status });
+      return j;
+    };
+    let balance;
+    try { balance = parseFloat((await call('auth')).data?.balance); } catch (e) { throw e.code ? e : new Error('ما وصلنا لمتجر الكروت بساس'); }
+    const clean = x => String(x).toLowerCase().replace(/\s+/g, '');
+    const key = x => String(x.id ?? x.created_at + '|' + x.card_value + '|' + x.qty);
+    const history = async () => { const j = await call('purchase'); if (!Array.isArray(j.data)) throw new Error('ما انقرا سجل المشتريات'); return j.data; };
+    const wait = n => new Promise(f => setTimeout(f, n));
+    return {
+      balance, options, find: plan => { const l = options.filter(x => clean(x.name) === clean(plan)); return l.length === 1 ? l[0] : null; },
+      // يشتري كارت أو أكثر من فئة وحدة. أمر الشراء ينرسل مرة وحدة بس وما ينعاد أبداً. maybe = ما نعرف انشرى لو لا
+      async buy(value, qty = 1, { step = 3000, tries = 30 } = {}) {
+        const old = await history();
+        if (old.some(x => +x.card_value === value && +x.status < 2)) throw Object.assign(new Error('أكو شراء سابق بنفس الفئة بعده قيد المعالجة بساس'), { maybe: true });
+        const seen = new Set(old.map(key));
+        let sent = false;
+        try {
+          const res = await call('purchase', { quantity: String(qty), cardValue: String(value) });
+          if (res.status !== 200) throw Object.assign(new Error('ساس رفض الشراء: ' + (res.message || 'بدون سبب')), { refused: true });
+          sent = true;
+        } catch (e) { if (e.refused || (e.code >= 400 && e.code < 500)) throw e; }
+        for (let i = 0; i < tries; i++) {
+          await wait(step);
+          const row = (await history().catch(() => [])).find(x => !seen.has(key(x)) && +x.card_value === value && +x.qty === qty);
+          if (row && +row.status === 2) return true;
+          if (row && +row.status === 3) throw new Error('ساس ألغى طلب الشراء');
+          if (!row && !sent && i >= 5) break;
+        }
+        throw Object.assign(new Error(sent ? 'انطلب الشراء وبعده قيد المعالجة بساس' : 'انقطع الاتصال وقت الشراء وما نعرف انشرى الكارت لو لا'), { maybe: true });
+      }
+    };
   }
   async function extensions(cfg, username) {
     const sx = await session(cfg), u = await findUser(sx, username);
@@ -931,7 +976,7 @@ const Store = (() => {
     return rows;
   }
 
-  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, cardSeries, activateCard, extensions, extend, guid };
+  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, cardSeries, activateCard, cardShop, extensions, extend, guid };
   if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
 })(globalThis);
 </script>
@@ -1718,7 +1763,8 @@ const Subscribers = (() => {
         ${Store.can('edit') ? seg('addSub', 'plus', 'مشترك جديد') : ''}</div>`,
       html: `<div class="chips">${Store.data.panels.map(p =>
           `<button class="${panel === p.name ? 'on' : ''}" data-act="panelFilter" data-id="${p.id}">${esc(p.name)}</button>`).join('')}
-          ${Store.can('panels') ? `<button class="primary" data-act="newPanel">${icon('plus')} أضف لوحة</button>` : ''}</div>
+          ${Store.can('panels') ? `<button class="primary" data-act="newPanel">${icon('plus')} أضف لوحة</button>` : ''}
+          ${Cloud.seesSecrets() && Store.can('money') && sasPanels().length ? '<button data-act="buyCards">🎫 شراء كروت</button>' : ''}</div>
         ${showSearch ? `<input id="search" type="search" placeholder="الاسم أو اليوزر أو الهاتف أو IP" aria-label="بحث" value="${esc(query)}">` : ''}
         ${showFilters ? `<div class="chips">${Object.entries(FILTERS).map(([k, [t, f]]) =>
           `<button class="${k === filter ? 'on' : ''}" data-act="filter" data-id="${k}">${t} (${Store.data.subs.filter(f).length})</button>`).join('')}</div>` : ''}
@@ -1737,6 +1783,11 @@ const Subscribers = (() => {
       if (!v.pw) return 'اكتب الباسورد';
       More.setSecret(cfg.panel.id, v.pw); setTimeout(again, 50);
     }, 'متابعة');
+  // شراء ما تأكدت نتيجته: نمنع شراء ثاني لنفس الفئة 10 دقايق على هذا الجهاز
+  const buyLock = (cfg, value, on) => {
+    const k = `isp-buy-${cfg.panel.id}-${value}`;
+    try { if (on) localStorage.setItem(k, Date.now()); else if (on === false) localStorage.removeItem(k); return Date.now() - (+localStorage.getItem(k) || 0) < 600000; } catch { return false; }
+  };
   async function sasActivate(id) {
     const s = Store.sub(id), cfg = More.sasCfg(s);
     if (!cfg) return UI.toast('هذا المشترك مو من لوحة ساس مربوطة');
@@ -1747,7 +1798,8 @@ const Subscribers = (() => {
     try { info = await Sas.cardSeries(cfg, s.username); } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تفعيل ' + s.name, `<p class="bad">${esc(e.message)}</p>`); }
     // الكارت يجي وحده: سلاسل نفس باقة المشترك، الأقدم أول، وبدون المنتهية. كارت باقة ثانية ما ينختار إلا بيده
     const plan = info.user.plan || s.plan || '-', live = x => { const e = x.expiration && Logic.parseDate(x.expiration); return !e || e > Date.now(); };
-    const mine = info.list.filter(x => info.profileId != null && x.profileId == info.profileId && live(x)).reverse();
+    const match = l => l.filter(x => info.profileId != null && x.profileId == info.profileId && live(x)).reverse();
+    const mine = match(info.list);
     const left = mine.reduce((n, x) => n + x.left, 0);
     const tid = Sas.guid(), price = Store.priceOf(s) || mine[0]?.value || 0;
     const opts = [['', mine.length ? 'تلقائي حسب الباقة' : 'اختار الكارت'], ...info.list.map(x => [x.series, `\u2068${x.profile || 'أي باقة'}\u2069 · ${Store.iqd(x.value)} · باقي ${x.left}`])];
@@ -1758,7 +1810,7 @@ const Subscribers = (() => {
         <div class="row"><span class="grow sub">الانتهاء الحالي</span><span dir="ltr">${esc(info.user.expiry || '-')}</span></div>
       </div>
       ${mine.length ? `<div class="note ok">✓ الكارت جاهز: <b><bdi>${esc(plan)}</bdi></b> · ${Store.iqd(mine[0].value)} · باقي عندك ${left}</div>`
-        : `<div class="note bad">ماكو كارت لباقة <b><bdi>${esc(plan)}</bdi></b>. اشترِ كارت من ساس وارجع، أو اختار كارت ثاني تحت.</div>`}
+        : `<div class="note bad">ماكو كارت لباقة <b><bdi>${esc(plan)}</bdi></b>. ${Cloud.seesSecrets() ? 'اشترِ كارت أول، وبعدها فعّل.' : 'خلي صاحب الحساب يشتري كارت'}${Cloud.seesSecrets() ? '' : '، أو اختار كارت ثاني تحت.'}</div>${Cloud.seesSecrets() ? `<button type="button" class="wide" data-act="buyFor" data-id="${id}">🎫 شراء كارت ${esc(plan)}</button>` : ''}`}
       <details style="margin-block:10px"><summary class="sub">كارت ثاني أو رقم PIN</summary>
         ${info.list.length ? UI.select('series', 'الكارت', opts, '') : ''}
         ${field('pin', 'الصق رقم كارت (PIN)', '', 'text', 'dir="ltr" inputmode="numeric" autocomplete="off"')}</details>
@@ -1783,6 +1835,63 @@ const Subscribers = (() => {
         } catch (e) { busy(false, 'تفعيل'); return e.message; }
       }, 'تفعيل');
   }
+  // شراء كروت من ساس برصيد صاحب الحساب. خطوة وحدها، والتفعيل بعدين بيده. subId: جاي من صفحة تفعيل مشترك
+  async function buyCards(cfg, subId) {
+    if (!Cloud.seesSecrets() || !Store.can('money')) return UI.toast('شراء الكروت لصاحب الحساب بس');
+    if (!cfg) return UI.toast('ماكو لوحة ساس مربوطة');
+    if (!cfg.password) return needPass(cfg, () => buyCards(cfg.panel ? More.sasCfg({ panel: cfg.panel.name }) : cfg, subId));
+    const s = subId && Store.sub(subId), title = 'شراء كروت', stop = m => UI.modal(title, `<div class="note bad">${esc(m)}</div>`);
+    UI.modal(title, '<p class="sub">⏳ يجيب الفئات والرصيد من ساس…</p>');
+    let shop, info = null;
+    try { [shop, info] = await Promise.all([Sas.cardShop(cfg), s ? Sas.cardSeries(cfg, s.username) : null]); } catch (e) { return stop('الشراء من التطبيق ما متاح هسه: ' + e.message); }
+    if (!shop?.options.length) return stop('هذي اللوحة ما بيها صفحة شراء كروت بساس.');
+    const plan = info?.user.plan || s?.plan || '', want = s ? shop.find(plan) : null;
+    if (s && !want) return stop(`باقة «${plan}» ما موجودة بصفحة شراء الكروت بساس.`);
+    const key = x => x.value + '|' + x.name, pick = k => shop.options.find(x => key(x) === k);
+    let armed = '', over = false;
+    const label = { fresh: 'شراء', sure: 'تأكيد الشراء' };
+    form(title, `
+      <div class="list"><div class="row"><span class="grow sub">اللوحة</span><b>${esc(cfg.panel.name)}</b></div>
+        <div class="row"><span class="grow sub">رصيدك بساس</span><b>${Store.iqd(shop.balance)}</b></div></div>
+      ${UI.select('kind', 'فئة الكارت', (want ? [want] : shop.options).map(x => [key(x), `\u2068${x.name}\u2069 · ${Store.iqd(x.value)}`]), want ? key(want) : '')}
+      ${field('qty', 'العدد', 1, 'text', 'inputmode="numeric"')}`,
+      async v => {
+        if (over) return 'سد هذي الصفحة وافتحها من جديد';
+        const x = pick(v.kind), qty = num(v.qty), sum = x ? x.value * qty : 0;
+        if (!x) return 'اختار الفئة';
+        if (!Number.isInteger(qty) || qty < 1 || qty > 100) return 'اكتب عدد من 1 إلى 100';
+        if (!(shop.balance >= sum)) return `المجموع ${Store.iqd(sum)} ورصيدك ما يكفي`;
+        if (buyLock(cfg, x.value)) return 'أكو شراء لنفس الفئة قبل شوي وبعده ما مأكد. انتظر شوي، أو شوف Purchases History بساس قبل لا تشتري مرة ثانية.';
+        if (armed !== v.kind + qty) {
+          armed = v.kind + qty; busy(true, label.sure); setTimeout(() => busy(false), 1200); // حتى الضغطة المكررة ما تشتري
+          return `راح ينسحب ${Store.iqd(sum)} من رصيدك بساس: ${qty} كارت \u2068${x.name}\u2069. إذا متأكد اضغط «${label.sure}».`;
+        }
+        over = true; busy(true, '⏳ يشتري…'); $('#err').textContent = 'لا تسد التطبيق، ممكن ياخذ دقيقة.';
+        UI.lock(true); buyLock(cfg, x.value, true);
+        try {
+          await shop.buy(x.value, qty);
+          if (s) { // ننتظر الكارت يظهر حتى صفحة التفعيل تلكاه
+            let ok = false;
+            for (let i = 0; i < 5 && !ok; i++) { if (i) await new Promise(f => setTimeout(f, 3000)); ok = (await Sas.cardSeries(cfg, s.username).catch(() => ({ list: [] }))).list.some(c => info.profileId != null && c.profileId == info.profileId); }
+            if (!ok) throw Object.assign(new Error('الكارت انشرى بس بعده ما ظهر بكروتك'), { maybe: true });
+          }
+          buyLock(cfg, x.value, false);
+          UI.toast(`✓ انشرى ${qty} كارت ${x.name}`);
+          if (s) setTimeout(() => sasActivate(subId), 50);
+        } catch (e) {
+          if (!e.maybe) buyLock(cfg, x.value, false);
+          busy(true, label.fresh);
+          return e.message + (e.maybe ? '. لا تشتري مرة ثانية، انتظر دقيقة وشوف كروتك.' : '. ما انشرى شي، سد الصفحة وجرّب من جديد.');
+        } finally { UI.lock(false); }
+      }, label.fresh);
+    $('#modal form').addEventListener('input', () => { if (!over) { armed = ''; busy(false, label.fresh); $('#err').textContent = ''; } });
+  }
+  const sasPanels = () => Store.data.panels.map(p => More.sasCfg({ panel: p.name })).filter(Boolean);
+  actions.buyFor = id => buyCards(More.sasCfg(Store.sub(id)), id);
+  actions.buyCards = id => {
+    const l = sasPanels(), c = id ? l.find(x => x.panel.id === id) : l.length === 1 ? l[0] : null;
+    return c || !l.length ? buyCards(c) : UI.modal('شراء كروت', '<p class="sub">من أي لوحة؟</p>' + l.map(x => `<button class="wide" data-act="buyCards" data-id="${x.panel.id}">${esc(x.panel.name)}</button>`).join(''));
+  };
   async function sasExtend(id) {
     const s = Store.sub(id), cfg = More.sasCfg(s);
     if (!cfg) return UI.toast('هذا المشترك مو من لوحة ساس مربوطة');
