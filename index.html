@@ -511,6 +511,8 @@ const Store = (() => {
   let data;
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
   if (!data || !data.subs) data = seed();
+  // انسد التطبيق بنص أول تحميل: الفريق ممكن ينحفظ فارغ، وبدون هذا السطر ما يفتح بعدها
+  if (!data.team?.length) { data.team = [{ id: 'u1', name: 'المدير', role: 'admin' }]; data.currentUser = 'u1'; }
   data.expenses ||= [];
   data.nano ||= [];
   data.stations ||= [];
@@ -525,7 +527,7 @@ const Store = (() => {
   }
   function save() { saveLocal(); typeof Cloud !== 'undefined' && Cloud.changed(); }
 
-  const user = () => data.team.find(u => u.id === data.currentUser) || data.team[0];
+  const user = () => data.team.find(u => u.id === data.currentUser) || data.team[0] || { id: '', name: '', role: 'tech', perms: {} };
   // الصلاحيات الجديدة اللي ما موجودة بصلاحيات محفوظة قديمة تنأخذ من الدور
   const perms = u => ({ ...ROLES[u.role].perms, ...u.perms });
   // إذا انتهى اشتراك الحساب يصير عرض فقط
@@ -1120,13 +1122,13 @@ const Cloud = (() => {
   async function resolveTenant() {
     const inv = await getJSON(`${DB()}/invites/${encodeURIComponent(session.email.toLowerCase())}`).catch(() => null);
     const t = inv?.fields?.tenant?.stringValue;
-    let next = t && t !== session.uid ? t : session.uid;
+    let next = t && t !== session.uid && session.declined !== t ? t : session.uid; // declined: اختار بياناته، وينسأل من جديد بس إذا سجّل خروج ودخول
     // دعوة جديدة: ما ندخل على مساحة أحد إلا بموافقة صاحب الحساب
     const ok = read('isp-fb-accepted') || {};
     if (next !== session.uid && session.tenant !== next && ok[session.uid] !== next) {
-      if (await askInvite(inv.fields.by?.stringValue || '')) write('isp-fb-accepted', { ...ok, [session.uid]: next }); else next = session.uid;
+      if (await askInvite(inv.fields.by?.stringValue || '')) write('isp-fb-accepted', { ...ok, [session.uid]: next }); else { session.declined = next; next = session.uid; }
     }
-    if (next !== session.uid && !verified() && !await confirmMail(next)) next = session.uid;
+    if (next !== session.uid && !await allowedIn(next)) { session.declined = next; next = session.uid; }
     session.tenant = next;
     write('isp-fb-session', session);
   }
@@ -1137,22 +1139,38 @@ const Cloud = (() => {
       headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'ar' }, body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: session.idToken }) });
     if (!r.ok) throw await fail(r, 'ما انرسلت الرسالة');
   }
-  // يرجع true إذا تأكد الإيميل (أو القواعد بعدها تسمح وأجّلها)، و false إذا اختار بياناته هو
-  async function confirmMail(tenant) {
-    const probe = await net(`${DB()}/tenants/${tenant}/docs?pageSize=1`, { headers: { Authorization: 'Bearer ' + session.idToken } });
-    const later = probe.ok;
+  // إذا القواعد تسمح للموظف يدخل مباشرة بدون أي شاشة. NEED_MAIL تنفتح لما القواعد تصير تطلب إيميل مؤكد
+  const NEED_MAIL = false;
+  async function canRead(tenant) {
+    const r = await req(`${DB()}/tenants/${tenant}:runQuery`, { structuredQuery: { from: [{ collectionId: 'docs' }], limit: 1 } });
+    if (!r.ok && r.status !== 403) throw await fail(r, 'تعذر قراءة البيانات');
+    return r.ok;
+  }
+  async function allowedIn(tenant) {
+    if (await canRead(tenant)) return true;
+    return NEED_MAIL && !verified() ? confirmMail() : notMember(tenant);
+  }
+  const notMember = tenant => new Promise(done => {
+    UI.lock(true);
+    UI.modal('', `<p>الإيميل <b dir="ltr">${UI.esc(session.email)}</b> مو مفعّل كموظف عند صاحب الشغل.</p><p class="sub">خلي صاحب الشغل يفتح التطبيق ويتأكد إن إيميلك موجود بصفحة الفريق ومو معطّل، وبعدها اضغط «حاول مرة ثانية».</p><p id="nm-msg" role="status"></p>
+      <button class="primary wide" id="nm-try">حاول مرة ثانية</button><button class="wide" id="nm-own">ادخل على بياناتي أنا</button>`, '<h2>دخول الموظف</h2>');
+    const end = v => { UI.lock(false); UI.close(); done(v); };
+    UI.$('#nm-try').onclick = async () => { let m = 'بعده مو مفعّل'; try { if (await canRead(tenant)) return end(true); } catch (e) { m = e.message; } UI.$('#nm-msg').textContent = m; };
+    UI.$('#nm-own').onclick = () => end(false);
+  });
+  // يرجع true إذا تأكد الإيميل، و false إذا اختار بياناته هو
+  function confirmMail() {
     return new Promise(done => {
       UI.lock(true);
       UI.modal('', `<p>حتى تدخل كموظف لازم نتأكد إن هذا إيميلك: <b dir="ltr">${UI.esc(session.email)}</b></p>
         <p class="sub">اضغط «أرسل الرسالة»، افتح بريدك (وشوف الـ Spam هم)، واضغط الرابط اللي بيها. بعدها ارجع واضغط «أكدته».</p><p id="vf-msg" role="status"></p>
         <button class="primary wide" id="vf-send">أرسل الرسالة</button><button class="wide" id="vf-ok">أكدته</button>
-        ${later ? '<button class="wide" id="vf-later">بعدين</button>' : ''}<button class="wide" id="vf-own">ادخل على بياناتي أنا</button>`, '<h2>تأكيد الإيميل</h2>');
+        <button class="wide" id="vf-own">ادخل على بياناتي أنا</button>`, '<h2>تأكيد الإيميل</h2>');
       const $ = q => UI.$(q), msg = t => ($('#vf-msg').textContent = t);
       const end = v => { UI.lock(false); UI.close(); done(v); };
       const busy = (q, f) => ($(q).onclick = async () => { $(q).disabled = true; try { await f(); } catch (e) { msg(e.message); } if ($(q)) $(q).disabled = false; });
       busy('#vf-send', async () => { if (!await refresh()) throw new Error('انتهت الجلسة، سجّل الدخول من جديد'); await sendVerify(); msg('انرسلت، شوف بريدك'); });
       busy('#vf-ok', async () => { await refresh(); verified() ? end(true) : msg('بعده ما متأكد. اضغط الرابط اللي بالرسالة أول'); });
-      if (later) $('#vf-later').onclick = () => end(true);
       $('#vf-own').onclick = () => end(false);
     });
   }
@@ -1172,8 +1190,9 @@ const Cloud = (() => {
     const emails = teamEmails(), mine = (Store.data.subs || []).length > 0 && !Store.data.demo, sig = JSON.stringify([emails, mine]);
     if (sig === accessSig) return;
     const base = `projects/${cfg.projectId}/databases/(default)/documents`;
-    const cur = await getJSON(`${DB()}/${TP()}/access/members`).catch(() => null);
-    const before = (cur?.fields?.emails?.arrayValue?.values || []).map(v => v.stringValue);
+    const cur = await getDoc(TP() + '/access/members');
+    if (cur.status !== 200 && cur.status !== 404) return; // ما انقرت القائمة الحالية: نعيد بالمزامنة الجاية
+    const before = (cur.f?.emails?.arrayValue?.values || []).map(v => v.stringValue);
     const writes = [{ update: { name: `${base}/${TP()}/access/members`, fields: { emails: { arrayValue: { values: emails.map(e => ({ stringValue: e })) } } } } }];
     const r = await req(DB() + ':commit', { writes });
     if (!r.ok) return;
@@ -2368,7 +2387,7 @@ const More = (() => {
             ${item('userStats', 'stats', 'c6', 'الإحصائيات', '<div class="sub">أداء الموظف بالأرقام</div>')}
             ${Store.can('team') ? item('editUser', 'user', 'c1', 'تعديل الحساب', '') : ''}</div>`;
         }).join('')}
-        <div class="note">حتى يشتغل الموظف وياك: يسوي حساب بالتطبيق بإيميله أول، وبعدها أنت تضيفه هنا بنفس الإيميل. بعدها يسجّل خروج ودخول، يأكد إيميله من رسالة توصله، ويشوف بياناتك حسب صلاحياته. تعطيل أو حذف الموظف يقطع دخوله.</div>`
+        <div class="note">حتى يشتغل الموظف وياك: يسوي حساب بالتطبيق بإيميله أول، وبعدها أنت تضيفه هنا بنفس الإيميل. بعدها يسجّل خروج ودخول ويشوف بياناتك حسب صلاحياته. تعطيل أو حذف الموظف يقطع دخوله.</div>`
     }),
     look: () => ({
       title: 'الألوان والمظهر', top: back,
