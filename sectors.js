@@ -221,7 +221,7 @@ async function mikrotikStations(ip, users, passes) {
 // ---------- الريبوت ----------
 // التطبيق يحط الطلب بمجموعة rebootq، وهنا ينسحب وينفذ مرة وحدة بس، وتنكتب النتيجة بمجموعة reboots
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const REBOOT_POLL = 10000, REBOOT_MAX_AGE = 120000;
+const REBOOT_POLL = 30000, REBOOT_MAX_AGE = 120000;
 const T = { down: +process.env.T_DOWN || 60000, back: +process.env.T_BACK || 300000, step: +process.env.T_STEP || 3000 };
 const unreachable = e => /timeout|EHOSTUNREACH|ECONNREFUSED|ENETUNREACH|ECONNRESET|EPROTO|socket hang up|SSL/i.test(e.message);
 const pickList = (...a) => [...new Set(a.flat())];
@@ -395,6 +395,15 @@ async function readSector(d) {
   if (brand === 'mikrotik') return mt();
   try { return await mt(); } catch (e) { if (/باسورد/.test(e.message)) throw e; return ubnt(); }
 }
+// الحفظ: فوراً إذا السكتر وقع أو رجع، وبعد 4 دقائق إذا تغيّر المتصلين، وإلا كل 10 دقائق (حتى ما تخلص حصة Firebase)
+const saved = new Map();
+function due(it, now = Date.now()) {
+  const o = saved.get(it.id); if (!o || o.ok !== it.ok || o.error !== it.error) return true;
+  const age = now - o.ts + 5000; if (age >= 10 * 60000) return true;
+  if (age < 4 * 60000) return false;
+  const old = new Map(o.list.map(c => [c.mac || c.ip, c.signal]));
+  return old.size !== it.list.length || it.list.some(c => !old.has(c.mac || c.ip) || Math.abs((old.get(c.mac || c.ip) ?? 0) - (c.signal ?? 0)) >= 6);
+}
 async function cycle() {
   await load();
   if (!histLoaded) { for (const s of await readCollection('stations')) if (Array.isArray(s.hist)) hist.set(s.id, s.hist); histLoaded = true; }
@@ -407,7 +416,9 @@ async function cycle() {
     out.push(item);
     log(item.ok ? '✓' : '✗', d.name, d.ip, item.ok ? `${item.list.length} متصل` : item.error);
   }
-  await writeDocs('stations', out);
+  const save = out.filter(x => due(x));
+  await writeDocs('stations', save);
+  for (const x of save) saved.set(x.id, x);
 }
 async function main() {
   log('قارئ السكترات — كل دقيقتين، والريبوت جاهز');
@@ -418,4 +429,4 @@ async function main() {
   }
 }
 if (require.main === module) main();
-module.exports = { airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots };
+module.exports = { due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots };

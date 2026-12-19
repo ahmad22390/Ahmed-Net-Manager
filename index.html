@@ -535,7 +535,14 @@ const Store = (() => {
   const sees = p => perms(user())[p] >= 1;
   const priceOf = s => s.price || data.prices?.[s.plan] || 0;
   // قراءة النانو التي يرسلها برنامج قارئ النانو (id = id المشترك)
-  const nano = s => { const n = (data.nano || []).find(n => n.id === s.id) || null; return window.PhoneReader ? PhoneReader.nano(s.id, n) : n; };
+  let nanoIdx = new Map(), nanoSig = [];
+  const nanoOf = id => {
+    const a = data.nano || [], sig = [a, a.length, a[a.length - 1]?.id], build = () => { nanoIdx = new Map(a.map((n, k) => [n.id, k])); nanoSig = sig; };
+    if (sig.some((v, k) => v !== nanoSig[k])) build();
+    let i = nanoIdx.get(id); if (i != null && a[i]?.id !== id) { build(); i = nanoIdx.get(id); }
+    return i == null ? null : a[i];
+  };
+  const nano = s => { const n = nanoOf(s.id); return window.PhoneReader ? PhoneReader.nano(s.id, n) : n; };
   // سرعة الكيبل: من النانو إن وجدت، وإلا المكتوبة يدوياً. الكيبل المفصول = 0
   const lanOf = s => { const n = nano(s); return n && n.ok ? (n.plugged === false ? 0 : n.lan ?? s.lan) : s.lan; };
   const sub = id => data.subs.find(s => s.id === id);
@@ -1514,7 +1521,7 @@ const Cloud = (() => {
       updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }).catch(() => null);
     return !!r?.ok;
   }
-  // طلب ريبوت: ينحط بالطابور، والسيرفر ياخذه خلال 10 ثواني وينفذه مرة وحدة
+  // طلب ريبوت: ينحط بالطابور، والسيرفر ياخذه خلال 30 ثانية وينفذه مرة وحدة
   async function reboot(item) {
     if (!active) throw new Error('سجّل الدخول للقاعدة أولاً');
     const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('reboots', item.id), fields: {
@@ -1599,6 +1606,9 @@ const Subscribers = (() => {
   };
   const short = r => r.d > 0 ? `${r.d} يوم` : r.h != null ? `${r.h} ساعة` : r.state === 'none' ? '…' : r.text;
 
+  // نرسم أول 50 ونكمّل مع النزول، حتى ما تثقل الصفحة عند اللي عنده آلاف
+  const STEP = 50;
+  let shown = STEP, shownFor = '', watcher = null;
   function rows() {
     const q = Logic.digits(query).trim().toLowerCase();
     if (!FILTERS[filter]) filter = 'all';
@@ -1607,7 +1617,8 @@ const Subscribers = (() => {
       .filter(s => !q || [s.name, s.username, s.phone, s.ip, s.nanoIp].some(v => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => (a.expiry || Infinity) - (b.expiry || Infinity));
     if (!list.length) return `<p class="sub">${Store.data.subs.length ? 'لا توجد نتائج مطابقة' : 'لا يوجد مشتركون. أضف مشتركاً أو استورد جدولاً.'}</p>`;
-    return list.map(s => {
+    const key = [q, filter, panel].join('|'); if (key !== shownFor) { shownFor = key; shown = STEP; }
+    return list.slice(0, shown).map(s => {
       const r = Logic.remaining(s.expiry);
       const quick = Store.can('money') && s.panel && (r.state === 'expired' || (r.d != null && r.d <= 3)) && More.sasCfg(s);
       const exp = r.state === 'expired', frac = exp ? 1 : r.d != null ? Math.max(.04, Math.min(1, r.d / 30)) : 0;
@@ -1626,8 +1637,15 @@ const Subscribers = (() => {
         </div>
         ${quick ? `<button class="mini-act sc-act" data-act="sasActivate" data-id="${s.id}">⚡ تفعيل</button>` : ''}
       </div>`;
-    }).join('');
+    }).join('') + (list.length > shown ? `<button class="wide" id="rows-more" data-act="moreRows">عرض المزيد (${list.length - shown})</button>` : '');
   }
+  function watchMore() {
+    watcher?.disconnect(); watcher = null;
+    const b = $('#rows-more'); if (!b || !window.IntersectionObserver) return;
+    watcher = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) actions.moreRows(); }, { rootMargin: '900px' });
+    watcher.observe(b);
+  }
+  actions.moreRows = () => { shown += STEP; const el = $('#rows'); if (el) { el.innerHTML = rows(); watchMore(); } };
 
   function render() {
     const seg = (act, ic, label, on) => `<button data-act="${act}" class="${on ? 'on' : ''}" aria-label="${label}" title="${label}">${icon(ic)}</button>`;
@@ -1644,7 +1662,7 @@ const Subscribers = (() => {
           `<button class="${k === filter ? 'on' : ''}" data-act="filter" data-id="${k}">${t} (${Store.data.subs.filter(f).length})</button>`).join('')}</div>` : ''}
         <div id="rows">${rows()}</div>
         <button class="fab" data-act="search">${icon('search')} بحث</button>`,
-      after: () => $('#search')?.addEventListener('input', e => { query = e.target.value; $('#rows').innerHTML = rows(); })
+      after: () => { watchMore(); $('#search')?.addEventListener('input', e => { query = e.target.value; $('#rows').innerHTML = rows(); watchMore(); }); }
     };
   }
 

@@ -70,26 +70,59 @@ const sasPanels = async () => (await readCollection('panels')).filter(p => p.typ
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // دورة وحدة: يجيب من كل لوحة، يدمج بنفس طريقة التطبيق، ويحفظ المشتركين اللي تغيّروا بس
+// نسخة المشتركين تبقى بالذاكرة: ما نقرا من القاعدة إلا المشترك اللي تغيّر بساس، وقراءة كاملة مرة بالساعة
+const FULL = 60 * 60000, STAMP = 14 * 60000;
+let cache = null, cacheAt = 0;
+async function readSubs(ids) { // null إذا واحد منهم انحذف
+  const t = await tenant(), base = `projects/${APP.projectId}/databases/(default)/documents/${t}/docs/`, out = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await get(`${ROOT}:batchGet`, { method: 'POST', headers: await auth(), body: JSON.stringify({ documents: ids.slice(i, i + 100).map(id => base + ('subs__' + id).replace(/\//g, '_')) }) });
+    const res = await r.json().catch(() => null);
+    if (!r.ok || !Array.isArray(res)) throw new Error('Firebase قراءة: ' + (res?.error?.message || r.status));
+    for (const x of res) {
+      if (x.missing || x.found?.fields?.deleted?.booleanValue) return null;
+      if (x.found) { const s = JSON.parse(x.found.fields.data.stringValue); out.set(s.id, s); }
+    }
+  }
+  return ids.every(id => out.has(id)) ? out : null;
+}
 async function syncOnce() {
   await loadCode();
   const secrets = readSecrets(), panels = await sasPanels();
   if (!panels.length) return log('ماكو لوحة ساس مربوطة بالتطبيق');
-  let subs = await readCollection('subs');
-  const before = new Map(subs.map(s => [s.id, JSON.stringify(s)])), done = [];
+  const got = [];
   for (const p of panels) {
     const sec = secrets[p.id];
     if (!sec?.password) { log('✗', p.name, '— ماكو باسورد. شغّل: azo-sas-setup'); continue; }
     try {
-      const rows = (await Sas.fetchUsers({ url: p.url, user: p.user, password: sec.password, aesKey: sec.aesKey }))
-        .map(Logic.normalize).map(r => ({ ...r, panel: p.name }));
-      const r = Logic.merge(subs, rows, { useDebt: !!p.useDebt, newId });
-      subs = r.list; p.lastSync = Date.now(); done.push(p);
-      log('✓', p.name, `— ${rows.length} مشترك، ${r.added.length} جديد، ${r.updated} محدّث`);
+      got.push({ p, rows: (await Sas.fetchUsers({ url: p.url, user: p.user, password: sec.password, aesKey: sec.aesKey }))
+        .map(Logic.normalize).map(r => ({ ...r, panel: p.name })) });
     } catch (e) { log('✗', p.name, '—', e.message); }
   }
-  const changed = subs.filter(s => before.get(s.id) !== JSON.stringify(s));
-  if (changed.length) await writeDocs('subs', changed);
-  if (done.length) await writeDocs('panels', done);
+  if (!got.length) return;
+  const apply = base => {
+    const before = new Map(base.map(s => [s.id, JSON.stringify(s)])), info = []; let subs = base, added = 0;
+    for (const { p, rows } of got) { const r = Logic.merge(subs, rows, { useDebt: !!p.useDebt, newId }); subs = r.list; added += r.added.length; info.push([p.name, rows.length, r.added.length, r.updated]); }
+    return { subs, added, info, changed: subs.filter(s => before.get(s.id) !== JSON.stringify(s)) };
+  };
+  const full = async () => { const base = await readCollection('subs'); cacheAt = Date.now(); return apply(base); };
+  let res;
+  if (!cache || Date.now() - cacheAt > FULL) res = await full();
+  else {
+    res = apply(cache);
+    // مشترك جديد أو محذوف، أو تغيّر أغلبهم: قراءة كاملة حتى ما يتكرر أحد ولا يرجع محذوف
+    if (res.added || res.changed.length > cache.length / 2) res = await full();
+    else if (res.changed.length) {
+      const fresh = await readSubs(res.changed.map(s => s.id));
+      res = fresh ? apply(cache.map(s => fresh.get(s.id) || s)) : await full();
+    }
+  }
+  cache = null; // إذا فشل الحفظ نقرا من جديد بالدورة الجاية
+  if (res.changed.length) await writeDocs('subs', res.changed);
+  cache = res.subs;
+  for (const [n, all, a, u] of res.info) log('✓', n, `— ${all} مشترك، ${a} جديد، ${u} محدّث`);
+  const stamp = got.map(g => g.p).filter(p => Date.now() - (p.lastSync || 0) > STAMP);
+  if (stamp.length) await writeDocs('panels', stamp.map(p => ({ ...p, lastSync: Date.now() })));
 }
 
 // إعداد مرة وحدة: يطلب باسورد كل لوحة ساس ويجرّبه، وينحفظ على السيرفر بس
@@ -125,4 +158,5 @@ async function main() {
     await new Promise(r => setTimeout(r, EVERY));
   }
 }
-main().catch(e => { console.log(e.message); process.exit(1); });
+if (require.main === module) main().catch(e => { console.log(e.message); process.exit(1); });
+module.exports = { syncOnce };
