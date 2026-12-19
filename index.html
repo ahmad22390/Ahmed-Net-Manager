@@ -180,6 +180,8 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 [data-theme="dark"] .badge{background:var(--soft)}
 [data-theme="dark"] .row{border-color:var(--line)}
 [data-theme="dark"] .note{border-color:var(--line);background:rgba(255,255,255,.02)}
+:root .note.ok{color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+:root .note.bad{color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 [data-theme="dark"] .sheet{background:radial-gradient(700px 400px at 110% -10%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 60%),var(--bg)}
 [data-theme="dark"] #modal{background:rgba(0,0,0,.65);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 [data-theme="dark"] #toast{background:rgba(24,32,42,.95);color:var(--fg);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -864,7 +866,7 @@ const Store = (() => {
       const c = (res.data || []).find(x => !x.used_at && !x.user_details && x.pin);
       if (c) return c;
     }
-    throw new Error('ماكو كارت غير مستخدم بهذي السلسلة');
+    throw Object.assign(new Error('ماكو كارت غير مستخدم بهذي السلسلة'), { noCard: true });
   }
   // تفعيل ببطاقة: يا PIN مكتوب، يا أول كارت غير مستخدم من السلسلة المختارة
   async function activateCard(cfg, { username, series, pin, moneyCollected, userPrice, comment, tid }) {
@@ -1743,27 +1745,38 @@ const Subscribers = (() => {
     UI.modal('تفعيل ' + s.name, '<p class="sub">⏳ يجيب الكروت من ساس…</p>');
     let info;
     try { info = await Sas.cardSeries(cfg, s.username); } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تفعيل ' + s.name, `<p class="bad">${esc(e.message)}</p>`); }
-    const tid = Sas.guid(), price = Store.priceOf(s) || info.list[0]?.value || 0;
-    const opts = info.list.map(x => [x.series, `${x.profile || 'أي باقة'} · ${Store.iqd(x.value)} · باقي ${x.left}${x.profileId == info.profileId ? ' ✓' : ''}`]);
+    // الكارت يجي وحده: سلاسل نفس باقة المشترك، الأقدم أول، وبدون المنتهية. كارت باقة ثانية ما ينختار إلا بيده
+    const plan = info.user.plan || s.plan || '-', live = x => { const e = x.expiration && Logic.parseDate(x.expiration); return !e || e > Date.now(); };
+    const mine = info.list.filter(x => info.profileId != null && x.profileId == info.profileId && live(x)).reverse();
+    const left = mine.reduce((n, x) => n + x.left, 0);
+    const tid = Sas.guid(), price = Store.priceOf(s) || mine[0]?.value || 0;
+    const opts = [['', mine.length ? 'تلقائي حسب الباقة' : 'اختار الكارت'], ...info.list.map(x => [x.series, `\u2068${x.profile || 'أي باقة'}\u2069 · ${Store.iqd(x.value)} · باقي ${x.left}`])];
     form('تفعيل ' + s.name + ' بكارت', `
       <div class="list">
         <div class="row"><span class="grow sub">اليوزر</span><span dir="ltr">${esc(s.username)}</span></div>
-        <div class="row"><span class="grow sub">الباقة</span><b>${esc(info.user.plan || s.plan || '-')}</b></div>
+        <div class="row"><span class="grow sub">الباقة</span><b><bdi>${esc(plan)}</bdi></b></div>
         <div class="row"><span class="grow sub">الانتهاء الحالي</span><span dir="ltr">${esc(info.user.expiry || '-')}</span></div>
       </div>
-      ${opts.length ? UI.select('series', 'الكارت من سلسلة (ياخذ أول كارت غير مستخدم)', opts, opts[0][0])
-        : '<div class="note bad">ماكو كروت غير مستخدمة عندك. اشترِ كروت من ساس، أو الصق رقم كارت تحت.</div>'}
-      ${field('pin', 'أو الصق رقم كارت (PIN) بنفسك', '', 'text', 'dir="ltr" inputmode="numeric" autocomplete="off"')}
+      ${mine.length ? `<div class="note ok">✓ الكارت جاهز: <b><bdi>${esc(plan)}</bdi></b> · ${Store.iqd(mine[0].value)} · باقي عندك ${left}</div>`
+        : `<div class="note bad">ماكو كارت لباقة <b><bdi>${esc(plan)}</bdi></b>. اشترِ كارت من ساس وارجع، أو اختار كارت ثاني تحت.</div>`}
+      <details style="margin-block:10px"><summary class="sub">كارت ثاني أو رقم PIN</summary>
+        ${info.list.length ? UI.select('series', 'الكارت', opts, '') : ''}
+        ${field('pin', 'الصق رقم كارت (PIN)', '', 'text', 'dir="ltr" inputmode="numeric" autocomplete="off"')}</details>
       ${field('price', 'سعر المشترك (د.ع)', price, 'text', 'inputmode="numeric"')}
       <label class="row" style="border:0;padding-inline:0"><span class="grow"><b>استلمت الفلوس</b><div class="sub">إذا تطفيها، المبلغ ينحسب دين على المشترك</div></span>
         <input class="switch" type="checkbox" name="paid" checked></label>
       ${field('comment', 'ملاحظة (اختياري)', '')}`,
       async v => {
         const userPrice = num(v.price), paid = !!v.paid, pin = String(v.pin || '').replace(/\s+/g, '');
-        if (!pin && !v.series) return 'اختار سلسلة كروت أو الصق رقم كارت';
+        const from = pin ? [''] : v.series ? [v.series] : mine.map(x => x.series);
+        if (!from.length) return 'ماكو كارت لهذي الباقة. اختار كارت ثاني أو الصق رقم PIN';
         busy(true, '⏳ يفعّل…');
         try {
-          const r = await Sas.activateCard(cfg, { username: s.username, series: v.series, pin, moneyCollected: paid, userPrice, comment: v.comment, tid });
+          let r;
+          for (const [i, series] of from.entries()) {
+            try { r = await Sas.activateCard(cfg, { username: s.username, series, pin, moneyCollected: paid, userPrice, comment: v.comment, tid }); break; }
+            catch (e) { if (!e.noCard || i === from.length - 1) throw e; } // السلسلة خلصت قبل لا ينرسل أي تفعيل: جرّب اللي بعدها
+          }
           const row = Logic.normalize(r.row);
           Store.sasDone(id, 'activate', { expiry: row.expiry, plan: row.plan, price: userPrice, paid: paid ? userPrice : 0, note: 'كارت ' + (r.serial ? 'تسلسل ' + r.serial : '****' + String(r.pin).slice(-4)) });
           UI.toast('✓ تم التفعيل بالكارت');
