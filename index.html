@@ -1444,9 +1444,11 @@ const Cloud = (() => {
       const [acc, lic] = await Promise.all([all('accounts'), all('licenses')]), L = new Map(lic.map(d => [d.name.split('/').pop(), d.fields || {}]));
       return acc.map(d => { const id = d.name.split('/').pop(), f = d.fields || {}, l = L.get(id);
         return { id, email: txt(f.email), name: txt(f.name), phone: txt(f.phone), subs: +(f.subs?.integerValue || 0), devices: +(f.devices?.integerValue || 0), created: ms(f.created), seen: ms(f.seen),
-          until: l ? ms(l.until) : ms(f.created) + TRIAL, kind: l ? (l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid') : 'trial' }; });
+          until: l ? ms(l.until) : ms(f.created) + TRIAL, kind: l ? (l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid') : 'trial', hidden: !!l?.hidden?.booleanValue }; });
     },
     async set(id, until, stopped) { const r = await put('licenses/' + id, { until: { at: new Date(until).toISOString() }, stopped, admin: false }); if (!r.ok) throw await fail(r, 'ما انحفظ الاشتراك'); },
+    // إخفاء من القائمة بس: نفس المدة ونفس الحالة، وبيانات الوكيل ودخوله ما يتغيّر بيها شي
+    async hide(a, hidden) { const r = await put('licenses/' + a.id, { until: { at: new Date(a.until).toISOString() }, stopped: a.kind === 'stopped', admin: false, hidden }); if (!r.ok) throw await fail(r, 'ما انحفظ'); },
     async contact(phone) { const r = await put('config/main', { phone }); if (!r.ok) throw await fail(r, 'ما انحفظ الرقم'); contact = phone; }
   };
 
@@ -2121,13 +2123,16 @@ const Plan = (() => {
     return mailRow() + `<div class="row"><span class="grow">الاشتراك<div class="sub">${p.kind === 'verify' ? 'ينتظر تأكيد الإيميل' : Cloud.expired() ? 'منتهي' : `${p.kind === 'trial' ? 'تجربة' : 'فعّال'} لحد ${date(p.until)}`}</div></span></div>
       ${Cloud.seesSecrets() ? `<div class="row"><span class="grow">رقم واتساب مالتك<div class="sub" dir="ltr" style="text-align:end">${esc(p.phone || '-')}</div></span><button data-act="planPhone">تعديل</button></div>` : ''}`; };
 
-  let list = null, err = '', busy = false, find = '';
+  let list = null, err = '', busy = false, find = '', showHidden = false;
+  const at = t => t ? `${date(t)} ${new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '-';
   async function load() { if (busy) return; busy = true; err = ''; try { list = await Cloud.admin.list(); } catch (e) { err = e.message; } busy = false; if (UI.$('#modal').hidden) App.render(); }
   const state = a => a.kind === 'stopped' ? ['موقوف', 'bad', 0] : !(a.until > Date.now()) ? ['منتهي', 'bad', 1] : a.kind === 'trial' ? ['تجربة', 'warn', 2] : ['مشترك', 'ok', 3];
   function page(back) {
     if (!Cloud.isAdmin()) return { title: 'الوكلاء', top: back, html: '<p class="sub">هذه الصفحة لمدير التطبيق بس</p>' };
     if (!list && !err) load();
-    const all = (list || []).filter(a => a.kind !== 'admin').sort((a, b) => a.until - b.until), count = i => all.filter(a => state(a)[2] === i).length;
+    const known = (list || []).filter(a => a.kind !== 'admin').sort((a, b) => a.until - b.until), hid = known.filter(a => a.hidden), all = known.filter(a => !a.hidden);
+    if (!hid.length) showHidden = false;
+    const same = a => known.filter(x => x.email.toLowerCase() === a.email.toLowerCase()).length > 1, count = i => all.filter(a => state(a)[2] === i).length;
     const kpi = (t, v, c) => `<div class="kpi"><span class="sub">${t}</span><b class="${c}">${v}</b></div>`;
     return { title: 'الوكلاء', top: back + '<button data-act="agReload">تحديث</button>',
       html: `${err ? `<div class="note bad">${esc(err)}</div>` : ''}
@@ -2135,11 +2140,13 @@ const Plan = (() => {
         <div class="list"><div class="row"><span class="grow">رقم واتساب للتفعيل<div class="sub">يطلع للوكيل لما يقرب اشتراكه ينتهي: <bdi dir="ltr">${esc(Cloud.contact() || 'ما محدد')}</bdi></div></span><button data-act="agContact">تعديل</button></div></div>
         ${all.length > 5 ? `<input class="dv-q" id="agq" type="search" value="${esc(find)}" placeholder="ابحث عن وكيل" aria-label="ابحث عن وكيل">` : ''}
         ${!list && !err ? '<p class="sub">جاري التحميل…</p>' : list && !all.length ? '<p class="sub">ماكو وكلاء بعد. يطلعون هنا لما يسوون حساب ويفتحون التطبيق.</p>' : ''}
-        ${all.map(a => { const [t, c] = state(a), wa = a.phone && UI.whatsapp(a.phone, ''), live = a.until > Date.now() && a.kind !== 'stopped';
+        ${(showHidden ? [...all, ...hid] : all).map(a => { const [t, c] = state(a), wa = a.phone && UI.whatsapp(a.phone, ''), live = a.until > Date.now() && a.kind !== 'stopped';
           return `<div class="card ag" data-q="${esc([a.name, a.email, a.phone].join(' ').toLowerCase())}"><div class="row" style="padding:0;border:0"><span class="grow"><b>${esc(a.name || a.email)}</b><div class="sub"><bdi dir="ltr">${esc(a.email)}</bdi></div>${a.phone ? `<div class="sub"><bdi dir="ltr">${esc(a.phone)}</bdi></div>` : ''}</span><span class="chip ${c}">${t}</span></div>
-            <div class="sub" style="margin:8px 0">${live ? `باقي ${days(left(a.until))}، لحد ${date(a.until)}` : `انتهى ${date(a.until)}`}<br>${a.subs} مشترك، ${a.devices} جهاز. آخر دخول ${date(a.seen)}</div>
+            <div class="sub" style="margin:8px 0">${live ? `باقي ${days(left(a.until))}، لحد ${date(a.until)}` : `انتهى ${date(a.until)}`}<br>${a.subs} مشترك، ${a.devices} جهاز. آخر دخول ${at(a.seen)}<br>فتح الحساب ${at(a.created)}</div>
+            ${same(a) ? '<div class="note warn">هذا الإيميل مكرر بأكثر من حساب</div>' : ''}
             <div class="actions"><button class="primary" data-act="agMonth" data-id="${esc(a.id)}">تفعيل شهر</button><button data-act="agDays" data-id="${esc(a.id)}">أيام</button>
-              ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}${live ? `<button class="danger" data-act="agStop" data-id="${esc(a.id)}">إيقاف</button>` : ''}</div></div>`; }).join('')}`,
+              ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}${live ? `<button class="danger" data-act="agStop" data-id="${esc(a.id)}">إيقاف</button>` : ''}<button data-act="agHide" data-id="${esc(a.id)}">${a.hidden ? 'رجّعه للقائمة' : 'إخفاء'}</button></div></div>`; }).join('')}
+        ${hid.length ? `<button class="wide" data-act="agHidden">${showHidden ? 'إخفاء المخفيين' : `عرض المخفيين (${hid.length})`}</button>` : ''}`,
       after: () => { const q = UI.$('#agq'), go = () => document.querySelectorAll('.ag').forEach(x => (x.hidden = !x.dataset.q.includes(find.trim().toLowerCase()))); if (q) { q.oninput = () => { find = q.value; go(); }; go(); } } };
   }
   const get = id => list.find(a => a.id === id);
@@ -2153,6 +2160,9 @@ const Plan = (() => {
       const n = Logic.toNumber(v.days); if (!Number.isInteger(n) || n < 1 || n > 400) return 'من 1 إلى 400 يوم';
       try { await extend(id, n); } catch (e) { return e.message; } }, 'تفعيل'),
     agStop: id => UI.confirmBox(`إيقاف ${get(id).name || get(id).email} هسه؟ يصير عرض فقط، وتروح الأيام الباقية. بياناته ما تنمسح.`, () => { Cloud.admin.set(id, Date.now(), true).then(load, e => UI.toast(e.message)); }),
+    agHidden: () => { showHidden = !showHidden; App.render(); },
+    agHide: id => { const a = get(id), go = () => { Cloud.admin.hide(a, !a.hidden).then(load, e => UI.toast(e.message)); };
+      a.hidden ? go() : UI.confirmBox(`إخفاء ${a.name || a.email} (${a.subs} مشترك، فتح الحساب ${at(a.created)}) من القائمة؟ اشتراكه وبياناته تبقى مثل ما هي، وتكدر ترجّعه.`, go); },
     agContact: () => form('رقم واتساب للتفعيل', field('phone', 'الرقم', Cloud.contact(), 'tel', 'dir="ltr"'), async v => {
       const p = Logic.digits(v.phone).trim(); if (p && !UI.whatsapp(p, '')) return 'اكتب رقم صحيح'; try { await Cloud.admin.contact(p); } catch (e) { return e.message; } }),
     planPhone: () => form('رقم واتساب مالتك', field('phone', 'الرقم', Cloud.plan()?.phone || '', 'tel', 'dir="ltr"'), async v => {
