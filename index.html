@@ -215,6 +215,11 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .chip.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,transparent)}.chip.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 13%,transparent)}
 .chip.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 13%,transparent)}.chip.off{color:var(--mute)}
 .chip .led{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.sc{flex-wrap:wrap}
+.sc-info{flex:1 1 100%;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:7px;font-size:max(10px,calc(13px*var(--fs)));color:var(--mute)}
+.sc-l{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.sc-l>span{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.sc-l b{color:var(--fg);font-weight:600;overflow-wrap:anywhere}.sc-l .i{width:17px;height:17px;flex:none}
+.sc-l .ok{color:var(--ok)}.sc-l .warn{color:var(--warn)}.sc-l .bad{color:var(--bad)}
 .sc-act{position:absolute;bottom:10px;inset-inline-end:10px}
 [data-theme="dark"] .sc{background:linear-gradient(135deg,rgba(255,255,255,.05),rgba(255,255,255,.01)),var(--card);box-shadow:0 12px 30px rgba(0,0,0,.38)}
 [data-theme="dark"] .sc:active{transform:scale(.99)}
@@ -395,7 +400,8 @@ window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectI
     ip: ['ip', 'العنوان'],
     nanoIp: ['ip النانو', 'النانو', 'نانو', 'nano', 'nano ip', 'nanoip', 'cpe', 'cpe ip'],
     manager: ['المدير', 'manager', 'parent', 'owner'],
-    online: ['الاتصال', 'الحالة', 'online', 'status']
+    online: ['الاتصال', 'الحالة', 'online', 'status'],
+    since: []
   };
   const ORDER = ['name', 'username', 'phone', 'plan', 'price', 'expiry', 'debt'];
 
@@ -407,7 +413,7 @@ window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectI
       let v = raw[k];
       if (v === undefined || v === null || String(v).trim() === '') continue;
       if (k === 'price' || k === 'debt') v = toNumber(v);
-      else if (k === 'expiry') v = typeof v === 'number' ? v : parseDate(v);
+      else if (k === 'expiry' || k === 'since') v = typeof v === 'number' ? v : parseDate(v);
       else if (k === 'online') v = typeof v === 'boolean' ? v : /^(متصل|online|true|1)$/i.test(String(v).trim());
       else v = digits(v).trim();
       if (v !== null) r[k] = v;
@@ -448,6 +454,7 @@ window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectI
         let changed = false;
         for (const [f, v] of Object.entries(row)) {
           if (f === 'debt' && !useDebt) continue;
+          if (f === 'since' && old.since && Math.abs(v - old.since) < 10 * 60000) continue; // نفس الجلسة، ما يحتاج حفظ جديد
           if (old[f] !== v) { old[f] = v; changed = true; }
         }
         changed ? res.updated++ : res.skipped++;
@@ -880,6 +887,16 @@ const Store = (() => {
     return toRow(await findUser(sx, username));
   }
 
+  // وقت بداية الجلسة من صف المتصلين: تاريخ البداية، وإلا مدة الجلسة بالثواني
+  const startOf = o => {
+    const t = String(o.acctstarttime || o.acct_start_time || o.start_time || '').trim(), now = Date.now();
+    const x = t.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/);
+    const at = !x ? 0 : /(Z|[+-]\d\d:?\d\d)$/.test(t) ? Date.parse(t) : new Date(+x[1], x[2] - 1, +x[3], +x[4], +x[5], +(x[6] || 0)).getTime();
+    if (at > 0 && at <= now + 5 * 60000) return Math.min(at, now);
+    const sec = Number(o.acctsessiontime || o.session_time);
+    return sec > 0 ? now - sec * 1000 : null;
+  };
+
   async function fetchUsers(cfg) {
     const sx = await session(cfg), post = (p, d) => sx.post(p, d), token = true;
     const rows = [];
@@ -891,7 +908,7 @@ const Store = (() => {
     }
     // IP الجلسة للمتصلين الآن (المشتركون بدون IP ثابت). لو فشل لا يوقف المزامنة
     try {
-      const ips = new Map();
+      const ips = new Map(), starts = new Map();
       for (let page = 1, last = 1; page <= last && page <= 100; page++) {
         const res = await post('index/online', { page, count: 500, sortBy: 'username', direction: 'asc', search: '' }, token);
         if (!Array.isArray(res.data)) break;
@@ -899,11 +916,14 @@ const Store = (() => {
         for (const o of res.data) {
           const ip = o.framedipaddress || o.framed_ip_address || o.framedip || o.ip_address || o.ipaddress || '';
           if (o.username && ip) ips.set(String(o.username).toLowerCase(), ip);
+          const from = o.username && startOf(o); if (from) starts.set(String(o.username).toLowerCase(), from);
         }
       }
       for (const r of rows) {
         const ip = ips.get(String(r.username || '').toLowerCase());
         if (ip) { r.online = true; if (!r.ip) r.ip = ip; }
+        const from = starts.get(String(r.username || '').toLowerCase());
+        if (from) r.since = from;
       }
     } catch {}
     return rows;
@@ -938,6 +958,7 @@ const UI = (() => {
     copy: 'M9 9h10v10H9zM5 15V5h10', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M16 14v4M14 16h4', pen: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
     wifi: 'M2 9a15 15 0 0 1 20 0M5 12.500a10 10 0 0 1 14 0M8.500 16a5 5 0 0 1 7 0M12 19.500h.01', wallet: 'M4 7h14v12H4zM4 7l11-3v3M14 12h4v3h-4z',
     antenna: 'M12 11v10M8 21h8M12 9.500h.01M8.500 12.500a5 5 0 0 1 0-7M15.500 5.500a5 5 0 0 1 0 7M5.500 15a9 9 0 0 1 0-12M18.500 3a9 9 0 0 1 0 12', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z',
+    box: 'M3 5h18v4H3zM5 9v11h14V9M10 13h4', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', lan: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
     router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M12 14V9M8 6a6 6 0 0 1 8 0'
   };
   // موجات البث: الشكل المميز للتطبيق، تطلع من زاوية البطاقة
@@ -1631,6 +1652,11 @@ const Subscribers = (() => {
   };
   const short = r => r.d > 0 ? `${r.d} يوم` : r.h != null ? `${r.h} ساعة` : r.state === 'none' ? '…' : r.text;
 
+  const two = n => String(n).padStart(2, '0');
+  const stamp = t => { const d = new Date(t); return `${d.getFullYear()}/${two(d.getMonth() + 1)}/${two(d.getDate())} · ${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const ago = t => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+    return [d ? (d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? d + ' أيام' : d + ' يوم') : '', h ? h + 'س' : '', m % 60 || m < 60 ? m % 60 + 'د' : ''].filter(Boolean).join(' '); };
+
   // نرسم أول 50 ونكمّل مع النزول، حتى ما تثقل الصفحة عند اللي عنده آلاف
   const STEP = 50;
   let shown = STEP, shownFor = '', watcher = null;
@@ -1649,17 +1675,26 @@ const Subscribers = (() => {
       const exp = r.state === 'expired', frac = exp ? 1 : r.d != null ? Math.max(.04, Math.min(1, r.d / 30)) : 0;
       const ringCls = exp ? 'bad' : r.d != null && r.d <= 3 ? 'warn' : 'ok', C = 2 * Math.PI * 21;
       const n = Store.nano(s), lan = Store.lanOf(s);
-      const nanoChip = !n && lan == null ? '' : n && !n.ok ? `<span class="chip bad">${/باسورد/.test(n.error || '') ? 'باسورد النانو غلط' : 'النانو لا يستجيب'}</span>`
-        : `${n?.signal != null ? `<span class="chip ${n.signal >= -65 ? 'ok' : n.signal >= -75 ? 'warn' : 'bad'}" dir="ltr">📶 ${n.signal} dBm</span>` : ''}${lan != null ? `<span class="chip ${lan <= 10 ? 'bad' : ''}" dir="ltr">LAN ${lan}</span>` : ''}`;
+      const nanoChip = n && !n.ok ? `<span class="chip bad">${/باسورد/.test(n.error || '') ? 'باسورد النانو غلط' : 'النانو لا يستجيب'}</span>` : '';
+      const price = Store.priceOf(s), sig = n?.ok ? n.signal : null, from = s.online && s.since ? ago(s.since) : '';
+      const line = [
+        s.plan || price ? `<span>${icon('box')}${s.plan ? `<b dir="auto">${esc(s.plan)}</b>` : ''}${s.plan && price ? '<i>·</i>' : ''}${price ? `<span>${Store.iqd(price)}</span>` : ''}</span>` : '',
+        sig != null ? `<span class="${sig >= -65 ? 'ok' : sig >= -75 ? 'warn' : 'bad'}">${icon('wifi')}<span dir="ltr">${sig} dBm</span></span>` : '',
+        lan != null && lan !== '' ? `<span class="${lan <= 10 ? 'bad' : lan < 100 ? 'warn' : 'ok'}">${icon('lan')}${+lan ? `<span dir="ltr">${lan >= 1000 ? lan / 1000 + ' Gbps' : lan + ' Mbps'}</span>` : 'الكيبل مفصول'}</span>` : ''
+      ].join('');
+      const info = (line ? `<div class="sc-l">${line}</div>` : '')
+        + (s.expiry ? `<div class="sc-l"><span>${icon('cal')}${exp ? 'انتهى' : 'ينتهي'} <b dir="ltr">${stamp(s.expiry)}</b></span></div>` : '')
+        + (from ? `<div class="sc-l"><span class="ok">${icon('clock')}متصل منذ ${from}</span></div>` : '');
       return `<div class="sc tap" tabindex="0" role="button" data-act="open" data-id="${s.id}">
         <div class="sc-ring ${ringCls}"><svg viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="21"/><circle class="v" cx="25" cy="25" r="21" stroke-dasharray="${frac * C} ${C}"/></svg>
           <div>${exp ? '<b class="x">منتهي</b>' : r.d > 0 ? `<b>${r.d}</b><small>يوم</small>` : r.h != null ? `<b>${r.h}</b><small>ساعة</small>` : '<b>…</b>'}</div></div>
         <div class="grow sc-body">
           <div class="sc-top"><b>${esc(s.name)}</b>${s.telegram ? `<span class="sc-tg" title="تيليجرام مربوط">${icon('send')}</span>` : ''}</div>
-          <div class="sc-sub" dir="auto">${esc(s.username || s.manager || '')}${s.plan ? ` · ${esc(s.plan)}` : ''}</div>
+          <div class="sc-sub"><bdi>${esc(s.username || s.manager || '')}</bdi></div>
           <div class="sc-chips"><span class="chip ${s.online ? 'ok' : 'off'}"><i class="led"></i>${s.online ? 'متصل' : 'غير متصل'}</span>
             ${s.debt > 0 ? `<span class="chip bad">دين ${Store.iqd(s.debt)}</span>` : s.debt < 0 ? `<span class="chip ok">رصيد ${Store.iqd(-s.debt)}</span>` : ''}${nanoChip}</div>
         </div>
+        ${info ? `<div class="sc-info">${info}</div>` : ''}
         ${quick ? `<button class="mini-act sc-act" data-act="sasActivate" data-id="${s.id}">⚡ تفعيل</button>` : ''}
       </div>`;
     }).join('') + (list.length > shown ? `<button class="wide" id="rows-more" data-act="moreRows">عرض المزيد (${list.length - shown})</button>` : '');
