@@ -2643,6 +2643,7 @@ const More = (() => {
     account: () => ({
       title: 'حسابي', top: back,
       html: `<div class="list"><div class="row"><span class="ico c1">${icon('user')}</span><span class="grow"><b>${esc(Store.user().name)}</b><div class="sub">${Store.ROLES[Store.user().role].label}</div></span></div>
+        ${Cloud.isActive() ? `<div class="row"><span class="grow">الإيميل<div class="sub" dir="ltr" style="text-align:right">${esc(Cloud.email())}</div></span><button class="danger" data-act="cloudOut">تسجيل خروج</button></div>` : ''}
         <div class="row"><span class="grow">الوضع الليلي</span><button data-act="theme">تبديل</button></div>${Plan.row()}</div>
         ${Store.data.team.length > 1 && !Cloud.isActive() ? `<h2>تبديل الحساب</h2><div class="list">${Store.data.team.filter(u => !u.off && u.id !== Store.user().id).map(u =>
           `<div class="row"><span class="grow">${esc(u.name)}</span><button data-act="switchUser" data-id="${u.id}">دخول</button></div>`).join('')}</div>` : ''}`
