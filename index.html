@@ -1435,6 +1435,13 @@ const Cloud = (() => {
     if (r.ok) sentCounts = sig;
   }
   const expired = () => !!plan && plan.kind !== 'admin' && !(plan.until > Date.now());
+  // واتساب الوكيل: يعطي إذن لسيرفر أزو نت يرسل رسائله (الوكيل ما عنده قارئ نانو)
+  async function hubLink() {
+    if (!session || isAdmin()) return;
+    if (!owner()) throw new Error('بس صاحب الحساب يكدر يربط الواتساب');
+    const r = await put('wahub/' + session.uid, { refresh: session.refreshToken, email: session.email, at: { at: new Date().toISOString() } });
+    if (!r.ok) throw await fail(r, 'ما انربط بالسيرفر');
+  }
   // إشعار مدير التطبيق: يطلع مرة وحدة لكل إشعار، وإذا قديم أكثر من 10 أيام ما يطلع
   function showNotice() {
     if (!notice?.id || !notice.text || read('isp-notice') === notice.id || Date.now() - (notice.at || 0) > 10 * 86400e3) return;
@@ -1651,7 +1658,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { hubLink, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2972,10 +2979,11 @@ const More = (() => {
       }, 'إرسال'),
     waLink: () => form('ربط واتساب', field('phone', 'رقم الواتساب اللي يرسل للمشتركين', Store.data.waPhone || '', 'tel', 'placeholder="07701234567"') +
       '<div class="note">بعد الحفظ، خلال دقيقة يطلع هنا <b>كود ربط</b>. افتح واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك» واكتب الكود.<br>⚠️ الأحسن رقم ثاني مو رقمك الأساسي.</div>',
-      v => {
+      async v => {
         if (!UI.whatsapp(v.phone, 'x')) return 'اكتب الرقم بشكل صحيح';
+        if (Cloud.isActive() && !Cloud.isAdmin()) { try { await Cloud.hubLink(); } catch (e) { return e.message; } }
         Store.data.waPhone = Logic.digits(v.phone).trim(); (Store.data.channels ||= { wa: true, tg: true }).wa = true; Store.save();
-        UI.toast('انرسل للقارئ، انتظر كود الربط هنا');
+        UI.toast('انرسل للسيرفر، انتظر كود الربط هنا (دقيقتين تقريباً)');
       }, 'حفظ وطلب الكود'),
     sendLimits: () => form('حدود الإرسال',
       field('per', 'عدد رسائل الواتساب بالساعة', Store.data.waPerHour ?? 20, 'number', 'min="1" max="200"') +

@@ -1,0 +1,263 @@
+'use strict';
+// واتساب الوكلاء: خدمة وحدة على السيرفر ترسل رسائل الواتساب لكل وكيل ربط رقمه من التطبيق.
+// الوكيل يضغط «ربط واتساب» بتطبيقه → ينحفظ إذنه بـ wahub/{uid} → هنا نفتح جلسة واتساب لرقمه ونرسل تنبيهات مشتركيه.
+// صاحب التطبيق (حساب config.json) ما يدخل هنا: رسائله يرسلها قارئ النانو مالته.
+process.env.TZ = process.env.TZ || 'Asia/Baghdad';
+const fs = require('fs'), path = require('path');
+const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
+const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
+const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
+const VERSION = 'hub-1.0';
+const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
+const AUTH_DIR = path.join(__dirname, 'auth');
+const MAX = +process.env.WA_HUB_MAX || 8; // حد الجلسات حتى ما تخلص ذاكرة السيرفر
+const H = 3600000;
+const log = (...a) => console.log(new Date().toLocaleTimeString('en-GB'), ...a);
+const get = (u, init = {}) => fetch(u, { signal: AbortSignal.timeout(60000), ...init });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const waNumber = phone => {
+  let n = String(phone || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
+  if (/^07\d{9}$/.test(n)) n = '964' + n.slice(1); else if (/^7\d{9}$/.test(n)) n = '964' + n;
+  return /^\d{11,15}$/.test(n) ? n : '';
+};
+
+// ---------- حساب صاحب التطبيق: بس حتى نقرا قائمة الوكلاء اللي ربطوا ----------
+let admin = null;
+async function adminToken() {
+  if (admin && admin.exp - 120000 > Date.now()) return admin.token;
+  const r = await get(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${APP.apiKey}`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cfg.email, password: cfg.password, returnSecureToken: true }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('دخول المدير: ' + (j.error?.message || r.status));
+  admin = { token: j.idToken, uid: j.localId, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
+  return admin.token;
+}
+async function listLinks() {
+  const out = []; let page = '';
+  do {
+    const r = await get(`${ROOT}/wahub?pageSize=300${page ? '&pageToken=' + encodeURIComponent(page) : ''}`, { headers: { Authorization: 'Bearer ' + await adminToken() } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error('قائمة الوكلاء: ' + (j?.error?.message || r.status) + (r.status === 403 ? ' (القواعد الجديدة بعدها ما منشورة بـ Firebase)' : ''));
+    for (const d of j.documents || []) out.push({ uid: d.name.split('/').pop(), refresh: d.fields?.refresh?.stringValue || '', email: d.fields?.email?.stringValue || '' });
+    page = j.nextPageToken || '';
+  } while (page);
+  return out.filter(x => x.refresh);
+}
+
+// ---------- مكتبة الواتساب (مرة وحدة للكل) ----------
+let LIB = null, WA_VERSION;
+async function lib() {
+  if (LIB) return LIB;
+  const B = await import('@whiskeysockets/baileys');
+  LIB = B.default?.default ? B.default : B;
+  try { WA_VERSION = (await Promise.race([LIB.fetchLatestBaileysVersion(), sleep(8000).then(() => { throw 0; })])).version; } catch {}
+  return LIB;
+}
+let logger; try { logger = require('pino')({ level: 'silent' }); } catch {}
+
+// ---------- وكيل واحد ----------
+class Agent {
+  constructor({ uid, refresh, email }) {
+    Object.assign(this, { uid, refresh, email, tp: 'tenants/' + uid, ses: null, stopped: false });
+    this.status = { tg: { state: 'off' }, wa: { state: 'off' }, net: null, queue: 0 };
+    this.waPhone = ''; this.wa = null; this.ready = false; this.gen = 0; this.subs = new Map(); this.subsAt = 0;
+    this.dir = path.join(AUTH_DIR, uid.replace(/[^\w-]/g, '_'));
+    this.name = email || uid.slice(0, 6);
+  }
+  log(...a) { log('[' + this.name + ']', ...a); }
+  async token() {
+    if (this.ses && this.ses.exp - 120000 > Date.now()) return this.ses.token;
+    const r = await get(`https://securetoken.googleapis.com/v1/token?key=${APP.apiKey}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(this.refresh) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error('دخول الوكيل انتهى (' + (j.error?.message || r.status) + ')، لازم يربط من جديد'); e.auth = true; throw e; }
+    this.ses = { token: j.id_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 };
+    if (j.refresh_token) this.refresh = j.refresh_token;
+    return this.ses.token;
+  }
+  async fb(part, body) {
+    const r = await get(`${ROOT}/${this.tp}${part}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await this.token() }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error('Firebase: ' + (j?.error?.message || r.status));
+    return j;
+  }
+  async getDoc(name) {
+    const r = await get(`${ROOT}/${this.tp}/docs/${name}`, { headers: { Authorization: 'Bearer ' + await this.token() } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.fields) return null;
+    try { return JSON.parse(j.fields.data.stringValue); } catch { return null; }
+  }
+  async readCollection(name) {
+    const res = await this.fb(':runQuery', { structuredQuery: { from: [{ collectionId: 'docs' }],
+      where: { fieldFilter: { field: { fieldPath: 'collection' }, op: 'EQUAL', value: { stringValue: name } } } } });
+    const out = [];
+    for (const x of res) { const f = x.document?.fields; if (!f || f.deleted?.booleanValue) continue; try { out.push(JSON.parse(f.data.stringValue)); } catch {} }
+    return out;
+  }
+  async writeDoc(col, id, data) {
+    const r = await get(`https://firestore.googleapis.com/v1/${BASE}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await this.token() },
+      body: JSON.stringify({ writes: [{ update: { name: `${BASE}/${this.tp}/docs/${(col + '__' + id).replace(/\//g, '_')}`, fields: {
+        collection: { stringValue: col }, id: { stringValue: id }, data: { stringValue: JSON.stringify(data) }, deleted: { booleanValue: false } } },
+        updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }) });
+    if (!r.ok) throw new Error('Firebase حفظ: ' + r.status);
+  }
+  async changedSince(since) {
+    const res = await this.fb(':runQuery', { structuredQuery: { from: [{ collectionId: 'docs' }], limit: 500,
+      orderBy: [{ field: { fieldPath: 'updated_at' }, direction: 'ASCENDING' }],
+      where: { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN', value: { timestampValue: since } } } } });
+    return res.filter(x => x.document).map(x => { const f = x.document.fields; let data = {}; try { data = JSON.parse(f.data.stringValue); } catch {}
+      return { collection: f.collection?.stringValue, id: f.id?.stringValue, data, deleted: !!f.deleted?.booleanValue, at: f.updated_at?.timestampValue }; });
+  }
+  async sub(id) {
+    if (!this.subs.size || Date.now() - this.subsAt > 30 * 60000 || (id && !this.subs.has(id))) {
+      this.subs.clear(); for (const s of await this.readCollection('subs')) this.subs.set(s.id, s); this.subsAt = Date.now();
+    }
+    return this.subs.get(id);
+  }
+  // حالة الواتساب تطلع بصفحة «التنبيهات التلقائية» عند الوكيل
+  async push() { try { await this.writeDoc('meta', 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue }); } catch {} }
+  set(k, v) { this.status[k] = v; clearTimeout(this.st); this.st = setTimeout(() => this.push(), 500); }
+
+  // ---------- واتساب ----------
+  async waStart() {
+    const gen = ++this.gen;
+    this.log('واتساب: يبدي للرقم ' + this.waPhone);
+    this.set('wa', { state: 'connecting', phone: this.waPhone });
+    let L; try { L = await lib(); } catch (e) { this.log('✗ مكتبة الواتساب:', e.message); this.set('wa', { state: 'missing' }); return; }
+    const makeWASocket = L.default || L.makeWASocket, { useMultiFileAuthState, DisconnectReason } = L;
+    const connect = async () => {
+      if (gen !== this.gen || this.stopped) return;
+      fs.mkdirSync(this.dir, { recursive: true });
+      const { state, saveCreds } = await useMultiFileAuthState(this.dir);
+      const wa = this.wa = makeWASocket({ auth: state, printQRInTerminal: false, logger, browser: ['Ubuntu', 'Chrome', '20.0.04'], ...(WA_VERSION ? { version: WA_VERSION } : {}) });
+      wa.ev.on('creds.update', () => saveCreds().catch(() => {}));
+      wa.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+        if (gen !== this.gen) return;
+        if (connection === 'open') { this.ready = true; this.log('✓ واتساب متصل'); this.set('wa', { state: 'connected', phone: this.waPhone }); }
+        if (connection === 'close') {
+          this.ready = false;
+          const code = lastDisconnect?.error?.output?.statusCode;
+          if (code === DisconnectReason?.loggedOut) { this.log('✗ انفصل الربط، يطلب كود جديد'); fs.rmSync(this.dir, { recursive: true, force: true }); this.set('wa', { state: 'loggedout' }); setTimeout(connect, 5000); return; }
+          this.set('wa', { state: 'reconnecting', error: String(code || lastDisconnect?.error?.message || '') });
+          setTimeout(connect, code === 405 || code === 403 ? 60000 : 10000);
+        }
+      });
+      if (!state.creds.registered) {
+        const num = waNumber(this.waPhone);
+        if (!num) { this.set('wa', { state: 'error', error: 'الرقم غير صحيح' }); this.gen++; try { wa.end(); } catch {} return; }
+        setTimeout(async () => {
+          if (gen !== this.gen) return;
+          try { const code = await wa.requestPairingCode(num); this.log('كود الربط طلع'); this.set('wa', { state: 'pairing', code, phone: this.waPhone }); }
+          catch (e) { this.set('wa', { state: 'error', error: 'كود الربط: ' + e.message }); }
+        }, 3000);
+      }
+    };
+    await connect();
+  }
+  waStop(wipe) {
+    this.gen++; this.ready = false;
+    try { this.wa?.ev?.removeAllListeners?.(); } catch {} try { this.wa?.end?.(); } catch {}
+    this.wa = null;
+    if (wipe) fs.rmSync(this.dir, { recursive: true, force: true });
+  }
+  async waSend(phone, text) {
+    if (!this.ready) throw new Error('واتساب غير متصل');
+    const n = waNumber(phone); if (!n) throw new Error('رقم الهاتف ناقص');
+    let jid = n + '@s.whatsapp.net';
+    try { const [r] = (await this.wa.onWhatsApp(jid)) || []; if (r && r.exists === false) throw Object.assign(new Error('هذا الرقم ما عنده واتساب'), { noWa: true }); if (r?.jid) jid = r.jid; }
+    catch (e) { if (e.noWa) throw e; }
+    await this.wa.sendMessage(jid, { text });
+    await sleep(2500 + Math.random() * 3000);
+  }
+  applyPhone(settings) {
+    const ph = String(settings.waPhone || '').trim();
+    const ok = waNumber(ph) && (settings.channels?.wa !== false);
+    if (!ok) { if (this.waPhone) { this.waPhone = ''; this.waStop(false); this.set('wa', { state: 'off' }); } return; }
+    if (ph === this.waPhone) return;
+    const first = !this.waPhone; this.waPhone = ph;
+    if (!first) this.waStop(true); // رقم جديد: ربط جديد
+    this.waStart();
+  }
+
+  // ---------- الإرسال: نفس طريقة قارئ النانو، بس واتساب ----------
+  async run() {
+    const startedAt = Date.now();
+    let since = new Date(Date.now() - 15 * 60000).toISOString(), settings = {};
+    for (;;) { // أول قراءة: إذا فشلت نعيد بعد دقيقة
+      if (this.stopped) return;
+      try { settings = await this.getDoc('settings__main') || {}; break; }
+      catch (e) { this.log(e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); } await sleep(60000); }
+    }
+    this.applyPhone(settings);
+    let beat = 0, logoutDone = 0;
+    const pend = new Map(), sent = [];
+    const fresh = a => (a.sendNow && a.sendNow > Date.now() - 48 * H) || (settings.autoSend && a.subId && a.ts >= Math.min(startedAt - 15 * 60000, Date.now() - 24 * H));
+    try { for (const a of await this.readCollection('alerts')) if (a.status === 'pending' && fresh(a)) pend.set(a.id, a); } catch {}
+    const quiet = () => {
+      const f = +(settings.quietFrom ?? 22), t = +(settings.quietTo ?? 9), h = new Date().getHours();
+      if (f === t) return false; return f > t ? h >= f || h < t : h >= f && h < t;
+    };
+    while (!this.stopped) {
+      try {
+        const rows = await this.changedSince(since);
+        if (rows.length) since = rows[rows.length - 1].at;
+        for (const r of rows) {
+          if (r.collection === 'settings' && r.id === 'main') { settings = r.data; this.applyPhone(settings); }
+          if (r.collection === 'alerts') { if (!r.deleted && r.data.status === 'pending' && fresh(r.data)) pend.set(r.id, r.data); else pend.delete(r.id); }
+        }
+        if (settings.waLogout && settings.waLogout > (logoutDone || startedAt)) {
+          logoutDone = settings.waLogout; this.log('فصل الحساب من التطبيق');
+          if (this.ready) { try { await this.wa.logout(); } catch {} } else { this.waStop(true); if (this.waPhone) this.waStart(); }
+        }
+        if (Date.now() - beat > 60000) { beat = Date.now(); this.push(); }
+        const perHour = Math.max(1, +settings.waPerHour || 20);
+        while (sent.length && sent[0] < Date.now() - H) sent.shift();
+        for (const a of [...pend.values()].sort((x, y) => (x.sendNow || x.ts || 0) - (y.sendNow || y.ts || 0))) {
+          const test = !a.subId || (a.force && a.force > Date.now() - 2 * H);
+          if (!test && quiet()) continue;
+          const s = a.subId ? await this.sub(a.subId) : null, phone = a.phone || s?.phone;
+          const waOn = this.waPhone && settings.channels?.wa !== false;
+          if (waOn && phone && !test && sent.length >= perHour) continue;
+          if (waOn && phone && !this.ready) continue; // ينتظر الاتصال
+          try {
+            if (!phone) throw new Error('لا يوجد رقم هاتف');
+            if (!waOn) throw new Error(settings.channels?.wa === false ? 'قناة واتساب متوقفة' : 'واتساب غير مفعّل');
+            await this.waSend(phone, a.text); if (!test) sent.push(Date.now());
+            Object.assign(a, { status: 'sent', error: '', via: 'واتساب', sentAt: Date.now() }); this.log('📤', a.name);
+          } catch (e) { Object.assign(a, { status: 'failed', error: e.message }); this.log('✗', a.name, e.message); }
+          pend.delete(a.id);
+          await this.writeDoc('alerts', a.id, a);
+        }
+        if (this.status.queue !== pend.size) { this.status.queue = pend.size; this.push(); }
+      } catch (e) { this.log('الإرسال:', e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); await sleep(5 * 60000); } }
+      await sleep(30000);
+    }
+  }
+  stop() { this.stopped = true; this.waStop(false); }
+}
+
+// ---------- المدير: يتابع منو ربط ومنو شال الربط ----------
+const agents = new Map();
+async function refreshList() {
+  await adminToken();
+  const links = (await listLinks()).filter(l => l.uid !== admin.uid);
+  const want = new Map(links.slice(0, MAX).map(l => [l.uid, l]));
+  if (links.length > MAX) log(`⚠️ ${links.length} وكيل ربط، شغّلنا أول ${MAX} بس (حد الذاكرة)`);
+  for (const [uid, a] of agents) if (!want.has(uid)) { a.log('شال الربط، نوقف'); a.stop(); agents.delete(uid); }
+  for (const [uid, l] of want) {
+    const a = agents.get(uid);
+    if (a) { if (l.refresh !== a.refresh) { a.refresh = l.refresh; a.ses = null; } continue; }
+    const n = new Agent(l); agents.set(uid, n); n.log('وكيل جديد'); n.run().catch(e => n.log('توقف:', e.message));
+  }
+}
+async function main() {
+  log(`واتساب الوكلاء ${VERSION}`);
+  fs.mkdirSync(AUTH_DIR, { recursive: true });
+  for (;;) {
+    try { await refreshList(); } catch (e) { log('خطأ:', e.message); }
+    await sleep(2 * 60000);
+  }
+}
+if (require.main === module) main();
+module.exports = { waNumber };

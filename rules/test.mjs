@@ -61,4 +61,9 @@ await t('admin stops A', yes(setDoc(doc(boss, 'licenses/agA'), { until: D(-0.01)
 await t('stopped: no write', no(w(a, 'agA')));
 await t('A cannot delete license', no(deleteDoc(doc(a, 'licenses/agA'))));
 await t('admin contact + agent reads it', yes(setDoc(doc(boss, 'config/main'), { phone: '07700000000' }).then(() => getDoc(doc(a, 'config/main')))));
+await t('agent links whatsapp hub', yes(setDoc(doc(a, 'wahub/agA'), { refresh: 'r', email: 'a@x.iq' })));
+await t('agent cannot link for another', no(setDoc(doc(a, 'wahub/agB'), { refresh: 'r' })));
+await t('other agent cannot read hub link', no(getDoc(doc(b, 'wahub/agA'))));
+await t('admin lists hub links', yes(getDocs(collection(boss, 'wahub'))));
+await t('agent unlinks', yes(deleteDoc(doc(a, 'wahub/agA'))));
 console.log(n, 'passed'); await env.cleanup(); process.exit();
