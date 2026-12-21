@@ -6,8 +6,8 @@ D=/root/wa-hub
 RAW=https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/main
 mkdir -p "$D" && cd "$D"
 echo "⏳ ينزّل الملف…"
-curl -fsSL "$RAW/wa-hub.js" -o wa-hub.js.new
-node --check wa-hub.js.new && mv wa-hub.js.new wa-hub.js
+curl -fsSL "$RAW/wa-hub.js" -o wa-hub.new.js
+node --check wa-hub.new.js && mv wa-hub.new.js wa-hub.js
 if [ ! -d node_modules/@whiskeysockets/baileys ]; then
   echo "⏳ يثبّت مكتبة الواتساب (دقيقة أو دقيقتين)…"
   [ -f package.json ] || echo '{"name":"wa-hub","private":true}' > package.json
