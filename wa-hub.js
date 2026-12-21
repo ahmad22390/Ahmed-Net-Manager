@@ -1,6 +1,7 @@
 'use strict';
 // واتساب الوكلاء: خدمة وحدة على السيرفر ترسل رسائل الواتساب لكل وكيل ربط رقمه من التطبيق.
-// الوكيل يضغط «ربط واتساب» بتطبيقه → ينحفظ إذنه بـ wahub/{uid} → هنا نفتح جلسة واتساب لرقمه ونرسل تنبيهات مشتركيه.
+// الوكيل يضغط «ربط واتساب» بتطبيقه → تطبيقه يضيف إيميل السيرفر لقائمة المسموح لهم بمساحته (مثل موظف، بدون دعوة)
+// → هنا نفتح جلسة واتساب لرقمه ونرسل تنبيهات مشتركيه. إذا طفّى الواتساب، ينشال الإذن وحده.
 // صاحب التطبيق (حساب config.json) ما يدخل هنا: رسائله يرسلها قارئ النانو مالته.
 process.env.TZ = process.env.TZ || 'Asia/Baghdad';
 const fs = require('fs'), path = require('path');
@@ -33,16 +34,30 @@ async function adminToken() {
   admin = { token: j.idToken, uid: j.localId, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
   return admin.token;
 }
-async function listLinks() {
+async function listAccounts() {
   const out = []; let page = '';
   do {
-    const r = await get(`${ROOT}/wahub?pageSize=300${page ? '&pageToken=' + encodeURIComponent(page) : ''}`, { headers: { Authorization: 'Bearer ' + await adminToken() } });
+    const r = await get(`${ROOT}/accounts?pageSize=300${page ? '&pageToken=' + encodeURIComponent(page) : ''}`, { headers: { Authorization: 'Bearer ' + await adminToken() } });
     const j = await r.json().catch(() => null);
-    if (!r.ok) throw new Error('قائمة الوكلاء: ' + (j?.error?.message || r.status) + (r.status === 403 ? ' (القواعد الجديدة بعدها ما منشورة بـ Firebase)' : ''));
-    for (const d of j.documents || []) out.push({ uid: d.name.split('/').pop(), refresh: d.fields?.refresh?.stringValue || '', email: d.fields?.email?.stringValue || '' });
+    if (!r.ok) throw new Error('قائمة الوكلاء: ' + (j?.error?.message || r.status));
+    for (const d of j.documents || []) out.push({ uid: d.name.split('/').pop(), email: d.fields?.email?.stringValue || '' });
     page = j.nextPageToken || '';
   } while (page);
-  return out.filter(x => x.refresh);
+  return out;
+}
+// السيرفر يعلن إيميله حتى تطبيقات الوكلاء تعرف شنو تضيف (config/main: المدير بس يكتب، الكل يقرا)
+async function announce() {
+  await adminToken();
+  const r = await get(`${ROOT}/config/main?updateMask.fieldPaths=hub`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin.token },
+    body: JSON.stringify({ fields: { hub: { stringValue: cfg.email.toLowerCase() } } }) });
+  if (!r.ok) log('✗ ما انكتب إيميل السيرفر: ' + r.status);
+}
+// يقرا إعدادات الوكيل: null = ما معطي إذن (أو ما مفعّل الواتساب)
+async function settingsOf(uid) {
+  const r = await get(`${ROOT}/tenants/${uid}/docs/settings__main`, { headers: { Authorization: 'Bearer ' + await adminToken() } });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  try { return JSON.parse(j.fields.data.stringValue); } catch { return null; }
 }
 
 // ---------- مكتبة الواتساب (مرة وحدة للكل) ----------
@@ -58,24 +73,15 @@ let logger; try { logger = require('pino')({ level: 'silent' }); } catch {}
 
 // ---------- وكيل واحد ----------
 class Agent {
-  constructor({ uid, refresh, email }) {
-    Object.assign(this, { uid, refresh, email, tp: 'tenants/' + uid, ses: null, stopped: false });
+  constructor({ uid, email }) {
+    Object.assign(this, { uid, email, tp: 'tenants/' + uid, stopped: false });
     this.status = { tg: { state: 'off' }, wa: { state: 'off' }, net: null, queue: 0 };
     this.waPhone = ''; this.wa = null; this.ready = false; this.gen = 0; this.subs = new Map(); this.subsAt = 0;
     this.dir = path.join(AUTH_DIR, uid.replace(/[^\w-]/g, '_'));
     this.name = email || uid.slice(0, 6);
   }
   log(...a) { log('[' + this.name + ']', ...a); }
-  async token() {
-    if (this.ses && this.ses.exp - 120000 > Date.now()) return this.ses.token;
-    const r = await get(`https://securetoken.googleapis.com/v1/token?key=${APP.apiKey}`, { method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(this.refresh) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error('دخول الوكيل انتهى (' + (j.error?.message || r.status) + ')، لازم يربط من جديد'); e.auth = true; throw e; }
-    this.ses = { token: j.id_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 };
-    if (j.refresh_token) this.refresh = j.refresh_token;
-    return this.ses.token;
-  }
+  token() { return adminToken(); }
   async fb(part, body) {
     const r = await get(`${ROOT}/${this.tp}${part}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await this.token() }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => null);
@@ -241,19 +247,22 @@ class Agent {
 const agents = new Map();
 async function refreshList() {
   await adminToken();
-  const links = (await listLinks()).filter(l => l.uid !== admin.uid);
-  const want = new Map(links.slice(0, MAX).map(l => [l.uid, l]));
-  if (links.length > MAX) log(`⚠️ ${links.length} وكيل ربط، شغّلنا أول ${MAX} بس (حد الذاكرة)`);
-  for (const [uid, a] of agents) if (!want.has(uid)) { a.log('شال الربط، نوقف'); a.stop(); agents.delete(uid); }
+  const want = new Map();
+  for (const a of await listAccounts()) {
+    if (a.uid === admin.uid || want.size >= MAX) continue;
+    const st = await settingsOf(a.uid).catch(() => null);
+    if (st && waNumber(st.waPhone) && st.channels?.wa !== false) want.set(a.uid, a);
+  }
+  for (const [uid, a] of agents) if (!want.has(uid)) { a.log('طفّى الواتساب أو شال الإذن، نوقف'); a.stop(); agents.delete(uid); }
   for (const [uid, l] of want) {
-    const a = agents.get(uid);
-    if (a) { if (l.refresh !== a.refresh) { a.refresh = l.refresh; a.ses = null; } continue; }
+    if (agents.has(uid)) continue;
     const n = new Agent(l); agents.set(uid, n); n.log('وكيل جديد'); n.run().catch(e => n.log('توقف:', e.message));
   }
 }
 async function main() {
   log(`واتساب الوكلاء ${VERSION}`);
   fs.mkdirSync(AUTH_DIR, { recursive: true });
+  await announce().catch(e => log(e.message));
   for (;;) {
     try { await refreshList(); } catch (e) { log('خطأ:', e.message); }
     await sleep(2 * 60000);

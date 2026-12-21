@@ -47,11 +47,6 @@ service cloud.firestore {
       allow get: if admin() || owner(t) || member(t);
       allow list, write: if admin();
     }
-    // واتساب الوكلاء: الوكيل يعطي إذن لسيرفر صاحب التطبيق يرسل رسائله (يقدر يشيله بأي وقت)
-    match /wahub/{t} {
-      allow read: if admin() || owner(t);
-      allow write: if owner(t);
-    }
     match /config/{id} {
       allow get: if signed();
       allow write: if admin();

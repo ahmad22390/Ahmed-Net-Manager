@@ -1274,18 +1274,21 @@ const Cloud = (() => {
     .map(u => u.login.trim().toLowerCase()).filter(e => e !== session.email.toLowerCase()))].sort();
   async function syncAccess() {
     if (!owner()) return;
-    const emails = teamEmails(), mine = (Store.data.subs || []).length > 0 && !Store.data.demo, sig = JSON.stringify([emails, mine]);
+    const emails = teamEmails(), mine = (Store.data.subs || []).length > 0 && !Store.data.demo;
+    // واتساب الوكيل: سيرفر أزو نت يدخل مثل موظف (بدون دعوة) حتى يرسل رسائله، وينشال لما يطفّي الواتساب
+    const d = Store.data, viaHub = hub && !isAdmin() && hub !== session.email.toLowerCase() && !!d.waPhone && d.channels?.wa !== false && !d.demo;
+    const members = viaHub ? [...new Set([...emails, hub])] : emails, sig = JSON.stringify([members, mine]);
     if (sig === accessSig) return;
     const base = `projects/${cfg.projectId}/databases/(default)/documents`;
     const cur = await getDoc(TP() + '/access/members');
     if (cur.status !== 200 && cur.status !== 404) return; // ما انقرت القائمة الحالية: نعيد بالمزامنة الجاية
     const before = (cur.f?.emails?.arrayValue?.values || []).map(v => v.stringValue);
-    const writes = [{ update: { name: `${base}/${TP()}/access/members`, fields: { emails: { arrayValue: { values: emails.map(e => ({ stringValue: e })) } } } } }];
+    const writes = [{ update: { name: `${base}/${TP()}/access/members`, fields: { emails: { arrayValue: { values: members.map(e => ({ stringValue: e })) } } } } }];
     const r = await req(DB() + ':commit', { writes });
     if (!r.ok) return;
     const self = session.email.toLowerCase(), put = e => ({ update: { name: `${base}/invites/${e}`, fields: { tenant: { stringValue: session.uid }, by: { stringValue: session.email } } } });
     // كل دعوة وحدها حتى وحدة مرفوضة ما توقف الباقي. وصاحب الشغل يحجز إيميله حتى ما أحد يحوّل حسابه أو سيرفره لمساحة ثانية
-    for (const w of [...(mine ? [put(self)] : []), ...emails.map(put), ...before.filter(e => !emails.includes(e) && e !== self).map(e => ({ delete: `${base}/invites/${e}` }))])
+    for (const w of [...(mine ? [put(self)] : []), ...emails.map(put), ...before.filter(e => !emails.includes(e) && e !== self && e !== hub).map(e => ({ delete: `${base}/invites/${e}` }))])
       await req(DB() + ':commit', { writes: [w] });
     accessSig = sig;
   }
@@ -1388,7 +1391,7 @@ const Cloud = (() => {
 
   // ---------- الاشتراك: accounts/{uid} يكتبه الوكيل، و licenses/{uid} يكتبه مدير التطبيق بس (القواعد تفرضه) ----------
   const TRIAL = 14 * 864e5, FAR = '2100-01-01T00:00:00Z';
-  let plan = null, contact = '', planAt = 0, notice = null;
+  let plan = null, contact = '', planAt = 0, notice = null, hub = '';
   const ms = f => f?.timestampValue ? Date.parse(f.timestampValue) : null, txt = f => f?.stringValue || '';
   const ref = path => `projects/${cfg.projectId}/databases/(default)/documents/${path}`;
   const str = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v && typeof v === 'object' ? { timestampValue: v.at } : { stringValue: String(v) }]));
@@ -1417,7 +1420,7 @@ const Cloud = (() => {
         else if (r.status === 403 && !verified() && !lic.f) { contact = txt(conf.f?.phone); plan = { until: 0, kind: 'verify' }; planAt = Date.now(); return; } // التجربة تبدي بعد تأكيد الإيميل
       }
       else if (mine && acc.f && Date.now() - (ms(acc.f.seen) || 0) > 6 * 3600e3) await put('accounts/' + t, info, { updateMask: { fieldPaths: Object.keys(info) }, ...stamp(['seen']) });
-      contact = txt(conf.f?.phone);
+      contact = txt(conf.f?.phone); hub = txt(conf.f?.hub).toLowerCase();
       const l = lic.f, a = acc.f;
       plan = l ? { until: ms(l.until), kind: l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid' } : a ? { until: ms(a.created) + TRIAL, kind: 'trial' } : null;
       if (plan && a) plan.phone = txt(a.phone);
@@ -1435,13 +1438,6 @@ const Cloud = (() => {
     if (r.ok) sentCounts = sig;
   }
   const expired = () => !!plan && plan.kind !== 'admin' && !(plan.until > Date.now());
-  // واتساب الوكيل: يعطي إذن لسيرفر أزو نت يرسل رسائله (الوكيل ما عنده قارئ نانو)
-  async function hubLink() {
-    if (!session || isAdmin()) return;
-    if (!owner()) throw new Error('بس صاحب الحساب يكدر يربط الواتساب');
-    const r = await put('wahub/' + session.uid, { refresh: session.refreshToken, email: session.email, at: { at: new Date().toISOString() } });
-    if (!r.ok) throw await fail(r, 'ما انربط بالسيرفر');
-  }
   // إشعار مدير التطبيق: يطلع مرة وحدة لكل إشعار، وإذا قديم أكثر من 10 أيام ما يطلع
   function showNotice() {
     if (!notice?.id || !notice.text || read('isp-notice') === notice.id || Date.now() - (notice.at || 0) > 10 * 86400e3) return;
@@ -1658,7 +1654,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { hubLink, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2981,7 +2977,6 @@ const More = (() => {
       '<div class="note">بعد الحفظ، خلال دقيقة يطلع هنا <b>كود ربط</b>. افتح واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك» واكتب الكود.<br>⚠️ الأحسن رقم ثاني مو رقمك الأساسي.</div>',
       async v => {
         if (!UI.whatsapp(v.phone, 'x')) return 'اكتب الرقم بشكل صحيح';
-        if (Cloud.isActive() && !Cloud.isAdmin()) { try { await Cloud.hubLink(); } catch (e) { return e.message; } }
         Store.data.waPhone = Logic.digits(v.phone).trim(); (Store.data.channels ||= { wa: true, tg: true }).wa = true; Store.save();
         UI.toast('انرسل للسيرفر، انتظر كود الربط هنا (دقيقتين تقريباً)');
       }, 'حفظ وطلب الكود'),
