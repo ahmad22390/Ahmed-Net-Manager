@@ -1388,7 +1388,7 @@ const Cloud = (() => {
 
   // ---------- الاشتراك: accounts/{uid} يكتبه الوكيل، و licenses/{uid} يكتبه مدير التطبيق بس (القواعد تفرضه) ----------
   const TRIAL = 14 * 864e5, FAR = '2100-01-01T00:00:00Z';
-  let plan = null, contact = '', planAt = 0;
+  let plan = null, contact = '', planAt = 0, notice = null;
   const ms = f => f?.timestampValue ? Date.parse(f.timestampValue) : null, txt = f => f?.stringValue || '';
   const ref = path => `projects/${cfg.projectId}/databases/(default)/documents/${path}`;
   const str = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v && typeof v === 'object' ? { timestampValue: v.at } : { stringValue: String(v) }]));
@@ -1401,7 +1401,8 @@ const Cloud = (() => {
   async function loadPlan() {
     const t = session.tenant || session.uid, mine = owner();
     try {
-      let [acc, lic, conf] = await Promise.all([getDoc('accounts/' + t), getDoc('licenses/' + t), getDoc('config/main')]);
+      let [acc, lic, conf, nt] = await Promise.all([getDoc('accounts/' + t), getDoc('licenses/' + t), getDoc('config/main'), getDoc('config/notice').catch(() => ({}))]);
+      if (nt.f) notice = { id: txt(nt.f.id), title: txt(nt.f.title), text: txt(nt.f.text), at: ms(nt.f.at) };
       if (acc.status === 403) { plan = null; return; } // القواعد الجديدة بعدها ما منشورة: ماكو اشتراكات
       if (mine && lic.status === 404) { // ينجح لمدير التطبيق بس
         const r = await put('licenses/' + t, { until: { at: FAR }, admin: true, stopped: false });
@@ -1434,6 +1435,13 @@ const Cloud = (() => {
     if (r.ok) sentCounts = sig;
   }
   const expired = () => !!plan && plan.kind !== 'admin' && !(plan.until > Date.now());
+  // إشعار مدير التطبيق: يطلع مرة وحدة لكل إشعار، وإذا قديم أكثر من 10 أيام ما يطلع
+  function showNotice() {
+    if (!notice?.id || !notice.text || read('isp-notice') === notice.id || Date.now() - (notice.at || 0) > 10 * 86400e3) return;
+    write('isp-notice', notice.id);
+    if (isAdmin()) return;
+    UI.modal(notice.title || 'إشعار', `<p style="white-space:pre-wrap;line-height:1.8">${UI.esc(notice.text)}</p><button class="primary wide" data-act="close">تمام</button>`);
+  }
   const isAdmin = () => plan?.kind === 'admin' && owner();
   const savePhone = async phone => { const r = await put('accounts/' + session.uid, { phone }, { updateMask: { fieldPaths: ['phone'] } }); if (!r.ok) throw await fail(r, 'ما انحفظ الرقم'); if (plan) plan.phone = phone; };
   const admin = {
@@ -1446,6 +1454,8 @@ const Cloud = (() => {
         return { id, email: txt(f.email), name: txt(f.name), phone: txt(f.phone), subs: +(f.subs?.integerValue || 0), devices: +(f.devices?.integerValue || 0), created: ms(f.created), seen: ms(f.seen),
           until: l ? ms(l.until) : ms(f.created) + TRIAL, kind: l ? (l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid') : 'trial', hidden: !!l?.hidden?.booleanValue }; });
     },
+    // إشعار لكل الوكلاء: يطلع داخل التطبيق، وبالتليفون للي عنده النسخة الجديدة
+    async notice(title, text) { const r = await put('config/notice', { id: Date.now().toString(36), title, text, at: { at: new Date().toISOString() } }); if (!r.ok) throw await fail(r, 'ما انرسل الإشعار'); },
     async set(id, until, stopped) { const r = await put('licenses/' + id, { until: { at: new Date(until).toISOString() }, stopped, admin: false }); if (!r.ok) throw await fail(r, 'ما انحفظ الاشتراك'); },
     // إخفاء من القائمة بس: نفس المدة ونفس الحالة، وبيانات الوكيل ودخوله ما يتغيّر بيها شي
     async hide(a, hidden) { const r = await put('licenses/' + a.id, { until: { at: new Date(a.until).toISOString() }, stopped: a.kind === 'stopped', admin: false, hidden }); if (!r.ok) throw await fail(r, 'ما انحفظ'); },
@@ -1476,7 +1486,7 @@ const Cloud = (() => {
     chain = chain.then(async () => {
       if (!active) return 0;
       try {
-        if (plan && plan.kind !== 'admin' && Date.now() - planAt > (expired() ? 60000 : 3600e3)) { const was = expired(); await loadPlan(); if (was !== expired() && UI.$('#modal').hidden) App.render(); }
+        if (plan && plan.kind !== 'admin' && Date.now() - planAt > (expired() ? 60000 : 3600e3)) { const was = expired(); await loadPlan(); if (UI.$('#modal').hidden) showNotice(); if (was !== expired() && UI.$('#modal').hidden) App.render(); }
         await pushNow();
         await syncAccess().catch(() => {});
         await reportCounts().catch(() => {});
@@ -1537,6 +1547,7 @@ const Cloud = (() => {
     // تطبيق الأندرويد: يراقب انتهاء الاشتراكات بالخلفية ويطلّع إشعار حتى لو التطبيق مسكّر
     try { window.AzoNative?.watch?.(JSON.stringify({ apiKey: cfg.apiKey, projectId: cfg.projectId, refreshToken: session.refreshToken, tenant: TP() })); } catch {}
     await loadPlan();
+    showNotice();
     accessSig = null;
     const cache = read('isp-fb-sync'), d0 = Store.data;
     if (cache && cache.tenant === TP() && cache.since && !d0.demo && (d0.team || []).some(u => (u.login || '').toLowerCase() === session.email.toLowerCase())) {
@@ -1640,7 +1651,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2139,7 +2150,8 @@ const Plan = (() => {
     return { title: 'الوكلاء', top: back + '<button data-act="agReload">تحديث</button>',
       html: `${err ? `<div class="note bad">${esc(err)}</div>` : ''}
         <div class="kpis">${kpi('مشترك', count(3), 'ok')}${kpi('تجربة', count(2), 'warn')}${kpi('منتهي', count(1), 'bad')}${kpi('موقوف', count(0), 'bad')}</div>
-        <div class="list"><div class="row"><span class="grow">رقم واتساب للتفعيل<div class="sub">يطلع للوكيل لما يقرب اشتراكه ينتهي: <bdi dir="ltr">${esc(Cloud.contact() || 'ما محدد')}</bdi></div></span><button data-act="agContact">تعديل</button></div></div>
+        <div class="list"><div class="row"><span class="grow">رقم واتساب للتفعيل<div class="sub">يطلع للوكيل لما يقرب اشتراكه ينتهي: <bdi dir="ltr">${esc(Cloud.contact() || 'ما محدد')}</bdi></div></span><button data-act="agContact">تعديل</button></div>
+          <div class="row"><span class="grow">إشعار لكل الوكلاء<div class="sub">${Cloud.notice()?.text ? 'آخر إشعار: ' + esc(Cloud.notice().title || '') + ' · ' + at(Cloud.notice().at) : 'يطلع بالتطبيق وبإشعارات التليفون'}</div></span><button class="primary" data-act="agNotice">إرسال</button></div></div>
         ${all.length > 5 ? `<input class="dv-q" id="agq" type="search" value="${esc(find)}" placeholder="ابحث عن وكيل" aria-label="ابحث عن وكيل">` : ''}
         ${!list && !err ? '<p class="sub">جاري التحميل…</p>' : list && !all.length ? '<p class="sub">ماكو وكلاء بعد. يطلعون هنا لما يسوون حساب ويفتحون التطبيق.</p>' : ''}
         ${(showHidden ? [...all, ...hid] : all).map(a => { const [t, c] = state(a), wa = a.phone && UI.whatsapp(a.phone, ''), live = a.until > Date.now() && a.kind !== 'stopped';
@@ -2165,6 +2177,9 @@ const Plan = (() => {
     agHidden: () => { showHidden = !showHidden; App.render(); },
     agHide: id => { const a = get(id), go = () => { Cloud.admin.hide(a, !a.hidden).then(load, e => UI.toast(e.message)); };
       a.hidden ? go() : UI.confirmBox(`إخفاء ${a.name || a.email} (${a.subs} مشترك، فتح الحساب ${at(a.created)}) من القائمة؟ اشتراكه وبياناته تبقى مثل ما هي، وتكدر ترجّعه.`, go); },
+    agNotice: () => form('إشعار لكل الوكلاء', field('title', 'العنوان', 'تحديث جديد') + `<label>الرسالة<textarea name="text" rows="5" placeholder="اكتب الرسالة"></textarea></label>`, async v => {
+      const title = String(v.title || '').trim().slice(0, 60), text = String(v.text || '').trim().slice(0, 800);
+      if (!text) return 'اكتب الرسالة'; try { await Cloud.admin.notice(title || 'إشعار', text); await Cloud.reloadPlan(); UI.toast('✓ انرسل الإشعار للوكلاء'); } catch (e) { return e.message; } }, 'إرسال'),
     agContact: () => form('رقم واتساب للتفعيل', field('phone', 'الرقم', Cloud.contact(), 'tel', 'dir="ltr"'), async v => {
       const p = Logic.digits(v.phone).trim(); if (p && !UI.whatsapp(p, '')) return 'اكتب رقم صحيح'; try { await Cloud.admin.contact(p); } catch (e) { return e.message; } }),
     planPhone: () => form('رقم واتساب مالتك', field('phone', 'الرقم', Cloud.plan()?.phone || '', 'tel', 'dir="ltr"'), async v => {

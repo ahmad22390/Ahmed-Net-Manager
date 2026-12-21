@@ -97,6 +97,7 @@ public class Watch extends JobService {
             "application/json", q, token));
 
         long now = System.currentTimeMillis();
+        notice(c, p, project, token, now);
         Set<String> sent = new HashSet<>(p.getStringSet("sent", new HashSet<>())), keep = new HashSet<>();
         List<String[]> fresh = new ArrayList<>(); // {النوع, الاسم, المفتاح}
         int expiredToday = 0, soon = 0;
@@ -152,6 +153,27 @@ public class Watch extends JobService {
         }
         for (String[] n : fresh) keep.add(n[2]);
         p.edit().putStringSet("sent", keep).apply();
+    }
+
+    /** إشعار من مدير التطبيق لكل الوكلاء (config/notice): يطلع مرة وحدة */
+    static void notice(Context c, SharedPreferences p, String project, String token, long now) {
+        try {
+            JSONObject f = new JSONObject(call("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/config/notice", null, null, token)).getJSONObject("fields");
+            String id = f.getJSONObject("id").getString("stringValue"), text = f.getJSONObject("text").getString("stringValue");
+            String title = f.has("title") ? f.getJSONObject("title").optString("stringValue", "إشعار") : "إشعار";
+            if (id.equals(p.getString("notice", ""))) return;
+            p.edit().putString("notice", id).apply();
+            long at = Long.parseLong(id, 36); // المعرّف هو وقت الإرسال
+            if (now - at > 10 * DAY || text.isEmpty()) return;
+            NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("news") == null)
+                nm.createNotificationChannel(new NotificationChannel("news", "إشعارات أزو نت", NotificationManager.IMPORTANCE_HIGH));
+            PendingIntent open = PendingIntent.getActivity(c, 3, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder b = build(c, title, text, open);
+            if (Build.VERSION.SDK_INT >= 26) b.setChannelId("news");
+            nm.notify(3, b.build());
+        } catch (Exception ignored) { }
     }
 
     @SuppressWarnings("deprecation")
