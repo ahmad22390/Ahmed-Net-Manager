@@ -77,6 +77,9 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl(HOME);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 2);
+        Watch.schedule(this);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -137,6 +140,15 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void ping(int id, String arg) {
             go(id, arg, in -> { long ms = Net.ping(in.getString("host")); return new JSONObject().put("alive", ms >= 0).put("ms", ms); });
+        }
+        /** صفحة التطبيق تعطي الدخول حتى نراقب الانتهاء بالخلفية. فارغ = تسجيل خروج */
+        @JavascriptInterface public void watch(String arg) {
+            if (!trusted) return;
+            try { Watch.setup(MainActivity.this, arg == null || arg.isEmpty() ? null : new JSONObject(arg)); } catch (Exception ignored) { }
+        }
+        /** تجربة: يفحص هسه بدل ما ينتظر */
+        @JavascriptInterface public void watchNow() {
+            if (trusted) pool.execute(() -> { try { Watch.check(MainActivity.this); } catch (Exception ignored) { } });
         }
         @JavascriptInterface public void print() {
             if (trusted) runOnUiThread(() -> ((PrintManager) getSystemService(Context.PRINT_SERVICE))

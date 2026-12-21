@@ -1534,6 +1534,8 @@ const Cloud = (() => {
   let watching = false;
   async function init() {
     await resolveTenant();
+    // تطبيق الأندرويد: يراقب انتهاء الاشتراكات بالخلفية ويطلّع إشعار حتى لو التطبيق مسكّر
+    try { window.AzoNative?.watch?.(JSON.stringify({ apiKey: cfg.apiKey, projectId: cfg.projectId, refreshToken: session.refreshToken, tenant: TP() })); } catch {}
     await loadPlan();
     accessSig = null;
     const cache = read('isp-fb-sync'), d0 = Store.data;
@@ -1629,7 +1631,7 @@ const Cloud = (() => {
     if (on && active && !window.PhoneReader?.ready()) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
     if (!on) liveId = '';
   }
-  function logout() { clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); write('isp-fb-sync', null); location.reload(); }
+  function logout() { try { window.AzoNative?.watch?.(''); } catch {} clearInterval(timer); active = false; write('isp-fb-session', null); write('isp-manager-v1', null); write('isp-fb-sync', null); location.reload(); }
   // يقبل لصق كود firebaseConfig كما هو من Firebase
   const parseConfig = text => {
     const get = k => (String(text).match(new RegExp(k + '["\']?\\s*:\\s*["\']([^"\']+)')) || [])[1] || '';

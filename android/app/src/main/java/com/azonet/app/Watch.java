@@ -1,0 +1,164 @@
+package com.azonet.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** إشعارات الانتهاء: كل 20 دقيقة يقرا المشتركين من القاعدة (حتى لو التطبيق مسكّر) وينبّه على اللي خلص أو قرب يخلص. */
+public class Watch extends JobService {
+    static final int JOB = 77;
+    static final String CH = "expiry", PREFS = "azo-watch";
+    static final long DAY = 86400000L, SOON = 3 * DAY;
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE); }
+
+    /** يحفظ الدخول (من صفحة التطبيق) ويشغّل المراقبة. null = تسجيل خروج */
+    static void setup(Context c, JSONObject a) {
+        JobScheduler js = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (a == null) { prefs(c).edit().clear().apply(); js.cancel(JOB); return; }
+        SharedPreferences p = prefs(c);
+        boolean changed = !a.optString("tenant").equals(p.getString("tenant", ""));
+        SharedPreferences.Editor e = p.edit().putString("key", a.optString("apiKey")).putString("project", a.optString("projectId"))
+            .putString("refresh", a.optString("refreshToken")).putString("tenant", a.optString("tenant"));
+        if (changed) e.remove("sent");
+        e.apply();
+        schedule(c);
+    }
+
+    static void schedule(Context c) {
+        if (prefs(c).getString("refresh", "").isEmpty()) return;
+        JobScheduler js = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
+        if (js.getPendingJob(JOB) != null) return;
+        js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, Watch.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+            .setPeriodic(20 * 60000L).build());
+    }
+
+    @Override public boolean onStartJob(JobParameters params) {
+        new Thread(() -> {
+            try { check(this); } catch (Exception ignored) { }
+            jobFinished(params, false);
+        }).start();
+        return true;
+    }
+    @Override public boolean onStopJob(JobParameters params) { return true; }
+
+    // ---------- الشبكة ----------
+    static String call(String url, String type, String body, String token) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setConnectTimeout(20000); h.setReadTimeout(30000);
+        if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
+        if (body != null) {
+            h.setRequestMethod("POST"); h.setDoOutput(true); h.setRequestProperty("Content-Type", type);
+            try (OutputStream o = h.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
+        }
+        int code = h.getResponseCode();
+        InputStream in = code < 400 ? h.getInputStream() : h.getErrorStream();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        if (in != null) { byte[] buf = new byte[8192]; for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n); in.close(); }
+        if (code >= 400) throw new Exception("HTTP " + code);
+        return b.toString("UTF-8");
+    }
+
+    static void check(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String key = p.getString("key", ""), project = p.getString("project", ""), refresh = p.getString("refresh", ""), tenant = p.getString("tenant", "");
+        if (key.isEmpty() || refresh.isEmpty() || tenant.isEmpty()) return;
+        JSONObject t = new JSONObject(call("https://securetoken.googleapis.com/v1/token?key=" + key, "application/x-www-form-urlencoded",
+            "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(refresh, "UTF-8"), null));
+        String token = t.getString("id_token");
+        if (!t.optString("refresh_token", refresh).equals(refresh)) p.edit().putString("refresh", t.getString("refresh_token")).apply();
+
+        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"docs\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"collection\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"subs\"}}}}}";
+        JSONArray res = new JSONArray(call("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/" + tenant + ":runQuery",
+            "application/json", q, token));
+
+        long now = System.currentTimeMillis();
+        Set<String> sent = new HashSet<>(p.getStringSet("sent", new HashSet<>())), keep = new HashSet<>();
+        List<String[]> fresh = new ArrayList<>(); // {النوع, الاسم, المفتاح}
+        int expiredToday = 0, soon = 0;
+        Calendar mid = Calendar.getInstance(); mid.set(Calendar.HOUR_OF_DAY, 0); mid.set(Calendar.MINUTE, 0); mid.set(Calendar.SECOND, 0);
+        long dayStart = mid.getTimeInMillis();
+        for (int i = 0; i < res.length(); i++) {
+            JSONObject d = res.getJSONObject(i).optJSONObject("document");
+            if (d == null) continue;
+            JSONObject f = d.getJSONObject("fields");
+            if (f.has("deleted") && f.getJSONObject("deleted").optBoolean("booleanValue")) continue;
+            JSONObject s;
+            try { s = new JSONObject(f.getJSONObject("data").getString("stringValue")); } catch (Exception e) { continue; }
+            long exp = s.optLong("expiry", 0);
+            if (exp <= 0) continue;
+            long left = exp - now;
+            String name = s.optString("name", "").trim();
+            String user = s.optString("username", "").trim();
+            String who = name.isEmpty() ? user : (user.isEmpty() ? name : name + " (" + user + ")");
+            String type = left <= 0 ? (left > -2 * DAY ? "expired" : null) : left <= SOON ? "soon" : null;
+            if (left <= 0 && exp >= dayStart) expiredToday++;
+            if (left > 0 && left <= SOON) soon++;
+            if (type == null) continue;
+            String k = s.optString("id") + "|" + type + "|" + exp;
+            keep.add(k);
+            if (!sent.contains(k)) {
+                String when = left <= 0 ? "" : left < DAY ? "باقي " + Math.max(1, left / 3600000L) + " ساعة" : "باقي " + (left / DAY) + " يوم";
+                fresh.add(new String[] { type, who, k, when });
+            }
+        }
+
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null)
+            nm.createNotificationChannel(new NotificationChannel(CH, "انتهاء الاشتراكات", NotificationManager.IMPORTANCE_HIGH));
+        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+        for (String[] n : fresh) {
+            boolean ex = n[0].equals("expired");
+            nm.notify(n[2].hashCode(), build(c, ex ? "انتهى اشتراك" : "مشترك قرب انتهاء اشتراكه", n[1] + (n[3].isEmpty() ? "" : " — " + n[3]), open)
+                .setGroup("subs").build());
+        }
+        if (fresh.size() > 1)
+            nm.notify(1, build(c, "أزو نت", fresh.size() + " تنبيه اشتراك", open).setGroup("subs").setGroupSummary(true).build());
+
+        // ملخص الصبح: مرة باليوم بعد الساعة 9
+        Calendar cal = Calendar.getInstance();
+        String today = cal.get(Calendar.YEAR) + "-" + cal.get(Calendar.DAY_OF_YEAR);
+        if (cal.get(Calendar.HOUR_OF_DAY) >= 9 && !today.equals(p.getString("summary", ""))) {
+            if (expiredToday + soon > 0)
+                nm.notify(2, build(c, "ملخص اليوم", (expiredToday > 0 ? expiredToday + " انتهوا اليوم" : "ماكو منتهي اليوم")
+                    + " · " + soon + " ينتهون خلال 3 أيام", open).build());
+            p.edit().putString("summary", today).apply();
+        }
+        for (String[] n : fresh) keep.add(n[2]);
+        p.edit().putStringSet("sent", keep).apply();
+    }
+
+    @SuppressWarnings("deprecation")
+    static Notification.Builder build(Context c, String title, String text, PendingIntent open) {
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH);
+        return b.setSmallIcon(R.drawable.ic_bell).setContentTitle(title).setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF2E7D32)
+            .setAutoCancel(true).setContentIntent(open).setWhen(System.currentTimeMillis()).setShowWhen(true);
+    }
+}
