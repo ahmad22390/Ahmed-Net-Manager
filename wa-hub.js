@@ -55,7 +55,7 @@ async function announce() {
 // يقرا إعدادات الوكيل: null = ما معطي إذن (أو ما مفعّل الواتساب)
 async function settingsOf(uid) {
   const r = await get(`${ROOT}/tenants/${uid}/docs/settings__main`, { headers: { Authorization: 'Bearer ' + await adminToken() } });
-  if (!r.ok) return null;
+  if (!r.ok) return { _why: r.status === 403 ? 'ما معطي إذن (ما ربط واتساب بعد، أو إيميله مو مؤكد)' : r.status === 404 ? 'ما عنده إعدادات محفوظة' : 'خطأ ' + r.status };
   const j = await r.json().catch(() => null);
   try { return JSON.parse(j.fields.data.stringValue); } catch { return null; }
 }
@@ -244,15 +244,18 @@ class Agent {
 }
 
 // ---------- المدير: يتابع منو ربط ومنو شال الربط ----------
-const agents = new Map();
+const agents = new Map(); let lastWhy = null;
 async function refreshList() {
   await adminToken();
-  const want = new Map();
+  const want = new Map(), why = [];
   for (const a of await listAccounts()) {
     if (a.uid === admin.uid || want.size >= MAX) continue;
-    const st = await settingsOf(a.uid).catch(() => null);
-    if (st && waNumber(st.waPhone) && st.channels?.wa !== false) want.set(a.uid, a);
+    const st = await settingsOf(a.uid).catch(e => ({ _why: e.message }));
+    if (st && !st._why && waNumber(st.waPhone) && st.channels?.wa !== false) want.set(a.uid, a);
+    else why.push((a.email || a.uid.slice(0, 6)) + ': ' + (st?._why || (!waNumber(st?.waPhone) ? 'ما كتب رقم واتساب' : 'مطفّي الواتساب')));
   }
+  const sig = why.join(' | ');
+  if (sig !== lastWhy) { lastWhy = sig; log(`الوكلاء: ${want.size} مربوط`); for (const w of why) log('  · ' + w); }
   for (const [uid, a] of agents) if (!want.has(uid)) { a.log('طفّى الواتساب أو شال الإذن، نوقف'); a.stop(); agents.delete(uid); }
   for (const [uid, l] of want) {
     if (agents.has(uid)) continue;
