@@ -45,6 +45,22 @@ async function listAccounts() {
   } while (page);
   return out;
 }
+// حساب السيرفر لازم إيميله مؤكد، لأن قواعد Firebase ما تخلي «موظف» إيميله مو مؤكد يدخل على مساحة الوكيل
+let verifiedOk = false, verifySent = 0;
+async function checkVerified() {
+  if (verifiedOk) return true;
+  admin = null; // دخول جديد حتى ناخذ حالة التأكيد الجديدة
+  const t = await adminToken();
+  const r = await get(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${APP.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: t }) });
+  const j = await r.json().catch(() => ({}));
+  if (j.users?.[0]?.emailVerified) { verifiedOk = true; log('✓ إيميل السيرفر مؤكد: ' + cfg.email); return true; }
+  if (Date.now() - verifySent > 6 * H) {
+    verifySent = Date.now();
+    const s = await get(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${APP.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: t }) });
+    log(s.ok ? `⚠️ إيميل السيرفر (${cfg.email}) مو مؤكد. انرسلت رسالة تأكيد: افتح الإيميل واضغط الرابط` : '⚠️ إيميل السيرفر مو مؤكد، وما انرسلت رسالة التأكيد: ' + s.status);
+  }
+  return false;
+}
 // السيرفر يعلن إيميله حتى تطبيقات الوكلاء تعرف شنو تضيف (config/main: المدير بس يكتب، الكل يقرا)
 async function announce() {
   await adminToken();
@@ -246,7 +262,7 @@ class Agent {
 // ---------- المدير: يتابع منو ربط ومنو شال الربط ----------
 const agents = new Map(); let lastWhy = null;
 async function refreshList() {
-  await adminToken();
+  if (!await checkVerified()) return;
   const want = new Map(), why = [];
   for (const a of await listAccounts()) {
     if (a.uid === admin.uid || want.size >= MAX) continue;
