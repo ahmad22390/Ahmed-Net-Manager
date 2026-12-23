@@ -1,4 +1,5 @@
 'use strict';
+process.env.XLSX_DEBUG = 1;
 // يطبع أعمدة ملف التصدير وأول مشترك، وعدد المشتركين
 const { readSheet } = require('./xlsx');
 const rows = readSheet(require('fs').readFileSync('/root/earthlink/export.bin')).filter(r => r.some(x => String(x).trim()));

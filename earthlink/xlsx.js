@@ -27,20 +27,22 @@ const col = ref => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n 
 
 function readSheet(buf) {
   const f = unzip(buf);
-  const shared = f['xl/sharedStrings.xml'] ? [...f['xl/sharedStrings.xml'].toString('utf8').matchAll(/<si>([\s\S]*?)<\/si>/g)]
-    .map(m => unxml([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(t => t[1]).join(''))) : [];
-  const name = Object.keys(f).filter(k => /^xl\/worksheets\/sheet\d*\.xml$/.test(k)).sort()[0];
+  const ss = Object.keys(f).find(k => /^xl\/sharedStrings\.xml$/i.test(k));
+  const shared = ss ? [...f[ss].toString('utf8').matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)]
+    .map(m => unxml([...m[1].matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(t => t[1]).join(''))) : [];
+  const name = Object.keys(f).filter(k => /^xl\/worksheets\/[^/]+\.xml$/i.test(k)).sort()[0];
+  if (process.env.XLSX_DEBUG) console.log('ملفات:', Object.keys(f).join(', '));
   if (!name) throw new Error('ما بيه ورقة');
   const rows = [];
-  for (const r of f[name].toString('utf8').matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+  for (const r of f[name].toString('utf8').matchAll(/<(?:\w+:)?row(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?row>/g)) {
     const row = [];
-    for (const c of r[1].matchAll(/<c([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = c[1], body = c[2] || '';
+    for (const c of r[1].matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+      const attrs = c[1] || '', body = c[2] || '';
       const ref = (/r="([A-Z]+\d+)"/.exec(attrs) || [])[1], t = (/t="([^"]+)"/.exec(attrs) || [])[1];
-      const v = (/<v>([\s\S]*?)<\/v>/.exec(body) || [])[1];
+      const v = (/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/.exec(body) || [])[1];
       let val = '';
       if (t === 's') val = shared[+v] ?? '';
-      else if (t === 'inlineStr') val = unxml([...body.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join(''));
+      else if (t === 'inlineStr') val = unxml([...body.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(x => x[1]).join(''));
       else if (v != null) val = unxml(v);
       row[ref ? col(ref) : row.length] = val;
     }
