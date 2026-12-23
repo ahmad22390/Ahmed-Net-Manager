@@ -24,10 +24,14 @@ const text = s => s.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/
 
 (async () => {
   const login = await req('Login.aspx');
-  const r = await req('Login.aspx', { ...hidden(login.html), 'Login1$UserName': cfg.user, 'Login1$Password': cfg.password, 'Login1$LoginButton': 'Login' });
+  console.log('كوكيز بعد فتح الصفحة:', [...jar.keys()].join(', ') || 'ماكو');
+  const r = await req('Login.aspx', { __EVENTTARGET: '', __EVENTARGUMENT: '', ...hidden(login.html), 'Login1$UserName': cfg.user, 'Login1$Password': cfg.password, 'Login1$LoginButton': 'Login' });
   if (/Login1\$Password/.test(r.html)) {
-    const err = text((/<span[^>]*(?:error|Failure|msg)[^>]*>([\s\S]*?)<\/span>/i.exec(r.html) || [])[1] || '');
-    console.log('✗ الدخول فشل. ' + (err || 'تأكد من اليوزر والباسورد')); return;
+    const body = text(r.html.replace(/<head[\s\S]*?<\/head>/i, '')).slice(0, 400);
+    console.log('✗ الدخول فشل. اليوزر: ' + cfg.user + ' (' + cfg.user.length + ' حرف)، الباسورد ' + cfg.password.length + ' حرف');
+    console.log('الحالة:', r.status, r.url.replace(BASE, ''), '· كوكيز:', [...jar.keys()].join(', '));
+    console.log('نص الصفحة:', body);
+    return;
   }
   console.log('✓ دخل. الصفحة بعد الدخول:', r.url.replace(BASE, ''));
   const links = [...new Set([...r.html.matchAll(/href="([^"#]*\.aspx[^"]*)"/gi)].map(m => m[1].replace(/&amp;/g, '&')))].slice(0, 25);
