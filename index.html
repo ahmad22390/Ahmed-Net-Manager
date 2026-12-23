@@ -2858,6 +2858,7 @@ const More = (() => {
 
   async function sync(id) {
     const p = Store.data.panels.find(x => x.id === id);
+    if (p.type === 'earthlink') { UI.toast('إيرثلنك يتزامن وحده على السيرفر كل 5 دقايق'); return; }
     try {
       const rows = p.type === 'demo' ? demoRows()
         : p.via === 'cloud' ? (await Cloud.fn('sas-sync', { action: 'sync', panelId: p.id, url: p.url, user: p.user })).rows.map(Logic.normalize)
@@ -2936,10 +2937,10 @@ const More = (() => {
     syncAll: async () => {
       const list = Store.data.panels.filter(p => p.enabled);
       if (!list.length) { UI.toast('لا توجد لوحة مفعّلة'); return; }
-      for (const p of list) await sync(p.id);
+      for (const p of list.filter(p => p.type !== 'earthlink')) await sync(p.id);
     },
     togglePanel: id => { const p = Store.data.panels.find(x => x.id === id); p.enabled = !p.enabled; Store.save(); App.render(); },
-    editPanel: id => panelForm(id),
+    editPanel: id => Store.data.panels.find(x => x.id === id)?.type === 'earthlink' ? UI.toast('حساب إيرثلنك يتغير من السيرفر بس') : panelForm(id),
     delPanel: id => UI.confirmBox('حذف اللوحة؟ المشتركون يبقون.', () => {
       const p = Store.data.panels.find(x => x.id === id);
       if (p.via === 'server') UI.server.call('removePanel', { name: p.name }).catch(e => UI.toast(e.message));

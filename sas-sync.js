@@ -86,11 +86,27 @@ async function readSubs(ids) { // null إذا واحد منهم انحذف
   }
   return ids.every(id => out.has(id)) ? out : null;
 }
+// لوحة إيرثلنك: الحساب محفوظ على السيرفر بس (/root/earthlink-panel.json)، واللوحة تنضاف للتطبيق وحدها أول مرة
+const EL_CFG = process.env.EL_CFG || '/root/earthlink-panel.json';
+async function earthlinkPanel() {
+  let c; try { c = JSON.parse(fs.readFileSync(EL_CFG, 'utf8')); } catch { return null; }
+  if (!c.user || !c.password) return null;
+  const all = await readCollection('panels');
+  let p = all.find(x => x.type === 'earthlink');
+  if (!p) { p = { id: 'earthlink', name: 'إيرثلنك', type: 'earthlink', url: 'https://admin.earthlink.iq', user: c.user, useDebt: false, enabled: true, lastSync: null, via: 'server' }; await writeDocs('panels', [p]); log('انضافت لوحة إيرثلنك للتطبيق'); }
+  return p.enabled === false ? null : { p, c };
+}
 async function syncOnce() {
   await loadCode();
-  const secrets = readSecrets(), panels = await sasPanels();
-  if (!panels.length) return log('ماكو لوحة ساس مربوطة بالتطبيق');
+  const secrets = readSecrets(), panels = await sasPanels(), el = await earthlinkPanel().catch(e => { log('✗ إيرثلنك —', e.message); return null; });
+  if (!panels.length && !el) return log('ماكو لوحة ساس مربوطة بالتطبيق');
   const got = [];
+  if (el) {
+    try {
+      const EL = require('./earthlink');
+      got.push({ p: el.p, rows: (await EL.fetchUsers(el.c)).map(Logic.normalize).map(r => ({ ...r, panel: el.p.name })) });
+    } catch (e) { log('✗', el.p.name, '—', e.message); }
+  }
   for (const p of panels) {
     const sec = secrets[p.id];
     if (!sec?.password) { log('✗', p.name, '— ماكو باسورد. شغّل: azo-sas-setup'); continue; }
