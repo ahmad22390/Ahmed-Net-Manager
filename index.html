@@ -2699,7 +2699,7 @@ const More = (() => {
           : Cloud.configured() ? '<button data-act="cloudStart">دخول</button>' : '<button data-act="cloudSetup">ربط</button>'}</div>
         <div class="row"><span class="grow">قارئ النانو<div class="sub">${(() => { const a = (Store.data.nano || []).find(n => n.id === '_agent');
           return a ? `آخر تشغيل ${when(a.ts)} · ${a.ok || 0} يستجيب · ${a.fail || 0} لا يستجيب` : 'غير مشغّل'; })()}</div></span></div>
-        <div class="row"><span class="grow">ربط الخادم</span><button data-act="token">إدخال الرمز</button></div>
+        ${Cloud.isActive() ? '' : '<div class="row"><span class="grow">ربط الخادم</span><button data-act="token">إدخال الرمز</button></div>'}
         <div class="row"><span class="grow">نسخة احتياطية</span><button data-act="backup">نسخ</button><button data-act="restore">استعادة</button></div>
         ${Store.can('settings') ? '<div class="row"><span class="grow">مسح كل البيانات</span><button class="danger" data-act="reset">مسح</button></div>' : ''}</div>`
     })
