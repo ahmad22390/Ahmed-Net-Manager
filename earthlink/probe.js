@@ -52,4 +52,24 @@ const text = s => s.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/
   if (!rows.length) console.log('صفوف بأسماء ثانية:', [...new Set([...H.matchAll(/<tr[^>]*class="([^"]+)"/gi)].map(m => m[1]))].slice(0, 10).join(', '));
   const info = ''; void text((/class="[^"]*rgInfoPart[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(page.html) || [])[1] || '');
   if (info) console.log('الصفحات:', info.slice(0, 80));
+
+  // الصفحات: شنو موجود بالصفحة
+  const pagerBits = [...new Set([...H.matchAll(/(rgNumPart|rgPageFirst|rgPageNext|rgInfoPart|PageSizeComboBox|ChangePageSize|rgWrap)/g)].map(m => m[1]))];
+  console.log('\nأجزاء الصفحات:', pagerBits.join(', ') || 'ماكو');
+  const pagePosts = [...H.matchAll(/__doPostBack\(&#39;([^&]+)&#39;,&#39;([^&]*)&#39;\)/g)].map(m => m[1].split('$').pop() + ':' + m[2]).filter(x => /page|Page|rg/i.test(x));
+  console.log('أزرار تنقل:', [...new Set(pagePosts)].slice(0, 8).join('  ') || 'ماكو');
+  const total = text(H).match(/(\d+)\s*(?:items?|records?|عنصر|مشترك)\s*(?:in|في)\s*(\d+)\s*pages?/i);
+  console.log('المجموع:', total ? total[0] : 'ما مكتوب');
+  // تجربة التصدير لإكسل: يمكن يجيب الكل مرة وحدة
+  const exp = (/name="([^"]*ExportToExcelButton)"[^>]*value="([^"]*)"/i.exec(H) || /value="([^"]*)"[^>]*name="([^"]*ExportToExcelButton)"/i.exec(H));
+  if (exp) {
+    const name = /Export/.test(exp[1]) ? exp[1] : exp[2], val = /Export/.test(exp[1]) ? exp[2] : exp[1];
+    const r2 = await fetch(page.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(90000),
+      headers: { Cookie: cookie(), 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0' },
+      body: new URLSearchParams({ __EVENTTARGET: '', __EVENTARGUMENT: '', ...hidden(H), [name]: val }).toString() });
+    const buf = Buffer.from(await r2.arrayBuffer());
+    fs.writeFileSync('/root/earthlink/export.bin', buf);
+    const t2 = buf.toString('utf8');
+    console.log('التصدير:', r2.status, r2.headers.get('content-type'), buf.length, 'بايت', '· أسطر الجدول:', (t2.match(/<tr/gi) || []).length, '· أوله:', JSON.stringify(t2.slice(0, 60)));
+  } else console.log('ما لكيت زر التصدير');
 })().catch(e => console.log('✗', e.message));
