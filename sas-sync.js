@@ -88,20 +88,21 @@ async function readSubs(ids) { // null إذا واحد منهم انحذف
 }
 // لوحة إيرثلنك: الحساب محفوظ على السيرفر بس (/root/earthlink-panel.json)، واللوحة تنضاف للتطبيق وحدها أول مرة
 const EL_CFG = process.env.EL_CFG || '/root/earthlink-panel.json';
-async function earthlinkPanel() {
-  let c; try { c = JSON.parse(fs.readFileSync(EL_CFG, 'utf8')); } catch { return null; }
-  if (!c.user || !c.password) return null;
-  const all = await readCollection('panels');
-  let p = all.find(x => x.type === 'earthlink');
-  if (!p) { p = { id: 'earthlink', name: 'إيرثلنك', type: 'earthlink', url: 'https://admin.earthlink.iq', user: c.user, useDebt: false, enabled: true, lastSync: null, via: 'server' }; await writeDocs('panels', [p]); log('انضافت لوحة إيرثلنك للتطبيق'); }
-  return p.enabled === false ? null : { p, c };
+async function earthlinkPanels() {
+  let c = null; try { c = JSON.parse(fs.readFileSync(EL_CFG, 'utf8')); if (!c.user || !c.password) c = null; } catch {}
+  const all = (await readCollection('panels')).filter(x => x.type === 'earthlink');
+  if (!all.length && c) { const p = { id: 'earthlink', name: 'إيرثلنك', type: 'earthlink', url: 'https://admin.earthlink.iq', user: c.user, useDebt: false, enabled: true, lastSync: null, via: 'server' }; await writeDocs('panels', [p]); all.push(p); log('انضافت لوحة إيرثلنك للتطبيق'); }
+  const { credsOf } = require('./agents');
+  return all.filter(p => p.enabled !== false).map(p => { try { return { p, c: credsOf(p, c) }; } catch (e) { log('✗', p.name, '— الباسورد ما ينفتح'); return null; } }).filter(x => x && x.c);
 }
 async function syncOnce() {
   await loadCode();
-  const secrets = readSecrets(), panels = await sasPanels(), el = await earthlinkPanel().catch(e => { log('✗ إيرثلنك —', e.message); return null; });
-  if (!panels.length && !el) return log('ماكو لوحة ساس مربوطة بالتطبيق');
+  const secrets = readSecrets(), panels = await sasPanels(), els = await earthlinkPanels().catch(e => { log('✗ إيرثلنك —', e.message); return []; });
+  // إيرثلنك للوكلاء (مساحاتهم) — ما يوقف مزامنة صاحب التطبيق إذا فشل
+  await require('./agents').syncAgents({ auth, ownUid: (await tenant()).split('/')[1], Logic, newId, log }).catch(e => log('✗ وكلاء إيرثلنك —', e.message));
+  if (!panels.length && !els.length) return log('ماكو لوحة ساس مربوطة بالتطبيق');
   const got = [];
-  if (el) {
+  for (const el of els) {
     try {
       const EL = require('./earthlink');
       got.push({ p: el.p, rows: (await EL.fetchUsers(el.c)).map(Logic.normalize).map(r => ({ ...r, panel: el.p.name })) });

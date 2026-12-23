@@ -1276,7 +1276,8 @@ const Cloud = (() => {
     if (!owner()) return;
     const emails = teamEmails(), mine = (Store.data.subs || []).length > 0 && !Store.data.demo;
     // واتساب الوكيل: سيرفر أزو نت يدخل مثل موظف (بدون دعوة) حتى يرسل رسائله، وينشال لما يطفّي الواتساب
-    const d = Store.data, viaHub = hub && !isAdmin() && hub !== session.email.toLowerCase() && !!d.waPhone && d.channels?.wa !== false && !d.demo;
+    const d = Store.data, wa = !!d.waPhone && d.channels?.wa !== false, el = (d.panels || []).some(p => p.type === 'earthlink' && p.enabled !== false);
+    const viaHub = hub && !isAdmin() && hub !== session.email.toLowerCase() && (wa || el) && !d.demo;
     const members = viaHub ? [...new Set([...emails, hub])] : emails, sig = JSON.stringify([members, mine]);
     if (sig === accessSig) return;
     const base = `projects/${cfg.projectId}/databases/(default)/documents`;
@@ -1391,7 +1392,7 @@ const Cloud = (() => {
 
   // ---------- الاشتراك: accounts/{uid} يكتبه الوكيل، و licenses/{uid} يكتبه مدير التطبيق بس (القواعد تفرضه) ----------
   const TRIAL = 14 * 864e5, FAR = '2100-01-01T00:00:00Z';
-  let plan = null, contact = '', planAt = 0, notice = null, hub = '';
+  let plan = null, contact = '', planAt = 0, notice = null, hub = '', elKey = '';
   const ms = f => f?.timestampValue ? Date.parse(f.timestampValue) : null, txt = f => f?.stringValue || '';
   const ref = path => `projects/${cfg.projectId}/databases/(default)/documents/${path}`;
   const str = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : v && typeof v === 'object' ? { timestampValue: v.at } : { stringValue: String(v) }]));
@@ -1420,7 +1421,7 @@ const Cloud = (() => {
         else if (r.status === 403 && !verified() && !lic.f) { contact = txt(conf.f?.phone); plan = { until: 0, kind: 'verify' }; planAt = Date.now(); return; } // التجربة تبدي بعد تأكيد الإيميل
       }
       else if (mine && acc.f && Date.now() - (ms(acc.f.seen) || 0) > 6 * 3600e3) await put('accounts/' + t, info, { updateMask: { fieldPaths: Object.keys(info) }, ...stamp(['seen']) });
-      contact = txt(conf.f?.phone); hub = txt(conf.f?.hub).toLowerCase();
+      contact = txt(conf.f?.phone); hub = txt(conf.f?.hub).toLowerCase(); elKey = txt(conf.f?.elKey);
       const l = lic.f, a = acc.f;
       plan = l ? { until: ms(l.until), kind: l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid' } : a ? { until: ms(a.created) + TRIAL, kind: 'trial' } : null;
       if (plan && a) plan.phone = txt(a.phone);
@@ -1654,7 +1655,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2514,7 +2515,7 @@ const More = (() => {
         ${Store.can('sync') ? '<div class="actions"><button class="primary" data-act="import">استيراد المشتركين</button></div>' : ''}
         ${Store.can('panels') ? '<div class="actions"><button data-act="importPanels">استيراد لوحات</button></div>' : ''}
         <div class="list">${Store.data.panels.map(p => `<div class="row pn">
-          <div class="grow"><b>${esc(p.name)}</b><div class="sub">${esc(p.type)} · ${p.lastSync ? 'آخر مزامنة ' + when(p.lastSync) : 'لم تتم المزامنة'} · ${p.enabled ? 'مفعّلة' : 'معطّلة'}</div></div>
+          <div class="grow"><b>${esc(p.name)}</b><div class="sub">${esc(p.type === 'earthlink' ? 'إيرثلنك' : p.type)} · ${p.lastSync ? 'آخر مزامنة ' + when(p.lastSync) : p.type === 'earthlink' ? 'بانتظار السيرفر' : 'لم تتم المزامنة'} · ${p.enabled ? 'مفعّلة' : 'معطّلة'}${p.err ? `<br><span style="color:var(--bad,#e5484d)">${esc(p.err)}</span>` : ''}</div></div>
           <div class="actions">${Store.can('sync') ? `<button data-act="sync" data-id="${p.id}" ${p.enabled ? '' : 'disabled'}>مزامنة</button>` : ''}
           ${Store.can('panels') ? `<button data-act="togglePanel" data-id="${p.id}">${p.enabled ? 'تعطيل' : 'تفعيل'}</button><button data-act="editPanel" data-id="${p.id}">تعديل</button>` : ''}</div>
         </div>`).join('') || '<div class="row sub">أضف لوحتك الأولى</div>'}</div>`
@@ -2796,7 +2797,7 @@ const More = (() => {
     const p = Store.data.panels.find(x => x.id === id) || { type: 'sas', via: '' };
     const radio = (name, value, label, checked) => `<label><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}><span>${label}</span></label>`;
     form(id ? 'تعديل اللوحة' : 'أضف لوحة جديدة',
-      `<div class="choice">${radio('type', 'sas', 'SAS', p.type === 'sas')}${radio('type', 'mikrotik', 'MikroTik', p.type === 'mikrotik')}${radio('type', 'radius', 'Radius', p.type === 'radius')}</div>
+      `<div class="choice">${radio('type', 'sas', 'SAS', p.type === 'sas')}${radio('type', 'mikrotik', 'MikroTik', p.type === 'mikrotik')}${radio('type', 'radius', 'Radius', p.type === 'radius')}${radio('type', 'earthlink', 'إيرثلنك', p.type === 'earthlink')}</div>
        <div class="choice">${radio('mode', 'custom', 'مخصص', p.type !== 'demo')}${radio('mode', 'demo', 'لوحة افتراضية', p.type === 'demo')}</div>
        <div id="creds">${field('url', 'الرابط', p.url, 'url', 'dir="ltr" placeholder="https://sas.example.com"')}
          ${field('user', 'يوزر اللوحة', p.user, 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}
@@ -2807,12 +2808,41 @@ const More = (() => {
        ${id ? `<p><button type="button" class="danger" data-act="delPanel" data-id="${id}">حذف اللوحة</button></p>` : ''}`,
       v => submitPanel(v, id, p), id ? 'حفظ التعديلات' : '+ أضف');
     $('#showpw').onchange = e => ($('#f-password').type = e.target.checked ? 'text' : 'password');
-    const toggle = () => ($('#creds').hidden = $('#modal [name=mode]:checked').value === 'demo');
-    document.querySelectorAll('#modal [name=mode]').forEach(r => (r.onchange = toggle));
+    const toggle = () => {
+      $('#creds').hidden = $('#modal [name=mode]:checked').value === 'demo';
+      const el = $('#modal [name=type]:checked')?.value === 'earthlink';
+      $('#f-url').closest('label').hidden = el; // إيرثلنك: الرابط ثابت
+    };
+    document.querySelectorAll('#modal [name=mode], #modal [name=type]').forEach(r => (r.onchange = toggle));
     toggle();
+  }
+  // إيرثلنك: الباسورد ينقفل بمفتاح السيرفر العام (RSA-OAEP)، وبس السيرفر يكدر يفتحه
+  async function lockForServer(text) {
+    const pem = Cloud.elKey();
+    if (!pem) throw new Error('السيرفر بعده ما جاهز لإيرثلنك. حاول بعد دقايق');
+    const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+    const out = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(text)));
+    return btoa(String.fromCharCode(...out));
+  }
+  async function submitEarthlink(v, id, old) {
+    if (!Cloud.isActive()) return 'إيرثلنك يحتاج حساب مربوط (Firebase)، لأن السيرفر هو اللي يسحب المشتركين';
+    const user = (v.user || '').trim(), name = v.name.trim() || 'إيرثلنك';
+    if (!user) return 'اكتب يوزر اللوحة';
+    if (!id && !v.password) return 'اكتب الباسورد';
+    if (Store.data.panels.some(x => x.id !== id && x.name === name)) return 'يوجد لوحة بنفس الاسم';
+    let enc = old.enc || '';
+    if (v.password) { try { enc = await lockForServer(v.password); } catch (e) { return e.message; } }
+    const panel = { ...old, id: id || Store.uid(), name, type: 'earthlink', url: 'https://admin.earthlink.iq', user, enc, useDebt: !!v.useDebt,
+      enabled: true, via: 'server', lastSync: old.lastSync || null, err: '' };
+    const at = Store.data.panels.findIndex(x => x.id === panel.id);
+    if (at < 0) Store.data.panels.push(panel); else Store.data.panels[at] = panel;
+    Store.save(); Cloud.sync?.();
+    UI.toast('انحفظت. السيرفر يسحب المشتركين خلال 5 دقايق');
   }
 
   async function submitPanel(v, id, old) {
+    if (v.mode !== 'demo' && v.type === 'earthlink') return submitEarthlink(v, id, old);
     const demo = v.mode === 'demo';
     const user = (v.user || '').trim(), url = (v.url || '').trim();
     const name = v.name.trim() || (demo ? 'لوحة افتراضية' : user);
@@ -2940,7 +2970,7 @@ const More = (() => {
       for (const p of list.filter(p => p.type !== 'earthlink')) await sync(p.id);
     },
     togglePanel: id => { const p = Store.data.panels.find(x => x.id === id); p.enabled = !p.enabled; Store.save(); App.render(); },
-    editPanel: id => Store.data.panels.find(x => x.id === id)?.type === 'earthlink' ? UI.toast('حساب إيرثلنك يتغير من السيرفر بس') : panelForm(id),
+    editPanel: id => panelForm(id),
     delPanel: id => UI.confirmBox('حذف اللوحة؟ المشتركون يبقون.', () => {
       const p = Store.data.panels.find(x => x.id === id);
       if (p.via === 'server') UI.server.call('removePanel', { name: p.name }).catch(e => UI.toast(e.message));
