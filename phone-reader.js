@@ -272,7 +272,39 @@ window.PhoneReader = (() => {
   const bar = () => `<div class="card" id="phonebar" role="status">${barHtml()}</div>`;
   const bars = () => { const b = document.getElementById('phonebar'); if (b) b.innerHTML = barHtml(); };
 
+  // ---------- إيرثلنك: الدخول والتصدير بالجزء الأصلي، والقراءة هنا ----------
+  const unxml = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+  const T = /<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g;
+  function sheetRows(sheet, shared) {
+    const ss = [...shared.matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(m => unxml([...m[1].matchAll(T)].map(t => t[1]).join('')));
+    const col = ref => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+    return [...sheet.matchAll(/<(?:\w+:)?row(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?row>/g)].map(r => {
+      const row = [];
+      for (const c of r[1].matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+        const a = c[1] || '', body = c[2] || '', ref = (/r="([A-Z]+\d+)"/.exec(a) || [])[1], t = (/t="([^"]+)"/.exec(a) || [])[1];
+        const v = (/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/.exec(body) || [])[1];
+        row[ref ? col(ref) : row.length] = t === 's' ? ss[+v] ?? '' : t === 'inlineStr' ? unxml([...body.matchAll(T)].map(x => x[1]).join('')) : v != null ? unxml(v) : '';
+      }
+      return Array.from(row, x => String(x ?? '').trim());
+    });
+  }
+  const elPhone = v => { let d = String(v || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); if (d.startsWith('964')) d = '0' + d.slice(3); return d.length >= 10 ? d : ''; };
+  const elDate = v => { const n = parseFloat(v); return isFinite(n) && n > 20000 ? Math.round((n - 25569) * 864e5) - 3 * 36e5 : null; };
+  async function earthlink(user, pass) {
+    if (!vpnOn()) throw new Error('شغّل الـ VPN مال إيرثلنك أول');
+    const { sheet, shared } = await native('earthlink', { user, pass });
+    const rows = sheetRows(sheet, shared || '').filter(r => r.some(Boolean));
+    const h = rows.findIndex(r => r.some(c => /^user ?name$/i.test(c)));
+    if (h < 0) throw new Error('إيرثلنك: ما لكيت عمود UserName');
+    const head = rows[h].map(c => c.toLowerCase()), at = (...n) => head.findIndex(c => n.includes(c)), get = (r, i) => (i >= 0 ? r[i] || '' : '');
+    const I = { user: at('username', 'user name'), plan: at('accountname'), display: at('display name'), first: at('first name'), last: at('last name'),
+      mobile: at('mobile phone'), cust: at('customer phone'), cust2: at('customer 2nd phone'), home: at('home phone'), exp: at('expiration date') };
+    return rows.slice(h + 1).map(r => ({ username: get(r, I.user), name: get(r, I.display) || [get(r, I.first), get(r, I.last)].filter(Boolean).join(' '),
+      plan: get(r, I.plan), phone: elPhone(get(r, I.mobile)) || elPhone(get(r, I.cust)) || elPhone(get(r, I.cust2)) || elPhone(get(r, I.home)),
+      expiry: elDate(get(r, I.exp)) })).filter(r => r.username);
+  }
+
   window.print = () => N.print();
   window.__azoBack = () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice };
+  return { ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();

@@ -2803,6 +2803,7 @@ const More = (() => {
          ${field('user', 'يوزر اللوحة', p.user, 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}
          ${field('password', id ? 'باسورد اللوحة (اتركه فارغاً ليبقى)' : 'باسورد اللوحة', '', 'password', 'dir="ltr" autocomplete="new-password"')}
          <label class="check"><input type="checkbox" id="showpw"> إظهار الباسورد</label></div>
+       <div class="choice" id="elvia">${radio('elvia', 'phone', 'من تليفوني (VPN مالي)', p.type !== 'earthlink' || p.via !== 'server')}${radio('elvia', 'server', 'عن طريق السيرفر', p.type === 'earthlink' && p.via === 'server')}</div>
        ${field('name', 'اسم اللوحة (اختياري)', p.name)}
        <label class="check"><input type="checkbox" name="useDebt" ${p.useDebt ? 'checked' : ''}> اعتمد الديون القادمة من اللوحة</label>
        ${id ? `<p><button type="button" class="danger" data-act="delPanel" data-id="${id}">حذف اللوحة</button></p>` : ''}`,
@@ -2811,7 +2812,8 @@ const More = (() => {
     const toggle = () => {
       $('#creds').hidden = $('#modal [name=mode]:checked').value === 'demo';
       const el = $('#modal [name=type]:checked')?.value === 'earthlink';
-      $('#f-url').closest('label').hidden = el; // إيرثلنك: الرابط ثابت
+      $('#f-url').closest('label').style.display = el ? 'none' : ''; // إيرثلنك: الرابط ثابت
+      $('#elvia').style.display = el ? '' : 'none';
     };
     document.querySelectorAll('#modal [name=mode], #modal [name=type]').forEach(r => (r.onchange = toggle));
     toggle();
@@ -2826,14 +2828,34 @@ const More = (() => {
     return btoa(String.fromCharCode(...out));
   }
   async function submitEarthlink(v, id, old) {
-    if (!Cloud.isActive()) return 'إيرثلنك يحتاج حساب مربوط (Firebase)، لأن السيرفر هو اللي يسحب المشتركين';
     const user = (v.user || '').trim(), name = v.name.trim() || 'إيرثلنك';
     if (!user) return 'اكتب يوزر اللوحة';
     if (!id && !v.password) return 'اكتب الباسورد';
     if (Store.data.panels.some(x => x.id !== id && x.name === name)) return 'يوجد لوحة بنفس الاسم';
+    const phone = v.elvia !== 'server', pid = id || Store.uid();
+    if (phone) {
+      // من التليفون: الباسورد يبقى بهذا التليفون بس، والسحب يصير لما الـ VPN شغال
+      if (!window.PhoneReader?.hasEarthlink()) return 'هذا يشتغل بس بتطبيق الأندرويد (النسخة الجديدة). نزّلها أو اختار «عن طريق السيرفر»';
+      const pass = v.password || secrets.get(pid);
+      if (!pass) return 'اكتب الباسورد';
+      if (!PhoneReader.vpn()) return 'شغّل الـ VPN مال إيرثلنك أول، حتى نتأكد من الحساب';
+      $('#err').textContent = 'جاري الدخول للوحة وجلب المشتركين…';
+      let rows;
+      try { rows = await PhoneReader.earthlink(user, pass); } catch (e) { return e.message; }
+      secrets.set(pid, pass);
+      const panel = { ...old, id: pid, name, type: 'earthlink', url: 'https://admin.earthlink.iq', user, enc: '', useDebt: !!v.useDebt, enabled: true, via: 'phone', lastSync: Date.now(), err: '' };
+      const at = Store.data.panels.findIndex(x => x.id === pid);
+      if (at < 0) Store.data.panels.push(panel); else Store.data.panels[at] = panel;
+      if (Store.data.demo) Store.reset();
+      const r = Store.applySync(rows.map(Logic.normalize), name, panel.useDebt, name);
+      Store.save();
+      UI.toast(`تم الربط: ${rows.length} مشترك، ${r.added.length} جديد`);
+      return;
+    }
+    if (!Cloud.isActive()) return 'السيرفر يحتاج حساب مربوط (Firebase)';
     let enc = old.enc || '';
     if (v.password) { try { enc = await lockForServer(v.password); } catch (e) { return e.message; } }
-    const panel = { ...old, id: id || Store.uid(), name, type: 'earthlink', url: 'https://admin.earthlink.iq', user, enc, useDebt: !!v.useDebt,
+    const panel = { ...old, id: pid, name, type: 'earthlink', url: 'https://admin.earthlink.iq', user, enc, useDebt: !!v.useDebt,
       enabled: true, via: 'server', lastSync: old.lastSync || null, err: '' };
     const at = Store.data.panels.findIndex(x => x.id === panel.id);
     if (at < 0) Store.data.panels.push(panel); else Store.data.panels[at] = panel;
@@ -2886,11 +2908,22 @@ const More = (() => {
     { username: 'demo3', online: true }
   ];
 
+  async function phoneEarthlink(p) {
+    if (!window.PhoneReader?.hasEarthlink()) throw new Error('إيرثلنك من التليفون يشتغل بس بتطبيق الأندرويد الجديد');
+    const pass = secrets.get(p.id);
+    if (!pass) throw new Error('ماكو باسورد بهذا التليفون. افتح تعديل اللوحة واكتبه');
+    return (await PhoneReader.earthlink(p.user, pass)).map(Logic.normalize);
+  }
+  // إيرثلنك من التليفون: كل 15 دقيقة لما التطبيق مفتوح والـ VPN شغال
+  setInterval(() => {
+    if (!window.PhoneReader?.hasEarthlink() || !PhoneReader.vpn() || document.hidden) return;
+    for (const p of Store.data.panels || []) if (p.type === 'earthlink' && p.via === 'phone' && p.enabled && secrets.get(p.id) && Date.now() - (p.lastSync || 0) > 15 * 60000) { p.lastSync = Date.now(); sync(p.id); }
+  }, 60000);
   async function sync(id) {
     const p = Store.data.panels.find(x => x.id === id);
-    if (p.type === 'earthlink') { UI.toast('إيرثلنك يتزامن وحده على السيرفر كل 5 دقايق'); return; }
+    if (p.type === 'earthlink' && p.via === 'server') { UI.toast('إيرثلنك يتزامن وحده على السيرفر كل 5 دقايق'); return; }
     try {
-      const rows = p.type === 'demo' ? demoRows()
+      const rows = p.type === 'earthlink' ? await phoneEarthlink(p) : p.type === 'demo' ? demoRows()
         : p.via === 'cloud' ? (await Cloud.fn('sas-sync', { action: 'sync', panelId: p.id, url: p.url, user: p.user })).rows.map(Logic.normalize)
         : (p.via === 'direct' ? await Sas.fetchUsers({ url: p.url, user: p.user, password: secrets.get(p.id) })
           : (await UI.server.call('sync', { panel: p.name })).rows).map(Logic.normalize);
@@ -2967,7 +3000,7 @@ const More = (() => {
     syncAll: async () => {
       const list = Store.data.panels.filter(p => p.enabled);
       if (!list.length) { UI.toast('لا توجد لوحة مفعّلة'); return; }
-      for (const p of list.filter(p => p.type !== 'earthlink')) await sync(p.id);
+      for (const p of list.filter(p => !(p.type === 'earthlink' && p.via === 'server'))) await sync(p.id);
     },
     togglePanel: id => { const p = Store.data.panels.find(x => x.id === id); p.enabled = !p.enabled; Store.save(); App.render(); },
     editPanel: id => panelForm(id),

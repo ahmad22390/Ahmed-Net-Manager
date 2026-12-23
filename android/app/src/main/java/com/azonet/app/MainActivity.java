@@ -138,6 +138,10 @@ public class MainActivity extends Activity {
                 return new JSONObject().put("replies", out);
             });
         }
+        /** لوحة إيرثلنك من تليفون الوكيل (الـ VPN مالته) */
+        @JavascriptInterface public void earthlink(int id, String arg) {
+            go(id, arg, in -> Earthlink.fetch(in.getString("user"), in.getString("pass")));
+        }
         @JavascriptInterface public void ping(int id, String arg) {
             go(id, arg, in -> { long ms = Net.ping(in.getString("host")); return new JSONObject().put("alive", ms >= 0).put("ms", ms); });
         }
