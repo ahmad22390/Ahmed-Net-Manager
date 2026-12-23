@@ -44,8 +44,12 @@ const text = s => s.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/
   const rows = [...H.matchAll(/<tr[^>]*class="[^"]*(?:rgRow|rgAltRow)[^"]*"[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => text(c[1]).slice(0, 40)));
   console.log('\nعدد المشتركين بالصفحة:', rows.length, '· أعمدة:', head.length, '· أول سطر بيه', (rows[0] || []).length, 'خانة');
   const n = Math.max(head.length, (rows[0] || []).length);
-  for (let i = 0; i < n; i++) console.log(String(i + 1).padStart(2) + '. ' + (head[i] || '-') + '  =  ' + ((rows[0] || [])[i] ?? '') + '  |  ' + ((rows[1] || [])[i] ?? ''));
+  const full = [...(/<tr[^>]*class="[^"]*rgRow[^"]*"[^>]*>([\s\S]*?)<\/tr>/i.exec(H) || ['', ''])[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => text(c[1]));
+  for (let i = 1; i < n; i++) console.log('\n' + (i + 1) + '. ' + (head[i] || '-') + ':\n   ' + (full[i] || '').slice(0, 260));
+  const pg = text((/class="[^"]*rgPager[^"]*"[^>]*>([\s\S]*?)<\/tr>/i.exec(H) || [])[1] || '').replace(/\s+/g, ' ');
+  console.log('\nالصفحات:', pg.slice(-160));
+  console.log('حقول البحث:', [...H.matchAll(/<(?:input|select)[^>]*name="([^"]*MainContentPlaceHolder[^"]*)"/gi)].map(m => m[1].split('$').pop()).join(', ').slice(0, 300));
   if (!rows.length) console.log('صفوف بأسماء ثانية:', [...new Set([...H.matchAll(/<tr[^>]*class="([^"]+)"/gi)].map(m => m[1]))].slice(0, 10).join(', '));
-  const info = text((/class="[^"]*rgInfoPart[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(page.html) || [])[1] || '');
+  const info = ''; void text((/class="[^"]*rgInfoPart[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(page.html) || [])[1] || '');
   if (info) console.log('الصفحات:', info.slice(0, 80));
 })().catch(e => console.log('✗', e.message));
