@@ -332,7 +332,7 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .dv-lg{display:flex;gap:14px;font-size:max(10px,calc(12px*var(--fs)));color:var(--mute);margin-bottom:4px}.dv-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;background:var(--c)}
 .dv-tog{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--fg);font-size:max(10px,calc(14px*var(--fs)));cursor:pointer}
 .cl{display:flex;gap:10px;align-items:center;padding:10px;margin-top:8px;border-radius:16px;background:color-mix(in srgb,var(--accent) 9%,var(--card))}
-.dvp{flex:none;width:var(--z);height:var(--z);border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;place-items:center}.dvp svg{width:86%;height:86%}.dvp{padding:0;border:0;position:relative;overflow:hidden;cursor:pointer}.dvp img{width:100%;height:100%;object-fit:contain}.dvp i{position:absolute;bottom:1px;left:3px;font-style:normal;font-size:12px;font-weight:700;color:var(--accent)}.dv-img.ph{background:#fff}.dv-img.ph img{width:100%;height:100%;object-fit:contain;border-radius:16px}[data-theme="dark"] .dvp{background:#e9ecf2}
+.dvp{flex:none;width:var(--z);height:var(--z);border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;place-items:center}.dvp svg{width:86%;height:86%}[data-theme="dark"] .dvp{background:#e9ecf2}
 .dv-sys{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 9%,var(--card));font-weight:700;font-size:max(10px,calc(13px*var(--fs)))}.dv-sys small{color:var(--mute);font-weight:600}
 .dv-box{margin-top:10px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--card)}.dv-bt{display:block;margin-bottom:6px;font-size:max(10px,calc(14px*var(--fs)))}
 .dv-kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed var(--line)}.dv-kv small{color:var(--mute)}.dv-kv span{font-weight:700;overflow-wrap:anywhere;text-align:left}.dv-kv .ok{color:var(--ok)}.dv-kv .warn{color:var(--warn)}.dv-kv .bad{color:var(--bad)}
@@ -614,7 +614,7 @@ const Store = (() => {
     };
   }
 
-  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [], nano: [], pics: [] });
+  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [], nano: [] });
   let data;
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
   if (!data || !data.subs) data = seed();
@@ -1252,7 +1252,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots', 'pics'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -2582,42 +2582,8 @@ const DevPic = (() => {
     if (/cpe|tp-?link|tenda|o3|o6|o1|mercusys|comfast|cf-|pharos|wbs|ePMP|force|mimosa|cambium/i.test(m)) return 'panel';
     return 'other';
   };
-  // صور حقيقية يضيفها صاحب الشبكة من الاستوديو: لكل موديل، وأول صورة لكل نوع تصير صورة النوع كله
-  const norm = m => String(m || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const photo = model => { const ps = Store.data.pics || [], k = norm(model); return (k && ps.find(x => x.id === 'm:' + k) || ps.find(x => x.id === 'k:' + kind(model)))?.img || ''; };
-  const can = () => Store.can('devices') && !Store.data.demo;
-  const img = (model, size = 40, edit = can()) => {
-    const [t, svg] = P[kind(model)], ph = photo(model), title = esc(t + (model ? ' · ' + model : ''));
-    const inner = ph ? `<img src="${ph}" alt="" loading="lazy">` : `<svg viewBox="0 0 40 40" aria-hidden="true">${svg}</svg>`;
-    return edit ? `<button type="button" class="dvp ${ph ? 'ph' : ''}" style="--z:${size}px" title="${title} · اضغط حتى تحط صورة" data-act="devPic" data-id="${esc(model || '')}">${inner}${ph ? '' : '<i>+</i>'}</button>`
-      : `<span class="dvp ${ph ? 'ph' : ''}" style="--z:${size}px" title="${title}">${inner}</span>`;
-  };
-  // تصغير الصورة لمربع 200 بكسل حتى تبقى خفيفة بالمزامنة
-  const shrink = file => new Promise((ok, no) => {
-    const u = URL.createObjectURL(file), im = new Image();
-    im.onload = () => { const z = 200, c = document.createElement('canvas'); c.width = c.height = z; const g = c.getContext('2d'), r = Math.min(z / im.width, z / im.height), w = im.width * r, h = im.height * r;
-      g.fillStyle = '#fff'; g.fillRect(0, 0, z, z); g.drawImage(im, (z - w) / 2, (z - h) / 2, w, h); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .82)); };
-    im.onerror = () => { URL.revokeObjectURL(u); no(new Error('bad')); }; im.src = u;
-  });
-  const put = (id, v) => { const ps = (Store.data.pics ||= []), i = ps.findIndex(x => x.id === id); if (v == null) { if (i >= 0) ps.splice(i, 1); } else if (i >= 0) ps[i].img = v; else ps.push({ id, img: v }); };
-  UI.actions.devPic = model => {
-    if (!can()) return;
-    const k = kind(model), ps = Store.data.pics || [], mine = norm(model) && ps.some(x => x.id === 'm:' + norm(model)), kindOwn = ps.some(x => x.id === 'k:' + k);
-    const pick = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
-      f.onchange = async () => { const file = f.files?.[0]; if (!file) return; try {
-        const v = await shrink(file);
-        if (norm(model)) put('m:' + norm(model), v);
-        if (!kindOwn || !norm(model)) put('k:' + k, v);
-        Store.save(); App.render(); UI.toast('انحفظت صورة الجهاز ✓');
-      } catch { UI.toast('ما گدرت أفتح الصورة'); } };
-      f.click(); };
-    if (!photo(model)) return pick();
-    UI.modal(`صورة ${esc(model || P[k][0])}`, `<p class="sub">هاي الصورة تطلع لكل المشتركين اللي عدهم ${mine ? 'هذا الموديل' : 'هذا النوع'}.</p>
-      <button class="primary" id="pnew">بدّلها بصورة جديدة</button>${mine ? '<button id="prm" style="margin-top:8px">شيل الصورة</button>' : ''}`);
-    UI.$('#pnew').onclick = () => { UI.close(); pick(); };
-    if (mine) UI.$('#prm').onclick = () => { put('m:' + norm(model), null); Store.save(); UI.close(); App.render(); };
-  };
-  return { img, kind, photo, name: m => P[kind(m)][0] };
+  const img = (model, size = 40) => { const [t, svg] = P[kind(model)]; return `<span class="dvp" style="--z:${size}px" title="${esc(t + (model ? ' · ' + model : ''))}"><svg viewBox="0 0 40 40" aria-hidden="true">${svg}</svg></span>`; };
+  return { img, kind, name: m => P[kind(m)][0] };
 })();
 
 const Devices = (() => {
@@ -2731,7 +2697,7 @@ const Devices = (() => {
       ['مدة التشغيل', i.model || i.fw ? null : i.uptime ? dur(i.uptime) : val(d, 'uptime'), '', '']].filter(x => x[1] != null && x[1] !== '');
     const on = opened.has(d.id);
     return `<section class="dv ${alive === false ? 'off' : ''}" data-q="${esc([d.name, d.ip].join(' ').toLowerCase())}">
-      <div class="dv-top">${UI.waves}${(() => { const md = i.model || n?.model || '', ph = md && DevPic.photo(md); return ph ? `<span class="dv-img ph"${DevPic && Store.can('devices') ? ` role="button" data-act="devPic" data-id="${esc(md)}"` : ''}><img src="${ph}" alt=""></span>` : `<span class="dv-img"${md && Store.can('devices') ? ` role="button" data-act="devPic" data-id="${esc(md)}" title="اضغط حتى تحط صورة الجهاز"` : ''}>${icon(radio ? 'antenna' : 'router')}</span>`; })()}
+      <div class="dv-top">${UI.waves}<span class="dv-img">${icon(radio ? 'antenna' : 'router')}</span>
         <div class="dv-name"><b>${esc(d.name)}</b><small class="ip"><bdi dir="ltr">${esc(d.ip)}</bdi></small><small>${esc([i.model || n?.model, i.ssid].filter(Boolean).join(' · ') || (BRANDS.find(b => b[0] === (d.brand || 'auto')) || BRANDS[0])[1])}</small><small class="${alive ? 'ok' : alive === false ? 'bad' : ''}">${state}</small></div>
         <div class="dv-btns"><button data-act="ping" data-id="${d.id}" aria-label="قراءة مباشرة" title="قراءة مباشرة">${Cloud.liveId === d.id ? '🔴' : icon('refresh')}</button>
           <a class="btn" href="http://${esc(host)}" target="_blank" rel="noopener" aria-label="صفحة الجهاز">${icon('home')}</a>${can ? `<button data-act="editDev" data-id="${d.id}" aria-label="تعديل">${icon('gear')}</button>` : ''}</div></div>
