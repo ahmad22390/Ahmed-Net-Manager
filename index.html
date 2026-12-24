@@ -1520,7 +1520,7 @@ const Cloud = (() => {
       UI.lock(true);
       let signup = false;
       const draw = () => {
-        UI.modal('', `<form novalidate>${UI.field('email', 'البريد الإلكتروني', cfg.last || '', 'email', 'dir="ltr" autocomplete="username"')}
+        UI.modal('', `<div style="text-align:center;margin:4px 0 18px"><img src="logo.png" alt="AzoNet أزو نت" style="width:min(260px,70%);height:auto"></div><form novalidate>${UI.field('email', 'البريد الإلكتروني', cfg.last || '', 'email', 'dir="ltr" autocomplete="username"')}
           ${UI.field('password', 'الباسورد', '', 'password', `dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"`)}
           ${signup ? UI.field('password2', 'أعد الباسورد', '', 'password', 'dir="ltr" autocomplete="new-password"') + '<p class="sub">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : ''}
           <p class="bad" id="err">${UI.esc(msg)}</p><button class="primary wide">${signup ? 'إنشاء الحساب' : 'دخول'}</button>
