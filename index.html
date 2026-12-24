@@ -1276,7 +1276,7 @@ const Cloud = (() => {
     write('isp-fb-session', session);
   }
   // الدخول بحساب كوكل: نفس حساب Firebase، بس بدل الباسورد يجي توكن من كوكل
-  const GOOGLE_CLIENT = '';
+  const GOOGLE_CLIENT = '1053231441725-k0k35vc1ppihj4ojjktm9lnqnke8sqb1.apps.googleusercontent.com';
   async function loginGoogle(body) {
     const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${cfg.apiKey}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postBody: body + '&providerId=google.com', requestUri: location.origin.startsWith('http') ? location.origin : 'http://localhost', returnSecureToken: true, returnIdpCredential: true }) });
