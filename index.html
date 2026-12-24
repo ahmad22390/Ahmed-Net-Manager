@@ -2628,7 +2628,7 @@ const More = (() => {
 
         <div class="card"><label class="row" style="border:0;padding-inline:0"><span class="grow"><b>🤖 رد تلقائي للمشتركين بالواتساب</b>
           <div class="sub">المشترك يدز «شكد باقي؟» أو «شكد علي دين؟» لرقمك، ويوصله الجواب وحده: الباقة والانتهاء والأيام الباقية والدين. يرد بس على أرقام مشتركينك، وأي رسالة ثانية ما يرد عليها.</div></span>${sw('waBot', d.waBot)}</label>
-          ${(() => { const b = d.waBot && d.meta?.bot, w = b && Date.now() - (b.ts || 0) < 5 * 60000 ? b.wa || {} : null;
+          ${(() => { const b = d.waBot && d.meta?.wabot, w = b && Date.now() - (b.ts || 0) < 5 * 60000 ? b.wa || {} : null;
             if (!d.waBot || !Cloud.isAdmin()) return '';
             if (!w) return '<div class="sub">⏳ السيرفر يجهّز الرد التلقائي لرقمك، خلال دقيقتين يطلعلك هنا كود ربط…</div>';
             if (w.state === 'connected') return '<div class="sub">🟢 الرد التلقائي شغال على رقمك</div>';
@@ -2674,7 +2674,7 @@ const More = (() => {
           document.querySelectorAll('[data-toggle]').forEach(c => c.addEventListener('change', () => { Store.data.toggles[c.dataset.toggle] = c.checked; Store.scan(); }));
           // كود الربط يتبدّل كل دقيقة: نحدّث كل 5 ثواني لحد ما يتربط، حتى ما يطلع كود قديم
           clearInterval(window.__botPoll);
-          const bw = Store.data.meta?.bot?.wa;
+          const bw = Store.data.meta?.wabot?.wa;
           if (Store.data.waBot && Cloud.isAdmin() && bw?.state !== 'connected') window.__botPoll = setInterval(() => { if (!document.getElementById('waBot') || document.hidden) return; Cloud.sync(); }, 5000);
           $('#waBot').onchange = e => { Store.data.waBot = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الرد التلقائي شغال' : 'الرد التلقائي متوقف'); };
           $('#autoSend').onchange = e => { Store.data.autoSend = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الإرسال التلقائي شغال' : 'الإرسال التلقائي متوقف'); };

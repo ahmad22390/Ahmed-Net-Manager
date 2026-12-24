@@ -152,7 +152,7 @@ class Agent {
     return this.subs.get(id);
   }
   // حالة الواتساب تطلع بصفحة «التنبيهات التلقائية» عند الوكيل
-  async push() { try { await this.writeDoc('meta', this.botOnly ? 'bot' : 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue }); } catch {} }
+  async push() { try { await this.writeDoc('meta', this.botOnly ? 'wabot' : 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue }); } catch {} }
   set(k, v) { this.status[k] = v; clearTimeout(this.st); this.st = setTimeout(() => this.push(), 500); }
 
   // ---------- واتساب ----------
