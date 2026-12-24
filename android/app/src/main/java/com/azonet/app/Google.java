@@ -33,7 +33,7 @@ final class Google {
                         } else done.run(null, "ما وصل حساب كوكل");
                     }
                     @Override public void onError(GetCredentialException e) {
-                        done.run(null, e instanceof GetCredentialCancellationException ? "cancel" : "تعذر الدخول بكوكل: " + e.getMessage());
+                        done.run(null, e instanceof GetCredentialCancellationException ? "cancel:" + e.getMessage() : "تعذر الدخول بكوكل (" + e.getType() + "): " + e.getMessage());
                     }
                 });
         } catch (Throwable e) { done.run(null, "تعذر الدخول بكوكل"); }

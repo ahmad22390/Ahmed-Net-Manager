@@ -1317,7 +1317,7 @@ const Cloud = (() => {
     return new Promise((ok, no) => {
       if (window.AzoNative) {
         if (!AzoNative.google) return no(new Error('حدّث التطبيق من صفحة التحميل حتى يشتغل الدخول بكوكل'));
-        window.__azoGoogle = (t, e) => t ? ok('id_token=' + encodeURIComponent(t)) : no(new Error(e === 'cancel' ? '' : e || 'تعذر الدخول بكوكل'));
+        window.__azoGoogle = (t, e) => t ? ok('id_token=' + encodeURIComponent(t)) : no(new Error(/^cancel/.test(e || '') ? 'انلغى الدخول بكوكل. إذا ما لغيته انت، دز صورة هالرسالة: ' + e.slice(7) : e || 'تعذر الدخول بكوكل'));
         return AzoNative.google(GOOGLE_CLIENT);
       }
       const go = () => google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT, scope: 'openid email profile',
@@ -1741,6 +1741,12 @@ const Cloud = (() => {
         document.querySelectorAll('#modal .lg-eye').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); });
         UI.$('#swap').onclick = () => { signup = !signup; msg = ''; draw(); };
         const gb = UI.$('#gbtn');
+        const finishGoogle = async body => {
+          const say = t => { const p = UI.$('#err'); if (p) p.textContent = t; };
+          try { say('جاري الدخول…'); await loginGoogle(body); cfg.last = session.email; if (!window.ISP_CLOUD) write('isp-fb-cfg', cfg); UI.lock(false); UI.close(); resolve(); }
+          catch (x) { say(x.message); if (gb) gb.disabled = false; }
+        };
+        try { const pend = window.AzoNative?.googlePending?.(); if (pend) { const [t, e] = JSON.parse(pend); if (t) finishGoogle('id_token=' + encodeURIComponent(t)); else if (e && !/^cancel/.test(e)) UI.$('#err').textContent = e; } } catch {}
         if (gb) gb.onclick = async () => {
           const say = t => { const p = UI.$('#err'); if (p) p.textContent = t; };
           gb.disabled = true; say('');

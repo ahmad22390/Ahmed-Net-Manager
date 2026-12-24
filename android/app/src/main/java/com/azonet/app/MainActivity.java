@@ -31,6 +31,13 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     static final String HOST = "ahmad22390.github.io", PATH = "/Ahmed-Net-Manager/", HOME = "https://" + HOST + PATH;
     private static final int PICK = 1, LISTEN = 3, CONTACT = 4;
+    static volatile String[] pendingGoogle;
+    static volatile MainActivity current;
+    void deliverGoogle() {
+        String[] p = pendingGoogle; if (p == null || web == null) return;
+        String js = "window.__azoGoogle?(window.__azoGoogle(" + JSONObject.quote(p[0]) + "," + JSONObject.quote(p[1]) + "),1):0";
+        web.evaluateJavascript(js, v -> { if ("1".equals(v)) pendingGoogle = null; });
+    }
     private final ExecutorService pool = Executors.newFixedThreadPool(10);
     private WebView web;
     private ValueCallback<Uri[]> picking;
@@ -42,6 +49,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        current = this;
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -115,7 +123,8 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("!!(window.__azoBack&&window.__azoBack())", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
     }
 
-    @Override protected void onDestroy() { pool.shutdownNow(); web.destroy(); super.onDestroy(); }
+    @Override protected void onResume() { super.onResume(); current = this; if (pendingGoogle != null) deliverGoogle(); }
+    @Override protected void onDestroy() { if (current == this) current = null; pool.shutdownNow(); web.destroy(); super.onDestroy(); }
 
     private interface Job { JSONObject run(JSONObject in) throws Exception; }
 
@@ -185,9 +194,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void google(String clientId) {
             if (!trusted) return;
             runOnUiThread(() -> Google.signIn(MainActivity.this, clientId, (token, error) -> {
-                String js = "window.__azoGoogle&&window.__azoGoogle(" + JSONObject.quote(token == null ? "" : token) + "," + JSONObject.quote(error == null ? "" : error) + ")";
-                runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
+                // إذا أندرويد سكّر الشاشة وفتحها من جديد وقت نافذة كوكل، النتيجة تنحفظ وتستلمها الشاشة الجديدة
+                pendingGoogle = new String[] { token == null ? "" : token, error == null ? "" : error };
+                MainActivity a = current;
+                if (a != null && !a.isDestroyed()) a.runOnUiThread(() -> a.deliverGoogle());
             }));
+        }
+        /** نتيجة كوكل اللي وصلت والشاشة مسكّرة: الصفحة تسأل عنها لمن تنفتح */
+        @JavascriptInterface public String googlePending() {
+            String[] p = pendingGoogle; pendingGoogle = null;
+            return p == null ? "" : new JSONArray().put(p[0]).put(p[1]).toString();
         }
         /** يختار رقم من جهات الاتصال (بدون إذن قراءة كل الجهات: بس الرقم اللي يختاره) */
         @JavascriptInterface public void contact() {
