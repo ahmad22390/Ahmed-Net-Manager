@@ -9,6 +9,48 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
 <style>
+/* ---------- كلاسيكي: بسيط ومرتب، بدون أيقونات كبار ولا تدرجات ---------- */
+[data-look="classic"]{--bg:#f3f4f6;--card:#fff;--soft:#f1f3f5;--line:#e2e5e9;--fg:#1f2937;--mute:#6b7280}
+[data-look="classic"] body{background:var(--bg);font-size:calc(14px*var(--fs))}
+[data-look="classic"] #top{background:var(--accent);color:#fff;margin-bottom:10px;border-radius:0}
+[data-look="classic"] #top h1{font-size:max(10px,calc(17px*var(--fs)))}
+[data-look="classic"] #top button,[data-look="classic"] #top .btn,[data-look="classic"] #top .seg{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
+[data-look="classic"] #top .seg button{background:none;color:#fff}[data-look="classic"] #top .seg button.on,[data-look="classic"] #top button.on{background:#fff;color:var(--accent)}
+[data-look="classic"] .card,[data-look="classic"] .list,[data-look="classic"] .dv,[data-look="classic"] .sc,[data-look="classic"] .pf-card,[data-look="classic"] .hm-card,[data-look="classic"] .td{border-radius:10px;box-shadow:none;border:1px solid var(--line);background:var(--card)}
+[data-look="classic"] .row{padding-block:9px}
+[data-look="classic"] .ico{width:30px;height:30px;border-radius:8px}[data-look="classic"] .ico .i{width:16px;height:16px}
+[data-look="classic"] button,[data-look="classic"] .btn{border-radius:8px}
+[data-look="classic"] button.primary,[data-look="classic"] .pf-main{background:var(--accent);border-color:var(--accent);box-shadow:none}
+[data-look="classic"] .chips button{border-radius:8px}[data-look="classic"] .chips button.on,[data-look="classic"] .seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+[data-look="classic"] .note{border-radius:8px}
+[data-look="classic"] #nav{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;background:#fff;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+[data-look="classic"] #nav button{border-radius:0;font-size:max(10px,calc(11.5px*var(--fs)));padding:4px 0;gap:1px}
+[data-look="classic"] #nav button .i{width:19px;height:19px}
+[data-look="classic"] #nav button.on{background:none;color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
+[data-look="classic"] .fab{border-radius:10px;box-shadow:0 2px 8px #0002}
+[data-look="classic"] .pf-hero{background:var(--accent);border-radius:10px}
+[data-look="classic"] .waves{display:none}
+[data-look="classic"] .sc{padding:8px 10px;margin-bottom:6px;gap:10px;border-radius:10px}
+[data-look="classic"] .sc-ring{width:44px;height:44px}[data-look="classic"] .sc-ring svg{filter:none}[data-look="classic"] .sc-ring circle{stroke-width:4}
+[data-look="classic"] .sc-ring b{font-size:max(10px,calc(14px*var(--fs)))}[data-look="classic"] .sc-ring b.x{font-size:max(10px,calc(10px*var(--fs)))}
+[data-look="classic"] .sc-top b{font-size:max(10px,calc(14.5px*var(--fs)))}[data-look="classic"] .sc .chip{padding:1px 7px}
+[data-look="classic"] .sc-info{padding-top:6px;margin-top:6px;font-size:max(10px,calc(12.5px*var(--fs)))}
+[data-look="classic"] .hero{background:var(--accent);border-radius:10px;box-shadow:none}
+.cl-head{display:flex;align-items:center;gap:8px;background:var(--accent);color:#fff;margin:0 -16px 10px;padding:12px 16px}
+.cl-head .grow{min-width:0}.cl-head b{display:block;font-size:max(10px,calc(17px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-head small{display:block;opacity:.85;font-size:max(10px,calc(12px*var(--fs)))}
+.cl-head .square{background:rgba(255,255,255,.14);border:0;color:#fff;width:36px;height:36px;border-radius:8px}.cl-head .square .i{width:18px;height:18px}
+.cl-box{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.cl-grid{display:grid;grid-template-columns:repeat(3,1fr)}
+[data-look="classic"] .cl-cell,[data-look="classic"] .cl-money button,[data-look="classic"] .cl-quick{display:block;width:100%;min-height:0;box-shadow:none;border-radius:0;margin:0}
+.cl-cell{border:0;border-radius:0;background:none;text-align:start;padding:9px 12px;border-bottom:1px solid var(--line);border-inline-start:1px solid var(--line);border-top:3px solid var(--c)}
+.cl-cell:nth-child(3n+1){border-inline-start:0}
+.cl-cell small{display:block;color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)))}.cl-cell b{font-size:max(10px,calc(20px*var(--fs)));font-variant-numeric:tabular-nums;color:var(--fg)}
+.cl-money{display:grid;grid-template-columns:1fr 1fr}
+.cl-money button{border:0;background:none;text-align:start;padding:10px 12px;border-bottom:1px solid var(--line)}.cl-money button+button{border-inline-start:1px solid var(--line)}
+.cl-money small{display:block;color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)));white-space:nowrap}.cl-money b{display:block;font-size:max(10px,calc(16px*var(--fs)));font-variant-numeric:tabular-nums;white-space:nowrap}
+.cl-quick{border:0;background:var(--soft);padding:11px 12px;text-align:start;font-weight:700;color:var(--accent)}
+.cl-quick small{font-weight:400;color:var(--mute);margin-inline-start:6px}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :root{--fs:.92;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
@@ -2782,7 +2824,7 @@ const More = (() => {
           `<button class="swatch ${App.colorKey() === k ? 'on' : ''}" data-act="setColor" data-id="${k}" style="--c:${p[1]}"><i></i><span>${p[0]}</span></button>`).join('')}
           <label class="swatch ${App.colorKey() === 'custom' ? 'on' : ''}" style="--c:${esc(Store.data.colorCustom || '#2f6b5f')}"><i></i><span>لون خاص</span><input type="color" id="customColor" value="${esc(Store.data.colorCustom || '#2f6b5f')}"></label></div>
         <h2>الوضع</h2><div class="list">
-          ${[['vivid', 'ملون (بطاقات وألوان)'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
+          ${[['vivid', 'ملون (بطاقات وألوان)'], ['classic', 'كلاسيكي (بسيط ومرتب)'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
             `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${(Store.data.theme || 'dark') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
         <h2>حجم الكتابة</h2><div class="list">
           ${Object.entries(App.SIZES).map(([k, [t]]) =>
@@ -3506,6 +3548,26 @@ const Home = (() => {
     const tile = (k, label, n, ic, c, cls = '', hint = '') => `<button class="${cls}" style="--c:${c}" data-act="${k === 'finance' ? 'nav' : 'homeFilter'}" data-id="${k}"><span>${label}<b>${n}</b>${hint ? `<small>${hint}</small>` : ''}</span><i>${icon(ic)}</i></button>`;
     const stats = Stats.render().html;
     const todo = Store.can('edit') || Store.can('money') ? todayBox() : '';
+    if (d.theme === 'classic') {
+      const cell = (k, label, n, c) => `<button class="cl-cell" style="--c:${c}" data-act="homeFilter" data-id="${k}"><small>${label}</small><b>${n}</b></button>`;
+      return { title: '', top: '', html: `
+        <div class="cl-head"><div class="grow"><b dir="auto">${esc(me?.name || me?.login || '')}</b>
+          <small>${greet()} · ${d.panels.length ? (last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة') : ''}${Cloud.isActive() ? ' · ☁ متصل' : ''}</small></div>
+          <button class="square" data-act="voice" aria-label="أوامر بالصوت">${icon('mic')}</button>
+          ${Store.can('sync') && d.panels.length ? `<button class="square" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
+          <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button></div>
+        <div class="cl-box">
+          <div class="cl-grid">${cell('all', 'كل المشتركين', subs.length, 'var(--accent)')}${cell('active', 'فعّال', active, '#2b7d46')}${cell('online', 'متصل هسه', online, '#1f74ad')}
+            ${cell('idle', 'غير متصل', idle, '#6b7280')}${cell('soon', 'قريب ينتهي', soon, '#b0590f')}${cell('expired', 'منتهي', expired, '#bd4040')}</div>
+          <div class="cl-money"><button data-act="nav" data-id="finance"><small>تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b></button>
+            <button data-act="homeFilter" data-id="debt"><small>الديون · ${debtors.length} مشترك</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b></button></div>
+          ${Store.can('money') ? `<button class="cl-quick" data-act="quickAct">⚡ تفعيل سريع <small>ابحث عن المشترك وجدد اشتراكه</small></button>` : ''}
+        </div>
+        ${AppVer.banner()}
+        ${window.AzoNative?.batteryOk && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
+        ${todo}
+        ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}` };
+    }
     return {
       title: '', top: '',
       html: `<div class="hm-head">${UI.waves}<div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b>
@@ -3723,8 +3785,8 @@ const App = (() => {
   function render() {
     const view = screens[current][1].render();
     const theme = Store.data.theme;
-    document.documentElement.dataset.theme = theme === 'vivid' ? 'light' : theme || 'dark'; // الداكن الفخم هو الافتراضي
-    document.documentElement.dataset.look = theme === 'vivid' ? 'vivid' : '';
+    document.documentElement.dataset.theme = theme === 'vivid' || theme === 'classic' ? 'light' : theme || 'dark'; // الداكن الفخم هو الافتراضي
+    document.documentElement.dataset.look = theme === 'vivid' || theme === 'classic' ? theme : '';
     $('#top').innerHTML = view.title || view.top ? `<h1>${view.title}</h1>${view.top}` : '';
     $('#top').hidden = !(view.title || view.top);
     $('#view').innerHTML =
@@ -3773,7 +3835,7 @@ const App = (() => {
   UI.actions.setSize = k => { try { localStorage.setItem('isp-size', k); } catch {} applySize(); render(); };
   applySize();
   UI.actions.setColor = k => { Store.data.color = k; Store.save(); applyColor(); render(); };
-  UI.actions.setMode = v => { Store.data.theme = v === 'auto' ? '' : v; if (v === 'vivid' && !Store.data.color) { Store.data.color = 'purple'; applyColor(); } Store.save(); render(); };
+  UI.actions.setMode = v => { Store.data.theme = v === 'auto' ? '' : v; if ((v === 'vivid' || v === 'classic') && !Store.data.color) { Store.data.color = 'purple'; applyColor(); } Store.save(); render(); };
   UI.actions.theme = () => {
     const dark = (Store.data.theme || 'dark') === 'dark';
     Store.data.theme = dark ? 'light' : 'dark'; Store.save(); render();
