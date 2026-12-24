@@ -2632,7 +2632,7 @@ const More = (() => {
             if (!w) return '<div class="sub">⏳ السيرفر يجهّز الرد التلقائي لرقمك، خلال دقيقتين يطلعلك هنا كود ربط…</div>';
             if (w.state === 'connected') return '<div class="sub">🟢 الرد التلقائي شغال على رقمك</div>';
             if (w.state === 'pairing' && w.code) return `<div class="note" style="margin-top:8px"><b>اربط الرد التلقائي برقمك (مرة وحدة)</b><br>افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك»، واكتب هذا الكود:
-              <div style="font-size:26px;font-weight:800;letter-spacing:4px;text-align:center;margin:8px 0" dir="ltr">${UI.esc(w.code)}</div><small>هذا جهاز ثاني على نفس رقمك، والرسائل العادية تبقى مثل ما هي.</small></div>`;
+              <div style="font-size:26px;font-weight:800;letter-spacing:4px;text-align:center;margin:8px 0" dir="ltr">${UI.esc(w.code)}</div><small>الكود يتبدّل وحده كل دقيقة تقريباً، اكتب آخر واحد يطلع هنا. هذا جهاز ثاني على نفس رقمك، والرسائل العادية تبقى مثل ما هي.</small></div>`;
             return `<div class="sub">⏳ يتصل… ${UI.esc(w.error || '')}</div>`; })()}</div>
         <h2>قنوات الإرسال</h2>
         <div class="card"><label class="row" style="border:0;padding-inline:0"><b class="grow">واتساب</b>${sw('chWa', ch.wa !== false)}</label>
@@ -2671,6 +2671,10 @@ const More = (() => {
         <div class="actions">${can ? `<button data-act="testMsg">${icon('send')} رسالة تجربة</button>` : ''}</div>`,
         after: () => {
           document.querySelectorAll('[data-toggle]').forEach(c => c.addEventListener('change', () => { Store.data.toggles[c.dataset.toggle] = c.checked; Store.scan(); }));
+          // كود الربط يتبدّل كل دقيقة: نحدّث كل 5 ثواني لحد ما يتربط، حتى ما يطلع كود قديم
+          clearInterval(window.__botPoll);
+          const bw = Store.data.meta?.bot?.wa;
+          if (Store.data.waBot && Cloud.isAdmin() && bw?.state !== 'connected') window.__botPoll = setInterval(() => { if (!document.getElementById('waBot') || document.hidden) return; Cloud.sync(); }, 5000);
           $('#waBot').onchange = e => { Store.data.waBot = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الرد التلقائي شغال' : 'الرد التلقائي متوقف'); };
           $('#autoSend').onchange = e => { Store.data.autoSend = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الإرسال التلقائي شغال' : 'الإرسال التلقائي متوقف'); };
           const chs = () => (Store.data.channels ||= { wa: true, tg: true });
