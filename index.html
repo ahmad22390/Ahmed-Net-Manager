@@ -621,6 +621,7 @@ const Store = (() => {
       'تاريخ_الانتهاء': date(s.expiry), 'تاريخ_الانتهاء_الجديد': date(s.expiry),
       'ايام_التمديد': `${ctx.days || 0} يوم`, 'نوع_الاشتراك': s.plan || '-',
       'سعر_الاشتراك': iqd(ctx.price ?? priceOf(s)), 'المتبقي': Logic.remaining(s.expiry).text,
+      'رابط_الاشتراك': s.card && typeof Cloud !== 'undefined' ? Cloud.cardUrl(s.card) : '',
       'رابط_تيليجرام': data.meta?.bot ? `https://t.me/${data.meta.bot.username}?start=${s.id}` : ''
     };
   }
@@ -1386,7 +1387,7 @@ const Cloud = (() => {
     const m = new Map();
     // بعد النقل: باسوردات الأجهزة والتوكن ما تنكتب ويا البيانات العادية (الموظف يقراها)، بس بمستند الأسرار
     for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(c === 'devices' && d.secAt ? { ...it, user: undefined, pass: undefined } : it));
-    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9, waBot: !!d.waBot }));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9, waBot: !!d.waBot, cardBrand: d.cardBrand || '', cardPhone: d.cardPhone || '' }));
     m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
     return m;
   };
@@ -1423,7 +1424,7 @@ const Cloud = (() => {
       if (ARR.includes(r.collection)) {
         const arr = (d[r.collection] ||= []), i = arr.findIndex(x => x.id === r.id);
         if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.collection === 'devices' && owner() ? { ...r.data, user: r.data.user || arr[i].user, pass: r.data.pass || arr[i].pass } : r.data; else arr.push(r.data);
-      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, waPhone: r.data.waPhone || '', waPerHour: r.data.waPerHour ?? 20, quietFrom: r.data.quietFrom ?? 22, quietTo: r.data.quietTo ?? 9, waBot: !!r.data.waBot, ...secretsFrom(r.data, d) });
+      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, waPhone: r.data.waPhone || '', waPerHour: r.data.waPerHour ?? 20, quietFrom: r.data.quietFrom ?? 22, quietTo: r.data.quietTo ?? 9, waBot: !!r.data.waBot, cardBrand: r.data.cardBrand || '', cardPhone: r.data.cardPhone || '', ...secretsFrom(r.data, d) });
       else if (r.collection === 'meta' && !r.deleted) { d.meta ||= {}; d.meta[r.id] = r.data; }
       else if (r.collection === 'state' && !r.deleted) Object.assign(d, { sent: r.data.sent || {}, lanBad: r.data.lanBad || {} });
       if (norm(r.updated_at) > norm(since)) since = r.updated_at;
@@ -1529,6 +1530,30 @@ const Cloud = (() => {
     }
   }
 
+  // ---------- صفحة المشترك: cards/{مفتاح} تنقرا بدون دخول (المفتاح سري بالرابط)، ويكتبها صاحب الشغل وموظفينه بس ----------
+  const newCardKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
+  const cardUrl = k => 'https://ahmad22390.github.io/Ahmed-Net-Manager/my.html#' + k;
+  let cardHash = null;
+  async function syncCards(force) {
+    if (!active || expired()) return;
+    const d = Store.data, t = session.tenant || session.uid, writes = [], next = {};
+    if (!cardHash) { const c = read('isp-cards'); cardHash = c?.t === t ? c.h || {} : {}; }
+    const num = v => Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: +v || 0 };
+    for (const s of d.subs) {
+      if (!s.card) continue;
+      const c = { tenant: t, name: s.name || '', user: s.username || '', plan: s.plan || '', expiry: Math.round(s.expiry || 0), debt: Math.round(s.debt || 0), price: Math.round(Store.priceOf(s) || 0), brand: d.cardBrand || '', phone: d.cardPhone || '', at: Date.now() };
+      const h = H(JSON.stringify({ ...c, at: 0 }));
+      next[s.card] = h;
+      if (cardHash[s.card] === h && !(force && force === s.card)) continue;
+      writes.push({ update: { name: ref('cards/' + s.card), fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'number' ? num(v) : { stringValue: v }])) } });
+    }
+    for (const k of Object.keys(cardHash)) if (!next[k]) writes.push({ delete: ref('cards/' + k) }); // المشترك انمسح: صفحته تنمسح وياه
+    for (let i = 0; i < writes.length; i += 300) {
+      const r = await req(DB() + ':commit', { writes: writes.slice(i, i + 300) });
+      if (!r.ok) throw await fail(r, r.status === 403 ? 'صفحة المشترك تحتاج تحديث قواعد Firebase (گول لأحمد)' : 'ما انحفظت صفحة المشترك');
+    }
+    cardHash = next; write('isp-cards', { t, h: cardHash });
+  }
   // push ثم pull بالتتابع حتى لا تتداخل العمليات
   function sync() {
     chain = chain.then(async () => {
@@ -1538,6 +1563,7 @@ const Cloud = (() => {
         await pushNow();
         await syncAccess().catch(() => {});
         await reportCounts().catch(() => {});
+        await syncCards().catch(() => {});
         const rows = await fetchRows(since);
         const fresh = rows.filter(r => snap.get(r.collection + '/' + r.id) !== H(JSON.stringify(r.data)) || r.deleted);
         if (fresh.length) { applyRows(rows); if (UI.$('#modal').hidden && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { const y = scrollY; App.render(); scrollTo(0, y); } } else if (rows.length) since = rows[rows.length - 1].updated_at;
@@ -1699,7 +1725,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2017,6 +2043,7 @@ const Subscribers = (() => {
             ${!s.telegram && Store.data.meta?.bot ? `<button class="pf-link" data-act="tgLink" data-id="${id}">إرسال رابط</button>` : ''}</div>
         </div>
         ${s.notes ? `<div class="note" style="margin-top:10px">📝 ${esc(s.notes)}</div>` : ''}
+        ${Cloud.isActive() ? `<button class="wide" style="margin-top:10px" data-act="cardLink" data-id="${id}">🔗 رابط المشترك: يشوف اشتراكه من تليفونه</button>` : ''}
       </div>
 
       ${nanoBox(s)}
@@ -2123,6 +2150,25 @@ const Subscribers = (() => {
     },
     copyReminder: id => UI.copy(Store.message('reminder', Store.sub(id))),
     // رابط يفتح بوت تيليجرام ويربط المشترك تلقائياً لما يضغط Start
+    // صفحة خاصة للمشترك: يشوف اشتراكه ودينه ويطلب التجديد بالواتساب، بدون تطبيق
+    cardLink: async id => {
+      const s = Store.sub(id), d = Store.data;
+      if (!d.cardPhone || !d.cardBrand) {
+        return form('معلوماتك على صفحة المشترك', `<p class="sub">تطلع للمشترك بصفحته حتى يتواصل وياك. تنكتب مرة وحدة.</p>` +
+          field('cardBrand', 'اسم شغلك (مثلاً: انترنت النور)', d.cardBrand || '') + field('cardPhone', 'رقم الواتساب مالك', d.cardPhone || d.waPhone || Cloud.plan()?.phone || '', 'tel', 'inputmode="tel"'),
+          v => { if (!v.cardBrand.trim() || !Logic.digits(v.cardPhone)) return 'اكتب الاسم والرقم'; d.cardBrand = v.cardBrand.trim(); d.cardPhone = v.cardPhone.trim(); Store.save(); setTimeout(() => actions.cardLink(id), 50); }, 'حفظ');
+      }
+      if (!s.card) { s.card = Cloud.newCardKey(); Store.save(); }
+      UI.modal('🔗 رابط المشترك', '<p style="text-align:center">⏳ يجهّز الصفحة…</p>');
+      try { await Cloud.syncCards(s.card); } catch (e) { UI.modal('🔗 رابط المشترك', `<div class="note bad">${esc(e.message)}</div>`); return; }
+      const link = Cloud.cardUrl(s.card), text = `تحية طيبة ${s.name} 🌹\nتكدر تشوف اشتراكك (الأيام الباقية والدين) بأي وقت من هذا الرابط:\n${link}`, wa = UI.whatsapp(s.phone, text);
+      UI.modal('🔗 رابط المشترك', `<p class="sub">صفحة صغيرة يفتحها ${esc(s.name)} من تليفونه، تتحدث وحدها ويه كل تجديد أو تسديد، وبيها زر «أريد أجدد» يوصلك بالواتساب.</p>
+        <div class="card" dir="ltr" style="word-break:break-all;font-size:13px">${esc(link)}</div><div class="actions">
+        ${wa ? `<a class="btn primary" href="${esc(wa)}" target="_blank" rel="noopener">${icon('chat')} دزّه بالواتساب</a>` : '<span class="sub">رقم المشترك ناقص لواتساب</span>'}
+        <button data-act="copyText" data-id="${esc(link)}">نسخ الرابط</button><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">شوفها</a></div>
+        <button class="wide" data-act="cardInfo" style="margin-top:8px">تعديل اسم شغلك ورقمك</button>`);
+    },
+    cardInfo: () => { const d = Store.data; d.cardPhone = ''; UI.close(); UI.toast('اضغط رابط المشترك مرة ثانية حتى تعدّل'); },
     tgLink: id => {
       const s = Store.sub(id), link = `https://t.me/${Store.data.meta.bot.username}?start=${id}`;
       const text = Store.render(Store.tpl('invite'), s);

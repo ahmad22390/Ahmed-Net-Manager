@@ -47,6 +47,13 @@ service cloud.firestore {
       allow get: if admin() || owner(t) || member(t);
       allow list, write: if admin();
     }
+    // صفحة المشترك: أي واحد عنده الرابط (مفتاح سري طويل) يقراها، وبس صاحب الشغل وموظفينه يكتبوها
+    match /cards/{k} {
+      allow get: if k.size() >= 20;
+      allow create: if k.size() >= 20 && (owner(request.resource.data.tenant) || member(request.resource.data.tenant));
+      allow update: if (owner(resource.data.tenant) || member(resource.data.tenant)) && request.resource.data.tenant == resource.data.tenant;
+      allow delete: if owner(resource.data.tenant) || member(resource.data.tenant);
+    }
     match /config/{id} {
       allow get: if signed();
       allow write: if admin();

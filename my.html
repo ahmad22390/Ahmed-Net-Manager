@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1633">
+<title>اشتراكي</title>
+<link rel="icon" href="brand/azonet-square.png">
+<style>
+*{box-sizing:border-box}
+html{background:#0b1633;touch-action:pan-x pan-y}
+body{margin:0;font:17px/1.7 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#eaf0ff;background:radial-gradient(circle at 50% -10%,#1d3d8a 0,#0b1633 60%) no-repeat;min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:22px 16px 40px}
+.brand{text-align:center;font-weight:800;font-size:20px;margin:4px 0 16px;color:#cfe0ff}
+.card{background:#ffffff12;border:1px solid #ffffff22;border-radius:22px;padding:18px;margin-bottom:14px}
+.hi{font-size:15px;color:#b7c6ea}.name{font-size:22px;font-weight:800;margin:0 0 2px}
+.user{font-size:13px;color:#9fb0d8;direction:ltr;text-align:right}
+.ring{position:relative;width:170px;height:170px;margin:14px auto 6px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:11}
+.ring .bg{stroke:#ffffff1a}.ring .v{stroke-linecap:round;transition:stroke-dasharray .8s}
+.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring b{font-size:44px;line-height:1}.ring small{font-size:14px;color:#b7c6ea}
+.state{text-align:center;font-weight:700;margin-bottom:6px}
+.rows div{display:flex;justify-content:space-between;padding:9px 2px;border-top:1px solid #ffffff1a}
+.rows div:first-child{border-top:0}.rows span{color:#b7c6ea}.rows b{font-weight:700}
+.bad{color:#ff8f8f}.ok{color:#6ff0b8}.warn{color:#ffc56b}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border-radius:16px;font-size:18px;font-weight:700;text-decoration:none;color:#fff;margin-top:10px}
+.wa{background:linear-gradient(135deg,#1fb26b,#14935a)}.call{background:#ffffff1a;border:1px solid #ffffff2a}
+.msg{text-align:center;padding:40px 10px;color:#b7c6ea}
+footer{text-align:center;font-size:12px;color:#7385b0;margin-top:20px}
+</style>
+</head>
+<body>
+<main id="app"><div class="msg">⏳ يجيب معلومات اشتراكك…</div></main>
+<script>
+(async () => {
+  const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
+  const $ = document.getElementById('app'), key = location.hash.slice(1).replace(/[^\w]/g, '');
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const iqd = n => Number(n || 0).toLocaleString('en-US') + ' د.ع';
+  const fail = t => { $.innerHTML = `<div class="msg">${t}</div>`; };
+  if (key.length < 20) return fail('الرابط ناقص. اطلب رابط جديد من وكيل الإنترنت مالك.');
+  let f;
+  try {
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents/cards/${key}?key=${APP.apiKey}`);
+    if (r.status === 404 || r.status === 403) return fail('هذا الرابط ما يشتغل بعد. اطلب رابط جديد من وكيل الإنترنت مالك.');
+    if (!r.ok) throw 0;
+    f = (await r.json()).fields || {};
+  } catch { return fail('ماكو اتصال بالإنترنت. حاول مرة ثانية.'); }
+  const v = k => { const x = f[k] || {}; return x.stringValue ?? (x.integerValue != null ? +x.integerValue : x.doubleValue ?? ''); };
+  const c = { name: v('name'), user: v('user'), plan: v('plan'), expiry: +v('expiry') || 0, debt: +v('debt') || 0, price: +v('price') || 0, brand: v('brand'), phone: String(v('phone')) };
+  document.title = 'اشتراك ' + c.name;
+  const D = 864e5, left = c.expiry - Date.now(), days = Math.max(0, Math.ceil(left / D));
+  const expired = c.expiry && left <= 0, soon = !expired && left < 3 * D;
+  const pct = c.expiry ? Math.max(0, Math.min(1, left / (30 * D))) : 0, C = 2 * Math.PI * 70;
+  const color = expired ? '#ff6b6b' : soon ? '#ffb347' : '#3fe0a0';
+  const date = c.expiry ? new Date(c.expiry).toLocaleDateString('en-GB', { timeZone: 'Asia/Baghdad' }) : '-';
+  const time = c.expiry ? new Date(c.expiry).toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit' }) : '';
+  let n = c.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
+  if (/^07\d{9}$/.test(n)) n = '964' + n.slice(1); else if (/^7\d{9}$/.test(n)) n = '964' + n;
+  const ask = `مرحبا، أريد أجدد اشتراكي 🌹\nالاسم: ${c.name}${c.user ? '\nاليوزر: ' + c.user : ''}${c.plan ? '\nالباقة: ' + c.plan : ''}`;
+  const wa = /^\d{11,15}$/.test(n) ? `https://wa.me/${n}?text=${encodeURIComponent(ask)}` : '';
+  const hour = new Date().getHours();
+  $.innerHTML = `
+    <div class="brand">${esc(c.brand || 'اشتراك الإنترنت')}</div>
+    <div class="card">
+      <div class="hi">${hour < 12 ? 'صباح الخير' : 'مساء الخير'} 🌹</div>
+      <p class="name">${esc(c.name)}</p>${c.user ? `<div class="user">${esc(c.user)}</div>` : ''}
+      <div class="ring"><svg viewBox="0 0 160 160"><circle class="bg" cx="80" cy="80" r="70"/><circle class="v" cx="80" cy="80" r="70" stroke="${color}" stroke-dasharray="${pct * C} ${C}"/></svg>
+        <div>${expired ? '<b class="bad" style="font-size:30px">منتهي</b>' : left < D && c.expiry ? `<b>${Math.max(1, Math.ceil(left / 36e5))}</b><small>ساعة باقية</small>` : `<b>${days}</b><small>يوم باقي</small>`}</div></div>
+      <div class="state ${expired ? 'bad' : soon ? 'warn' : 'ok'}">${expired ? 'اشتراكك منتهي، جدده حتى يرجع النت' : soon ? 'اشتراكك قرب يخلص' : 'اشتراكك فعّال ✓'}</div>
+    </div>
+    <div class="card rows">
+      ${c.plan ? `<div><span>الباقة</span><b>${esc(c.plan)}</b></div>` : ''}
+      <div><span>${expired ? 'انتهى' : 'ينتهي'}</span><b dir="ltr">${date} ${time}</b></div>
+      ${c.price ? `<div><span>سعر الشهر</span><b>${iqd(c.price)}</b></div>` : ''}
+      <div><span>${c.debt < 0 ? 'رصيدك' : 'الدين'}</span><b class="${c.debt > 0 ? 'bad' : 'ok'}">${c.debt > 0 ? iqd(c.debt) : c.debt < 0 ? iqd(-c.debt) : 'ماكو دين ✓'}</b></div>
+    </div>
+    ${wa ? `<a class="btn wa" href="${esc(wa)}">💬 أريد أجدد</a>` : ''}
+    ${n ? `<a class="btn call" href="tel:+${esc(n)}">📞 اتصل بالوكيل</a>` : ''}
+    <footer>تتحدث وحدها ويه كل تجديد أو تسديد · أزو نت</footer>`;
+})();
+</script>
+</body>
+</html>
