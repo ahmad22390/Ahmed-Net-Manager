@@ -296,7 +296,9 @@ public class Watch extends JobService {
     @SuppressWarnings("deprecation")
     static Notification.Builder build(Context c, String title, String text, PendingIntent open) {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH);
-        return b.setSmallIcon(R.drawable.ic_bell).setContentTitle(title).setContentText(text)
+        // صورة التطبيق تطلع بالإشعار (الكبيرة)، والصغيرة برج أبيض مثل الشعار
+        try { b.setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher)); } catch (Exception ignored) { }
+        return b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF2E7D32)
             .setAutoCancel(true).setContentIntent(open).setWhen(System.currentTimeMillis()).setShowWhen(true);
     }
