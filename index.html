@@ -1550,7 +1550,7 @@ const Cloud = (() => {
     for (const k of Object.keys(cardHash)) if (!next[k]) writes.push({ delete: ref('cards/' + k) }); // المشترك انمسح: صفحته تنمسح وياه
     for (let i = 0; i < writes.length; i += 300) {
       const r = await req(DB() + ':commit', { writes: writes.slice(i, i + 300) });
-      if (!r.ok) throw await fail(r, r.status === 403 ? 'صفحة المشترك تحتاج تحديث قواعد Firebase (گول لأحمد)' : 'ما انحفظت صفحة المشترك');
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`ما انحفظت صفحة المشترك (${r.status}) ${j?.error?.message || ''} · v2 · ${writes.map(w => (w.update?.name || w.delete || '').split('/').pop().length + (w.delete ? 'd' : '')).join(',')} · ${t === session.uid ? 'owner' : 'member'}`); }
     }
     cardHash = next; write('isp-cards', { t, h: cardHash });
   }
