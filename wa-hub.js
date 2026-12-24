@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
 const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
-const VERSION = 'hub-1.0';
+const VERSION = 'hub-1.1';
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
 const AUTH_DIR = path.join(__dirname, 'auth');
 const MAX = +process.env.WA_HUB_MAX || 8; // حد الجلسات حتى ما تخلص ذاكرة السيرفر
@@ -87,6 +87,18 @@ async function lib() {
 }
 let logger; try { logger = require('pino')({ level: 'silent' }); } catch {}
 
+// ---------- الرد التلقائي: المشترك يسأل «شكد باقي؟» ويجيه الجواب ----------
+const norm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+const ASK = /باقي|بقي|ينتهي|انتهاء|انتهى|اشتراك|كم يوم|ايام|دين|ديون|مطلوب|رصيد|حسابي|اسدد|تسديد/;
+const iqd = n => Number(n || 0).toLocaleString('en-US') + ' د.ع';
+function statusText(s) {
+  const left = (s.expiry || 0) - Date.now(), D = 864e5;
+  const date = s.expiry ? new Date(s.expiry).toLocaleDateString('en-GB', { timeZone: 'Asia/Baghdad' }) : '-';
+  const rem = !s.expiry ? 'بدون تاريخ' : left <= 0 ? `منتهي من ${Math.max(1, Math.round(-left / D))} يوم` : left < D ? `${Math.max(1, Math.round(left / 36e5))} ساعة` : `${Math.floor(left / D)} يوم`;
+  const debt = (s.debt || 0) > 0 ? iqd(s.debt) : (s.debt || 0) < 0 ? `ماكو، وعندك رصيد ${iqd(-s.debt)}` : 'ماكو دين ✓';
+  return `أهلاً ${s.name || ''} 🌹\n📶 الباقة: ${s.plan || '-'}\n📅 ينتهي: ${date}\n⏳ ${left <= 0 && s.expiry ? '' : 'باقي: '}${rem}\n💰 الدين: ${debt}\n\n(رد تلقائي)`;
+}
+
 // ---------- وكيل واحد ----------
 class Agent {
   constructor({ uid, email }) {
@@ -154,6 +166,7 @@ class Agent {
       const { state, saveCreds } = await useMultiFileAuthState(this.dir);
       const wa = this.wa = makeWASocket({ auth: state, printQRInTerminal: false, logger, browser: ['Ubuntu', 'Chrome', '20.0.04'], ...(WA_VERSION ? { version: WA_VERSION } : {}) });
       wa.ev.on('creds.update', () => saveCreds().catch(() => {}));
+      wa.ev.on('messages.upsert', ({ messages, type }) => { if (type === 'notify') for (const m of messages) this.answer(m).catch(e => this.log('الرد:', e.message)); });
       wa.ev.on('connection.update', ({ connection, lastDisconnect }) => {
         if (gen !== this.gen) return;
         if (connection === 'open') { this.ready = true; this.log('✓ واتساب متصل'); this.set('wa', { state: 'connected', phone: this.waPhone }); }
@@ -192,7 +205,28 @@ class Agent {
     await this.wa.sendMessage(jid, { text });
     await sleep(2500 + Math.random() * 3000);
   }
+  // يرد بس إذا الوكيل مشغّل الرد، والرسالة من رقم مشترك عنده، وبيها سؤال عن الاشتراك أو الدين. مرة كل 5 دقائق لكل رقم
+  async answer(m) {
+    if (!this.settings?.waBot || !this.ready || m.key?.fromMe || !m.message) return;
+    const jid = m.key.remoteJid || '';
+    if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) return; // بدون كروبات وحالات
+    if ((+m.messageTimestamp || 0) * 1000 < Date.now() - 3 * 60000) return; // رسائل قديمة من المزامنة
+    const text = norm(m.message.conversation || m.message.extendedTextMessage?.text || '').trim();
+    if (!text || text.length > 120 || !ASK.test(text)) return;
+    const pn = (jid.endsWith('@s.whatsapp.net') ? jid : m.key.senderPn || m.key.remoteJidAlt || m.key.participantPn || '').split('@')[0].split(':')[0];
+    if (!pn) return;
+    await this.sub(); // يحدّث القائمة إذا قديمة
+    const s = [...this.subs.values()].find(x => waNumber(x.phone) === pn);
+    if (!s) return;
+    this.replied ||= new Map();
+    if (Date.now() - (this.replied.get(pn) || 0) < 5 * 60000) return;
+    this.replied.set(pn, Date.now());
+    await sleep(1500 + Math.random() * 2000);
+    await this.wa.sendMessage(jid, { text: statusText(s) });
+    this.log('🤖 رد على', s.name);
+  }
   applyPhone(settings) {
+    this.settings = settings;
     const ph = String(settings.waPhone || '').trim();
     const ok = waNumber(ph) && (settings.channels?.wa !== false);
     if (!ok) { if (this.waPhone) { this.waPhone = ''; this.waStop(false); this.set('wa', { state: 'off' }); } return; }
@@ -288,4 +322,4 @@ async function main() {
   }
 }
 if (require.main === module) main();
-module.exports = { waNumber };
+module.exports = { waNumber, statusText, norm, ASK };

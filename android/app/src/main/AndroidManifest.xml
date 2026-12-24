@@ -5,6 +5,10 @@
     <!-- إشعارات انتهاء الاشتراكات، وترجع تشتغل بعد إعادة تشغيل التليفون -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- طلب «لا تقيّد البطارية» حتى إشعارات الانتهاء توصل بوقتها -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <queries><intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent></queries>
     <!-- allowBackup=false: الجلسة ما تنسخ برّه التليفون. cleartext: صفحات النانو القديمة http -->
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:usesCleartextTraffic="true" android:supportsRtl="true" android:theme="@style/App">
@@ -17,5 +21,8 @@
             </intent-filter>
         </activity>
         <service android:name=".Watch" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <receiver android:name=".WatchAlarm" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

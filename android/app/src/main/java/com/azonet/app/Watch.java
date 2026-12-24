@@ -1,5 +1,6 @@
 package com.azonet.app;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -156,6 +157,7 @@ public class Watch extends JobService {
         Set<String> sent = new HashSet<>(p.getStringSet("sent", new HashSet<>())), keep = new HashSet<>();
         List<String[]> fresh = new ArrayList<>(); // {النوع, الاسم, المفتاح}
         int expiredToday = 0, soon = 0; double debt = 0;
+        long nextAt = Long.MAX_VALUE; JSONArray upcoming = new JSONArray(); // الأحداث الجاية: حتى المنبّه يصحّي التليفون بوقتها بالضبط
         Calendar mid = Calendar.getInstance(); mid.set(Calendar.HOUR_OF_DAY, 0); mid.set(Calendar.MINUTE, 0); mid.set(Calendar.SECOND, 0);
         long dayStart = mid.getTimeInMillis();
         for (int i = 0; i < res.length(); i++) {
@@ -175,6 +177,12 @@ public class Watch extends JobService {
             if (left <= 0 && exp >= dayStart) expiredToday++;
             if (left > 0 && left <= SOON) soon++;
             if (s.optDouble("debt", 0) > 0) debt += s.optDouble("debt", 0);
+            for (int ev = 0; ev < 2; ev++) {
+                long at = ev == 0 ? exp : exp - SOON; String evType = ev == 0 ? "expired" : "soon";
+                if (at <= now) continue;
+                nextAt = Math.min(nextAt, at);
+                if (at - now < 2 * DAY) upcoming.put(new JSONObject().put("k", s.optString("id") + "|" + evType + "|" + exp).put("type", evType).put("who", who).put("at", at).put("exp", exp));
+            }
             if (type == null) continue;
             String k = s.optString("id") + "|" + type + "|" + exp;
             keep.add(k);
@@ -184,11 +192,11 @@ public class Watch extends JobService {
             }
         }
 
-        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(new NotificationChannel(CH, "انتهاء الاشتراكات", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        p.edit().putString("upcoming", upcoming.toString()).apply();
+        arm(c, nextAt == Long.MAX_VALUE ? 0 : nextAt + 20000);
+        if (Thread.currentThread().isInterrupted()) return; // المنبّه طوّل وراح بالطريقة الاحتياطية
+        NotificationManager nm = channel(c);
+        PendingIntent open = openApp(c);
 
         int downNow = outages(c, p, project, tenant, token, now, open);
         for (String[] n : fresh) {
@@ -211,6 +219,48 @@ public class Watch extends JobService {
         }
         for (String[] n : fresh) keep.add(n[2]);
         p.edit().putStringSet("sent", keep).apply();
+    }
+
+    static NotificationManager channel(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null)
+            nm.createNotificationChannel(new NotificationChannel(CH, "انتهاء الاشتراكات", NotificationManager.IMPORTANCE_HIGH));
+        return nm;
+    }
+    static PendingIntent openApp(Context c) {
+        return PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** منبّه على وقت أقرب انتهاء: يشتغل حتى لو التليفون نايم (Doze)، فالإشعار يطلع بوقته مو لما تفتح التطبيق */
+    static void arm(Context c, long at) {
+        AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 5, new Intent(c, WatchAlarm.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (at <= 0) { am.cancel(pi); return; }
+        long now = System.currentTimeMillis();
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Math.max(now + 60000, at), pi);
+    }
+
+    /** إذا النت ما رد بوقت المنبّه: نطلّع الإشعار من آخر قائمة محفوظة */
+    static void offline(Context c) {
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis(), next = Long.MAX_VALUE;
+        Set<String> sent = new HashSet<>(p.getStringSet("sent", new HashSet<>()));
+        NotificationManager nm = channel(c); PendingIntent open = openApp(c);
+        try {
+            JSONArray a = new JSONArray(p.getString("upcoming", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject e = a.getJSONObject(i); long at = e.getLong("at");
+                if (at > now) { next = Math.min(next, at); continue; }
+                String k = e.getString("k");
+                if (sent.contains(k) || now - at > DAY) continue;
+                boolean ex = "expired".equals(e.getString("type"));
+                long left = e.getLong("exp") - now;
+                nm.notify(k.hashCode(), build(c, ex ? "انتهى اشتراك" : "مشترك قرب انتهاء اشتراكه", e.getString("who") + (ex ? "" : " — باقي " + Math.max(1, left / DAY) + " يوم"), open).setGroup("subs").build());
+                sent.add(k);
+            }
+        } catch (Exception ignored) { }
+        p.edit().putStringSet("sent", sent).apply();
+        if (next != Long.MAX_VALUE) arm(c, next + 20000);
     }
 
     /** إشعار من مدير التطبيق لكل الوكلاء (config/notice): يطلع مرة وحدة */

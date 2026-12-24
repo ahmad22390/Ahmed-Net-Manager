@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     static final String HOST = "ahmad22390.github.io", PATH = "/Ahmed-Net-Manager/", HOME = "https://" + HOST + PATH;
-    private static final int PICK = 1;
+    private static final int PICK = 1, LISTEN = 3;
     private final ExecutorService pool = Executors.newFixedThreadPool(10);
     private WebView web;
     private ValueCallback<Uri[]> picking;
@@ -84,6 +84,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == LISTEN) {
+            JSONArray heard = new JSONArray();
+            if (result == RESULT_OK && data != null) { ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS); if (r != null) for (String x : r) heard.put(x); }
+            web.evaluateJavascript("window.__azoHeard&&window.__azoHeard(" + heard + ")", null);
+            return;
+        }
         if (code != PICK || picking == null) return;
         picking.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         picking = null;
@@ -153,6 +159,30 @@ public class MainActivity extends Activity {
         /** تجربة: يفحص هسه بدل ما ينتظر */
         @JavascriptInterface public void watchNow() {
             if (trusted) pool.execute(() -> { try { Watch.check(MainActivity.this); } catch (Exception ignored) { } });
+        }
+        /** الأوامر بالصوت: نافذة السماع مال Google باللهجة العراقية */
+        @JavascriptInterface public void listen() {
+            if (!trusted) return;
+            runOnUiThread(() -> {
+                Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-IQ").putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 4)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "احچي… مثلاً: جدد لعلي حسن شهر");
+                try { startActivityForResult(i, LISTEN); }
+                catch (Exception e) { web.evaluateJavascript("window.UI&&UI.toast('تليفونك ما بيه خدمة السماع مال Google')", null); }
+            });
+        }
+        /** هل التطبيق مسموحله يشتغل بالخلفية بدون تقييد البطارية */
+        @JavascriptInterface public boolean batteryOk() {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+        }
+        @JavascriptInterface public void battery() {
+            if (!trusted) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { } }
+            });
         }
         @JavascriptInterface public void print() {
             if (trusted) runOnUiThread(() -> ((PrintManager) getSystemService(Context.PRINT_SERVICE))

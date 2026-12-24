@@ -1025,6 +1025,7 @@ const UI = (() => {
 
   // أيقونات بسيطة مرسومة بخطوط
   const PATHS = {
+    mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M9 21h6',
     subs: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5a3 3 0 0 1 0 6M18 15c2 .8 3 2.500 3 5',
     devices: 'M4 15h16v5H4zM8 17.5h.01M12 15v-4M8 8a6 6 0 0 1 8 0M10 10.500a3 3 0 0 1 4 0',
     stats: 'M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-3', more: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -1382,7 +1383,7 @@ const Cloud = (() => {
     const m = new Map();
     // بعد النقل: باسوردات الأجهزة والتوكن ما تنكتب ويا البيانات العادية (الموظف يقراها)، بس بمستند الأسرار
     for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(c === 'devices' && d.secAt ? { ...it, user: undefined, pass: undefined } : it));
-    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9 }));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9, waBot: !!d.waBot }));
     m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
     return m;
   };
@@ -1419,7 +1420,7 @@ const Cloud = (() => {
       if (ARR.includes(r.collection)) {
         const arr = (d[r.collection] ||= []), i = arr.findIndex(x => x.id === r.id);
         if (r.deleted) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = r.collection === 'devices' && owner() ? { ...r.data, user: r.data.user || arr[i].user, pass: r.data.pass || arr[i].pass } : r.data; else arr.push(r.data);
-      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, waPhone: r.data.waPhone || '', waPerHour: r.data.waPerHour ?? 20, quietFrom: r.data.quietFrom ?? 22, quietTo: r.data.quietTo ?? 9, ...secretsFrom(r.data, d) });
+      } else if (r.collection === 'settings' && !r.deleted) Object.assign(d, { toggles: { ...d.toggles, ...r.data.toggles }, prices: r.data.prices || {}, autoSend: !!r.data.autoSend, templates: r.data.templates || {}, channels: r.data.channels || { wa: true, tg: true }, waLogout: r.data.waLogout || 0, waPhone: r.data.waPhone || '', waPerHour: r.data.waPerHour ?? 20, quietFrom: r.data.quietFrom ?? 22, quietTo: r.data.quietTo ?? 9, waBot: !!r.data.waBot, ...secretsFrom(r.data, d) });
       else if (r.collection === 'meta' && !r.deleted) { d.meta ||= {}; d.meta[r.id] = r.data; }
       else if (r.collection === 'state' && !r.deleted) Object.assign(d, { sent: r.data.sent || {}, lanBad: r.data.lanBad || {} });
       if (norm(r.updated_at) > norm(since)) since = r.updated_at;
@@ -2622,6 +2623,8 @@ const More = (() => {
           ${online && a.net && !a.net.ok && a.net.fail > 3 ? `<div class="note bad" style="margin-top:8px">⚠️ ولا نانو وصل بآخر دورة. تأكد إن الـ VPN شغال بموبايل القارئ.</div>` : ''}
           <div class="row" style="border:0;padding-inline:0"><span class="grow sub">🛡️ واتساب: ${d.waPerHour ?? 20} رسالة بالساعة · ${hourTxt(d.quietFrom ?? 22) === hourTxt(d.quietTo ?? 9) ? 'يرسل بكل الأوقات' : `ما يرسل من ${hourTxt(d.quietFrom ?? 22)} لحد ${hourTxt(d.quietTo ?? 9)}`}</span>${can ? '<button data-act="sendLimits">تعديل</button>' : ''}</div></div>
 
+        <div class="card"><label class="row" style="border:0;padding-inline:0"><span class="grow"><b>🤖 رد تلقائي للمشتركين بالواتساب</b>
+          <div class="sub">المشترك يدز «شكد باقي؟» أو «شكد علي دين؟» لرقمك، ويوصله الجواب وحده: الباقة والانتهاء والأيام الباقية والدين. يرد بس على أرقام مشتركينك، وأي رسالة ثانية ما يرد عليها.</div></span>${sw('waBot', d.waBot)}</label></div>
         <h2>قنوات الإرسال</h2>
         <div class="card"><label class="row" style="border:0;padding-inline:0"><b class="grow">واتساب</b>${sw('chWa', ch.wa !== false)}</label>
           ${ch.wa !== false ? `<div class="card" style="margin:6px 0 0">
@@ -2659,6 +2662,7 @@ const More = (() => {
         <div class="actions">${can ? `<button data-act="testMsg">${icon('send')} رسالة تجربة</button>` : ''}</div>`,
         after: () => {
           document.querySelectorAll('[data-toggle]').forEach(c => c.addEventListener('change', () => { Store.data.toggles[c.dataset.toggle] = c.checked; Store.scan(); }));
+          $('#waBot').onchange = e => { Store.data.waBot = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الرد التلقائي شغال' : 'الرد التلقائي متوقف'); };
           $('#autoSend').onchange = e => { Store.data.autoSend = e.target.checked; Store.save(); UI.toast(e.target.checked ? 'الإرسال التلقائي شغال' : 'الإرسال التلقائي متوقف'); };
           const chs = () => (Store.data.channels ||= { wa: true, tg: true });
           $('#chWa').onchange = e => { chs().wa = e.target.checked; Store.save(); App.render(); };
@@ -3422,6 +3426,7 @@ const Home = (() => {
       ${pending ? `<div class="td-g"><span>📨 رسائل بانتظار الإرسال (${pending})</span><button data-act="alerts">فتح</button></div>` : ''}
     </div>`;
   }
+  UI.actions.battery = () => { try { AzoNative.battery(); } catch {} setTimeout(() => App.render(), 4000); };
   UI.actions.todayMore = k => { openAll = openAll === k ? '' : k; App.render(); };
   UI.actions.todayRemind = key => { const id = key.split(':')[1]; markDone(key); UI.actions.remind(id); App.render(); };
   function render() {
@@ -3445,6 +3450,7 @@ const Home = (() => {
       html: `<div class="hm-head">${UI.waves}<div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b>
           <div class="hm-pills">${d.panels.length ? `<span class="hm-pill ${last && Date.now() - last < 3600000 ? 'ok' : ''}">● ${last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة'}</span>` : ''}
           ${Cloud.isActive() ? '<span class="hm-pill ok">☁ متصل بالقاعدة</span>' : ''}</div></div>
+          <button class="square" data-act="voice" aria-label="أوامر بالصوت">${icon('mic')}</button>
           ${Store.can('sync') && d.panels.length ? `<button class="square" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
           <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button>
           ${subs.length ? `<div class="hm-live"><div class="hm-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42"/>${online ? `<circle class="v" cx="50" cy="50" r="42" stroke-dasharray="${online / subs.length * 263.9} 264"/>` : ''}</svg><span dir="ltr">${Math.round(online / subs.length * 100)}%</span></div>
@@ -3469,11 +3475,152 @@ const Home = (() => {
           <button class="hm-card" data-act="homeFilter" data-id="debt"><small>${icon('wallet')} المدينون</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b><small>${debtors.length} مشترك</small></button>
           <button class="hm-card" data-act="nav" data-id="finance"><small>${icon('money')} تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b><small>اضغط للمالية</small></button>
         </div>`}
+        ${window.AzoNative?.batteryOk && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
         ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}`
     };
   }
   return { render };
+})();
+</script>
+<script>
+// الأوامر بالصوت باللهجة العراقية: «جدد لعلي حسن شهرين»، «علي سدد 25 الف»، «منو ما دافع؟»
+const Voice = (() => {
+  const { esc, icon } = UI;
+  const norm = t => String(t || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[چ]/g, 'ج').replace(/[گ]/g, 'ك').replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  // أرقام بالكلام: «خمسه وعشرين الف» = 25000
+  const W = { واحد: 1, وحده: 1, اثنين: 2, ثنين: 2, ثلاث: 3, ثلاثه: 3, تلاث: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7, ثمان: 8, ثمانيه: 8, ثمن: 8, تسع: 9, تسعه: 9,
+    عشر: 10, عشره: 10, عشرين: 20, ثلاثين: 30, تلاثين: 30, اربعين: 40, خمسين: 50, ستين: 60, سبعين: 70, ثمانين: 80, تسعين: 90, ميه: 100, مائه: 100, مية: 100, ميتين: 200, ثلثميه: 300, اربعميه: 400, خمسميه: 500 };
+  function amount(t) {
+    const m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(الف|الاف|ورقه|اوراق|مليون)?/);
+    if (m) { let n = +m[1].replace(/,/g, ''); if (/الف|الاف|ورقه|اوراق/.test(m[2] || '')) n *= 1000; else if (m[2] === 'مليون') n *= 1e6; else if (n < 1000) n *= 1000; return n; }
+    let total = 0, part = 0, seen = false;
+    for (const w0 of t.split(' ')) {
+      const w = w0.replace(/^و/, '');
+      if (W[w] != null) { part += W[w]; seen = true; }
+      else if (/^(الف|الاف|ورقه|اوراق)$/.test(w)) { total += (part || 1) * 1000; part = 0; seen = true; }
+      else if (w === 'مليون') { total += (part || 1) * 1e6; part = 0; seen = true; }
+    }
+    if (!seen) return 0;
+    total += part; return total < 1000 ? total * 1000 : total;
+  }
+  function months(t) {
+    if (/شهرين/.test(t)) return 2;
+    const m = t.match(/(\d+)\s*(شهر|اشهر|شهور)/); if (m) return Math.min(12, +m[1]);
+    for (const [w, n] of Object.entries(W)) if (n <= 12 && new RegExp('(^| )' + w + ' (شهر|اشهر|شهور)').test(t)) return n;
+    return 1;
+  }
+  // يطابق الاسم حتى لو السماع مو دقيق
+  const dist = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+  const STOP = /^(جدد|جددله|جددلها|تجديد|فعل|فعله|تفعيل|ل|الى|لـ|على|عله|سدد|سددله|تسديد|دفع|دافع|استلمت|من|واصل|ذكر|تذكير|ذكره|راسل|افتح|وريني|شوف|دين|ديون|سجل|ضيف|اضف|عليه|عليها|شهر|شهرين|اشهر|شهور|الف|الاف|ورقه|اوراق|مليون|دينار|يا|اريد|ابي|بس|هسه|رجاء|و)$/;
+  function who(t) {
+    const words = t.split(' ').map(w => w.replace(/^(ل|ال)(?=\S{3,})/, m => m === 'ل' ? '' : m)).filter(w => w && !STOP.test(w) && !/^\d/.test(w) && W[w.replace(/^و/, '')] == null);
+    if (!words.length) return [];
+    const scored = Store.data.subs.map(s => {
+      const nm = norm(s.name).split(' ').filter(Boolean), un = norm(s.username);
+      let hit = 0;
+      for (const w of words) {
+        if (un && (w === un)) { hit += 2; continue; }
+        if (nm.some(x => x === w || (w.length >= 4 && dist(x, w) <= 1) || (w.length >= 3 && x.startsWith(w) && x.length - w.length <= 2) || x === 'ال' + w || 'ال' + x === w)) hit++;
+      }
+      return { s, score: hit / Math.max(words.length, 1) + (hit && nm.length === words.length ? .1 : 0) };
+    }).filter(x => x.score >= .5).sort((a, b) => b.score - a.score);
+    if (!scored.length) return [];
+    return scored.filter(x => x.score >= scored[0].score - .05).slice(0, 6).map(x => x.s);
+  }
+  const fill = (name, v) => setTimeout(() => { const el = document.querySelector(`#modal [name="${name}"]`); if (el) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } }, 60);
+  // إذا أكثر من مشترك بنفس الاسم: نسأل منو
+  function pick(list, run, verb) {
+    if (list.length === 1) return run(list[0].id);
+    UI.modal('منو تقصد؟', `<p class="sub">${esc(verb)}</p>${list.map(s => `<button class="wide" data-act="voicePick" data-id="${s.id}">${esc(s.name)} <span class="sub">${esc(s.username || s.phone || '')}</span></button>`).join('')}`);
+    UI.actions.voicePick = id => { UI.close(); run(id); };
+  }
+  const filter = (k, msg) => { UI.actions.homeFilter(k); if (msg) UI.toast(msg); };
+  function run(raw) {
+    const t = norm(raw), can = Store.can;
+    if (!t) return false;
+    const subs = Store.data.subs, now = Date.now();
+    const debtors = subs.filter(s => s.debt > 0), sum = debtors.reduce((a, s) => a + s.debt, 0);
+    // أسئلة
+    if (/(ما دافع|مادافع|ما مسدد|مو دافع|منو عليه|منو بذمته|المديون|مدينين|الديون|شكد الديون|كم الديون|مطلوب)/.test(t)) { filter('debt', `${debtors.length} مشترك عليهم ${Store.iqd(sum)}`); return true; }
+    if (/(تحصيل|شكد جمعت|كم جمعت|شكد استلمت|فلوس اليوم|شكد دخل)/.test(t)) {
+      const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+      const paid = Store.data.log.filter(l => l.type === 'payment' && l.ts >= d0).reduce((a, l) => a + (l.amount || 0), 0);
+      UI.toast('تحصيل اليوم: ' + Store.iqd(paid)); return true;
+    }
+    if (/(جهاز|اجهزه|برج|سكتر|نانو)/.test(t) && /(طافي|مطفي|عاطل|واكع|ما يشتغل|فاصل|طافيه)/.test(t)) { UI.actions.nav('devices'); return true; }
+    if (/^(منو|شنو|شكد|كم|وريني|طلعلي|افتح)?\s*(المنتهين|منتهي|منتهيه|انتهى|انتهو|خلص اشتراكه|خلصو)/.test(t) || /منو (منتهي|انتهى|خلص)/.test(t)) { filter('expired'); return true; }
+    if (/(قريب ينتهي|ينتهي اليوم|ينتهون|ينتهي باجر|راح ينتهي|قربو|قريبين)/.test(t)) { filter('soon'); return true; }
+    if (/(منو طافي|غير متصل|مو متصل|منو فاصل|الطافين)/.test(t)) { filter('idle'); return true; }
+    if (/(منو متصل|المتصلين|منو شغال)/.test(t)) { filter('online'); return true; }
+    // صفحات
+    const pages = [[/المالي|الحسابات|الصندوق/, 'finance'], [/الاجهزه|الابراج/, 'devices'], [/المشتركين|كل المشتركين/, 'subs'], [/الرئيسي|الصفحه الرئيسيه/, 'home'], [/الاعدادات|المزيد/, 'more']];
+    if (/^(افتح|روح|وديني|وريني|طلعلي)/.test(t)) for (const [re, k] of pages) if (re.test(t)) { UI.actions.nav(k); return true; }
+    // أوامر على مشترك
+    const list = who(t);
+    const need = verb => { UI.toast(`ما لكيت المشترك. كول ${verb} واسمه مثل ما مكتوب`); return true; };
+    if (/(جدد|تجديد|فعل|تفعيل|شحن|اشحن)/.test(t)) {
+      if (!can('money')) { UI.toast('ما عندك صلاحية التجديد'); return true; }
+      if (!list.length) return need('«جدد لـ»');
+      const n = months(t); pick(list, id => { UI.actions.renew(id); fill('months', n); }, `تجديد ${n} شهر`); return true;
+    }
+    if (/(سدد|تسديد|دفع|استلمت|واصل|انطاني|جاب)/.test(t)) {
+      if (!can('money')) { UI.toast('ما عندك صلاحية التسديد'); return true; }
+      if (!list.length) return need('«سدد»');
+      const a = amount(t); pick(list, id => { UI.actions.pay(id); if (a) fill('amount', a); }, 'تسديد' + (a ? ' ' + Store.iqd(a) : '')); return true;
+    }
+    if (/(سجل دين|ضيف دين|اضف دين|دينه|ديّن|عليه دين)/.test(t) && list.length) {
+      if (!can('money')) { UI.toast('ما عندك صلاحية'); return true; }
+      const a = amount(t); pick(list, id => { UI.actions.debt(id); if (a) fill('amount', a); }, 'إضافة دين'); return true;
+    }
+    if (/(ذكر|تذكير|راسل|دزله|دزلها|رساله)/.test(t)) {
+      if (!list.length) return need('«ذكّر»');
+      pick(list, id => UI.actions.remind(id), 'تذكير'); return true;
+    }
+    if (list.length) { pick(list, id => UI.actions.open(id), 'فتح المشترك'); return true; }
+    return false;
+  }
+  function heard(alts) {
+    UI.close();
+    const list = (Array.isArray(alts) ? alts : [alts]).filter(Boolean);
+    if (!list.length) { UI.toast('ما سمعت شي، حاول مرة ثانية'); return; }
+    for (const a of list) if (run(a)) return;
+    help(list[0]);
+  }
+  function help(said) {
+    UI.modal('🎙️ الأوامر بالصوت', `${said ? `<div class="note">سمعت: «${esc(said)}» بس ما فهمت شنو تريد.</div>` : ''}
+      <p class="sub">اضغط المايك واحچي طبيعي، مثلاً:</p>
+      <div class="card pre" style="line-height:2">جدد لعلي حسن شهر
+جدد لأحمد شهرين
+علي حسن سدد 25 ألف
+ذكّر محمد جاسم
+منو ما دافع؟
+منو منتهي؟
+منو ينتهي اليوم؟
+شكد تحصيل اليوم؟
+شنو الأجهزة الطافية؟
+افتح المالية</div>
+      <button class="primary wide" data-act="voice">${icon('mic')} احچي هسه</button>`);
+  }
+  window.__azoHeard = heard;
+  function listen() {
+    if (window.AzoNative?.listen) { try { AzoNative.listen(); return; } catch {} }
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) {
+      UI.modal('🎙️ الأوامر بالصوت', `<p>حتى تشتغل الأوامر بالصوت، نزّل آخر نسخة من التطبيق وثبتها فوگ القديمة (بياناتك ما تنمسح).</p>
+        <a class="btn primary wide" href="download.html" target="_blank" rel="noopener">نزّل آخر نسخة</a>`); return;
+    }
+    const r = new R(); r.lang = 'ar-IQ'; r.maxAlternatives = 4; r.interimResults = false;
+    UI.modal('🎙️ أسمعك…', '<p style="text-align:center;font-size:40px;margin:10px 0">🎙️</p><p class="sub" style="text-align:center">احچي هسه، مثلاً «جدد لعلي حسن شهر»</p><button class="wide" data-act="close">إلغاء</button>');
+    r.onresult = e => heard([...e.results[0]].map(x => x.transcript));
+    r.onerror = e => { UI.close(); UI.toast(e.error === 'not-allowed' ? 'اسمح للمتصفح يستعمل المايك' : 'ما سمعت شي، حاول مرة ثانية'); };
+    r.start();
+  }
+  UI.actions.voice = () => { UI.close(); listen(); };
+  UI.actions.voiceHelp = () => help('');
+  return { run, heard, amount, months, who, norm };
 })();
 </script>
 <script src="phone-reader.js"></script>
