@@ -332,6 +332,7 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .dv-lg{display:flex;gap:14px;font-size:max(10px,calc(12px*var(--fs)));color:var(--mute);margin-bottom:4px}.dv-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;background:var(--c)}
 .dv-tog{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--fg);font-size:max(10px,calc(14px*var(--fs)));cursor:pointer}
 .cl{display:flex;gap:10px;align-items:center;padding:10px;margin-top:8px;border-radius:16px;background:color-mix(in srgb,var(--accent) 9%,var(--card))}
+.dvp{flex:none;width:var(--z);height:var(--z);border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;place-items:center}.dvp svg{width:86%;height:86%}[data-theme="dark"] .dvp{background:#e9ecf2}
 .cl-n{flex:1;min-width:0;line-height:1.4}.cl-n b{font-size:max(10px,calc(14px*var(--fs)));display:block;overflow-wrap:anywhere}.cl-n small{display:block;font-size:max(10px,calc(11px*var(--fs)));color:var(--mute)}
 .cl-c{display:grid;grid-template-columns:auto auto;gap:4px;flex:none}.cl-c .chip{justify-content:center;font-size:max(10px,calc(11px*var(--fs)));padding:3px 8px}
 .dv-q{margin-bottom:12px;border-radius:99px;padding:10px 16px}
@@ -2235,7 +2236,7 @@ const Subscribers = (() => {
         ${ip ? `<a class="pf-ico" href="http://${esc(ip)}" target="_blank" rel="noopener" title="فتح صفحة النانو">${icon('gear')}</a>` : ''}</div>
       ${n?.ok ? `<div class="pf-grid">${tile('Signal', sig != null ? sig + ' dBm' : '--', cls(sig, -65, -75))}${tile('CCQ', q != null ? q + '%' : '--', cls(q, 80, 60))}
           ${tile('LAN', lan != null ? lan + ' Mb' + (n.duplex === false ? ' Half' : '') : '--', lan != null && lan <= 10 ? 'bad' : '')}${tile('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')}</div>
-          ${n.model || n.ap ? `<div class="sub" style="margin-top:8px">${esc([n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</div>` : ''}`
+          ${n.model || n.ap ? `<div class="sub" style="margin-top:8px;display:flex;gap:8px;align-items:center">${DevPic.img(n.model, 34)}<span>${esc([n.model && DevPic.name(n.model) + ' · ' + n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</span></div>` : ''}`
         : `<div class="pf-empty">${icon('router')}<div><b>${!n ? 'بانتظار قارئ النانو' : 'الجهاز لا يستجيب'}</b>
           <div class="sub">${!n ? 'تنقرا القراءة خلال دقيقتين' : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
       <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>${ip ? Reboot.box(s.id, 'sub') : ''}
@@ -2553,6 +2554,33 @@ const Reboot = (() => {
 })();
 </script>
 <script>
+// صورة نوع جهاز المشترك (نانو، صحن، بيم...) حسب الموديل اللي يقراه السكتر
+const DevPic = (() => {
+  const B = 'fill="#f4f5f7" stroke="#9aa3b2" stroke-width="1.2"', D = 'fill="#cfd5de"', L = c => `fill="${c}"`;
+  const P = {
+    nano: ['نانو ستيشن', `<rect x="14" y="3" width="12" height="31" rx="5" ${B}/><rect x="17" y="8" width="6" height="15" rx="2" ${D}/><circle cx="18" cy="28" r="1.2" ${L('#22c55e')}/><circle cx="22" cy="28" r="1.2" ${L('#22c55e')}/><path d="M20 34v3M15 38h10" stroke="#9aa3b2" stroke-width="1.6" stroke-linecap="round"/>`],
+    dish: ['صحن (بيم)', `<ellipse cx="17" cy="19" rx="7" ry="15" ${B}/><ellipse cx="17" cy="19" rx="4" ry="10" ${D}/><path d="M17 19L32 19" stroke="#9aa3b2" stroke-width="1.6"/><rect x="29" y="15.5" width="6" height="7" rx="1.5" ${B}/><circle cx="32" cy="19" r="1" ${L('#22c55e')}/><path d="M17 34v3M12 38h10" stroke="#9aa3b2" stroke-width="1.6" stroke-linecap="round"/>`],
+    disc: ['نانو بيم', `<circle cx="20" cy="18" r="14" ${B}/><circle cx="20" cy="18" r="9" ${D}/><circle cx="20" cy="18" r="3" ${B}/><circle cx="20" cy="29" r="1" ${L('#22c55e')}/><path d="M20 32v5M15 38h10" stroke="#9aa3b2" stroke-width="1.6" stroke-linecap="round"/>`],
+    panel: ['جهاز بانل (CPE)', `<rect x="9" y="5" width="22" height="28" rx="3" ${B}/><rect x="13" y="9" width="14" height="16" rx="1.5" ${D}/><circle cx="16" cy="29" r="1.1" ${L('#22c55e')}/><circle cx="20" cy="29" r="1.1" ${L('#22c55e')}/><circle cx="24" cy="29" r="1.1" ${L('#f59e0b')}/><path d="M20 33v4M15 38h10" stroke="#9aa3b2" stroke-width="1.6" stroke-linecap="round"/>`],
+    box: ['جهاز مكعب (SXT)', `<path d="M9 12l11-6 11 6v14l-11 6-11-6z" ${B}/><path d="M9 12l11 6 11-6M20 18v14" stroke="#9aa3b2" stroke-width="1.2" fill="none"/><circle cx="14" cy="22" r="1" ${L('#22c55e')}/><path d="M20 32v5M15 38h10" stroke="#9aa3b2" stroke-width="1.6" stroke-linecap="round"/>`],
+    ap: ['جهاز بث (AP)', `<rect x="15" y="10" width="10" height="26" rx="3" ${B}/><path d="M12 9a11 11 0 0 1 16 0M9 5a16 16 0 0 1 22 0" stroke="#8b5cf6" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="20" cy="31" r="1.2" ${L('#22c55e')}/>`],
+    other: ['جهاز', `<rect x="11" y="16" width="18" height="16" rx="3" ${B}/><path d="M20 16V6" stroke="#9aa3b2" stroke-width="1.6"/><path d="M15 8a7 7 0 0 1 10 0" stroke="#8b5cf6" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="16" cy="27" r="1.1" ${L('#22c55e')}/><circle cx="20" cy="27" r="1.1" ${L('#22c55e')}/>`]
+  };
+  const kind = m => {
+    m = String(m || '').toLowerCase();
+    if (!m) return 'other';
+    if (/nanobeam|nbe|nb-|nb5|nanobridge|\bnb\b/.test(m)) return 'disc';
+    if (/litebeam|powerbeam|lbe|pbe|lhg|airgrid|\bag\b|isostation|prismstation|dish|gridbeam|ldf|qrt/.test(m)) return 'dish';
+    if (/nano|loco|\bns\b|nsm|bullet/.test(m)) return 'nano';
+    if (/sxt|groove|disc lite|wap/.test(m)) return 'box';
+    if (/rocket|liteap|lap|sector|omni|basebox|netmetal/.test(m)) return 'ap';
+    if (/cpe|tp-?link|tenda|o3|o6|o1|mercusys|comfast|cf-|pharos|wbs|ePMP|force|mimosa|cambium/i.test(m)) return 'panel';
+    return 'other';
+  };
+  const img = (model, size = 40) => { const [t, svg] = P[kind(model)]; return `<span class="dvp" style="--z:${size}px" title="${esc(t + (model ? ' · ' + model : ''))}"><svg viewBox="0 0 40 40" aria-hidden="true">${svg}</svg></span>`; };
+  return { img, kind, name: m => P[kind(m)][0] };
+})();
+
 const Devices = (() => {
   const { esc, icon, actions, field, form } = UI;
   const TABS = { ping: 'Ping', switch: 'Switch', link: 'Link', sector: 'Sector' };
@@ -2631,8 +2659,9 @@ const Devices = (() => {
     if (!st.list.length) return '<p class="sub">ماكو مشتركين متصلين هسه</p>';
     return st.list.map(x => {
       const s = who(x), name = s ? s.name : x.name || x.mac, rate = x.tx != null || x.rx != null ? `${x.tx ?? '-'}/${x.rx ?? '-'}` : null;
-      return `<div class="cl ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac].join(' ').toLowerCase())}">
-        <div class="cl-n"><b>${esc(name)}</b><small dir="ltr" style="text-align:end">${esc([x.ip, x.model].filter(Boolean).join(' · '))}</small>${x.uptime ? `<small>متصل من ${dur(x.uptime)}</small>` : ''}</div>
+      const model = x.model || (s && Store.nano(s)?.model) || '';
+      return `<div class="cl ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
+        ${DevPic.img(model)}<div class="cl-n"><b>${esc(name)}</b><small dir="ltr" style="text-align:end">${esc([x.ip, model || DevPic.name(model)].filter(Boolean).join(' · '))}</small>${x.uptime ? `<small>متصل من ${dur(x.uptime)}</small>` : ''}</div>
         <div class="cl-c">${chip(x.signal, x.rsig != null && x.rsig < 0 ? `/${x.rsig} dBm` : ' dBm', sigClass(x.signal))}${chip(rate, ' Mbps', MODE.hi(Math.min(x.tx ?? 1e9, x.rx ?? 1e9), 60, 25))}
           ${x.lan != null ? chip(x.lan ? 'LAN ' + x.lan : 'LAN ✗', '', MODE.hi(x.lan, 100, 11)) : chip(x.ccq, '% CCQ', MODE.hi(x.ccq, 80, 60))}${chip(x.lat, ' ms', MODE.lo(x.lat, 10, 40))}</div></div>`;
     }).join('');
