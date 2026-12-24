@@ -2797,7 +2797,8 @@ const More = (() => {
         ${Cloud.email() ? `<div class="row"><span class="grow">الإيميل<div class="sub" dir="ltr" style="text-align:right">${esc(Cloud.email())}</div></span><button class="danger" data-act="cloudOut">تسجيل خروج</button></div>` : ''}
         <div class="row"><span class="grow">الوضع الليلي</span><button data-act="theme">تبديل</button></div>${Plan.row()}</div>
         ${Store.data.team.length > 1 && !Cloud.isActive() ? `<h2>تبديل الحساب</h2><div class="list">${Store.data.team.filter(u => !u.off && u.id !== Store.user().id).map(u =>
-          `<div class="row"><span class="grow">${esc(u.name)}</span><button data-act="switchUser" data-id="${u.id}">دخول</button></div>`).join('')}</div>` : ''}`
+          `<div class="row"><span class="grow">${esc(u.name)}</span><button data-act="switchUser" data-id="${u.id}">دخول</button></div>`).join('')}</div>` : ''}
+        ${typeof AppVer !== 'undefined' ? AppVer.info() : ''}`
     }),
     log: () => {
       const list = filtered();
@@ -3535,12 +3536,37 @@ const Home = (() => {
           <button class="hm-card" data-act="homeFilter" data-id="debt"><small>${icon('wallet')} المدينون</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b><small>${debtors.length} مشترك</small></button>
           <button class="hm-card" data-act="nav" data-id="finance"><small>${icon('money')} تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b><small>اضغط للمالية</small></button>
         </div>`}
+        ${AppVer.banner()}
         ${window.AzoNative?.batteryOk && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
         ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}`
     };
   }
   return { render };
+})();
+</script>
+<script>
+// نسخة التطبيق: إذا رفعنا APK أحدث، الوكيل يشوف «أكو نسخة جديدة» بالرئيسية وبمعلومات التطبيق
+const AppVer = (() => {
+  const APK = 'https://github.com/ahmad22390/Ahmed-Net-Manager/releases/download/app/azonet.apk';
+  let latest = null;
+  const mine = () => { if (!window.AzoNative) return null; try { return AzoNative.version ? +AzoNative.version() || 0 : 0; } catch { return 0; } };
+  const old = () => mine() !== null && latest && mine() < latest.code;
+  async function check() {
+    if (!window.AzoNative || !location.protocol.startsWith('http')) return;
+    try { const r = await fetch('apk.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) { latest = await r.json(); if (old()) App.render(); } } catch {}
+  }
+  const banner = () => old() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">⬆️ <b>أكو نسخة جديدة من التطبيق.</b> نزّلها وثبتها فوگ القديمة، وبياناتك ما تنمسح.</span><a class="btn primary" href="${APK}">حدّث</a></div>` : '';
+  const info = () => {
+    const m = mine();
+    return `<h2>معلومات التطبيق</h2><div class="list">
+      <div class="row"><span class="grow">النسخة المثبتة<div class="sub">${m === null ? 'تشتغل من المتصفح، دائماً آخر نسخة' : m ? 'رقم ' + m : 'نسخة قديمة'}</div></span>${old() ? '<span class="chip bad">قديمة</span>' : m ? '<span class="chip ok">آخر نسخة ✓</span>' : ''}</div>
+      ${latest ? `<div class="row"><span class="grow">آخر نسخة<div class="sub">رقم ${latest.code}${latest.at ? ' · ' + new Date(latest.at).toLocaleDateString('en-GB') : ''}</div></span>${old() ? `<a class="btn primary" href="${APK}">حدّث</a>` : ''}</div>` : ''}
+      <div class="row"><span class="grow">صفحة التحميل<div class="sub">حتى تدزها للوكلاء</div></span><button data-act="copyText" data-id="https://ahmad22390.github.io/Ahmed-Net-Manager/download.html">نسخ الرابط</button></div>
+    </div>`;
+  };
+  setTimeout(check, 3000); setInterval(check, 6 * 3600e3);
+  return { banner, info, check, mine };
 })();
 </script>
 <script>

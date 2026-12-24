@@ -44,3 +44,15 @@ jobs:
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "AzoNet $TAG" --notes "AzoNet"
           gh release upload "$TAG" "$FILE" --clobber
+      # التطبيق يقرا هذا الملف ويطلّع للوكيل «أكو نسخة جديدة» إذا نسخته أقدم
+      - name: Announce version
+        if: steps.build.outputs.tag == 'app'
+        run: |
+          git config user.name "AzoNet CI"; git config user.email "ci@azonet.invalid"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main
+            printf '{"code":%s,"at":"%s"}\n' "${{ github.run_number }}" "$(date -u +%FT%TZ)" > apk.json
+            git add apk.json; git diff --cached --quiet && break
+            git commit -qm "نسخة التطبيق ${{ github.run_number }}" && git push -q origin HEAD:main && break
+            sleep 5
+          done

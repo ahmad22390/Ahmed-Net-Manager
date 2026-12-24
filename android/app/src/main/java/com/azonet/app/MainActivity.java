@@ -175,6 +175,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void watchNow() {
             if (trusted) pool.execute(() -> { try { Watch.check(MainActivity.this); } catch (Exception ignored) { } });
         }
+        /** رقم نسخة التطبيق المثبتة، حتى الصفحة تعرف إذا أكو أحدث */
+        @SuppressWarnings("deprecation")
+        @JavascriptInterface public int version() {
+            try { android.content.pm.PackageInfo i = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return android.os.Build.VERSION.SDK_INT >= 28 ? (int) i.getLongVersionCode() : i.versionCode; } catch (Exception e) { return 0; }
+        }
         /** يختار رقم من جهات الاتصال (بدون إذن قراءة كل الجهات: بس الرقم اللي يختاره) */
         @JavascriptInterface public void contact() {
             if (!trusted) return;
