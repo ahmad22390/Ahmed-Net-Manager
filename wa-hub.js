@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
 const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
-const VERSION = 'hub-1.2';
+const VERSION = 'hub-1.3';
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
 const AUTH_DIR = path.join(__dirname, 'auth');
 const MAX = +process.env.WA_HUB_MAX || 8; // حد الجلسات حتى ما تخلص ذاكرة السيرفر
@@ -316,10 +316,27 @@ async function refreshList() {
     const n = new Agent(l); agents.set(uid, n); n.log('وكيل جديد'); n.run().catch(e => n.log('توقف:', e.message));
   }
 }
+// تصليح: نسخة 1.2 كتبت حالتها فوق معلومات بوت تيليجرام (meta/bot) لصاحب التطبيق. نرجّعها من توكن البوت نفسه
+async function repairBotMeta() {
+  await adminToken();
+  const H = { Authorization: 'Bearer ' + admin.token }, base = `${ROOT}/tenants/${admin.uid}`;
+  const r = await get(`${base}/docs/meta__bot`, { headers: H });
+  if (!r.ok) return;
+  let cur = {}; try { cur = JSON.parse((await r.json()).fields.data.stringValue); } catch {}
+  if (cur.username || !cur.version) return; // سليم
+  const sr = await get(`${base}/secrets/main`, { headers: H }); if (!sr.ok) return;
+  let tok = ''; try { tok = JSON.parse((await sr.json()).fields.data.stringValue).tgToken || ''; } catch {}
+  if (!tok) return;
+  const me = await (await get(`https://api.telegram.org/bot${tok}/getMe`)).json().catch(() => null);
+  if (!me?.ok) return;
+  await new Agent({ uid: admin.uid, email: cfg.email }).writeDoc('meta', 'bot', { username: me.result.username, name: me.result.first_name, id: me.result.id });
+  log('✓ رجعت معلومات بوت تيليجرام: @' + me.result.username);
+}
 async function main() {
   log(`واتساب الوكلاء ${VERSION}`);
   fs.mkdirSync(AUTH_DIR, { recursive: true });
   await announce().catch(e => log(e.message));
+  await repairBotMeta().catch(e => log('تصليح بوت تيليجرام:', e.message));
   for (;;) {
     try { await refreshList(); } catch (e) { log('خطأ:', e.message); }
     await sleep(2 * 60000);
