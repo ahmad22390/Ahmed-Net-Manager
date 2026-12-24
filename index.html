@@ -1302,6 +1302,7 @@ const Cloud = (() => {
   }
   // الدخول بحساب كوكل: نفس حساب Firebase، بس بدل الباسورد يجي توكن من كوكل
   const GOOGLE_CLIENT = '1053231441725-k0k35vc1ppihj4ojjktm9lnqnke8sqb1.apps.googleusercontent.com';
+  const GOOGLE_WEB = false; // يصير true بعد ما نضيف موقع التطبيق بـ Google Cloud (Authorized JavaScript origins)
   async function loginGoogle(body) {
     const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${cfg.apiKey}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postBody: body + '&providerId=google.com', requestUri: location.origin.startsWith('http') ? location.origin : 'http://localhost', returnSecureToken: true, returnIdpCredential: true }) });
@@ -1731,7 +1732,7 @@ const Cloud = (() => {
             ${signup ? inp('password2', 'أعد كلمة المرور', 'password', 'dir="ltr" autocomplete="new-password"', LOCK, true) + '<p class="sub" style="margin:0 4px 6px">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : `<div class="lg-row"><button type="button" class="lg-link" id="forgot">نسيت كلمة المرور؟</button></div>`}
             <p class="bad lg-err" id="err">${UI.esc(msg)}</p>
             <button class="lg-go">${signup ? 'إنشاء الحساب' : 'تسجيل دخول'}</button>
-            ${GOOGLE_CLIENT ? `<div class="lg-or"><span>أو سجل دخول عن طريق</span></div>
+            ${GOOGLE_CLIENT && (window.AzoNative || GOOGLE_WEB) ? `<div class="lg-or"><span>أو سجل دخول عن طريق</span></div>
             <button type="button" class="lg-google" id="gbtn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.5 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.4 0-11.7-4-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span>تسجيل بحساب كوكل</span></button>` : ''}
             <p class="lg-swap">${signup ? 'عندك حساب؟' : 'لاتمتلك حساب؟'} <button type="button" id="swap">${signup ? 'تسجيل دخول' : 'انشاء حساب'}</button></p>
             <p class="lg-credit">أزو نت AzoNet · تطوير احمد داود</p>
