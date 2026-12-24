@@ -229,8 +229,9 @@ window.PhoneReader = (() => {
 
   // الأحدث من الاثنين: قراءة التليفون أو قراءة السيرفر المحفوظة
   const newer = (a, b) => b && (!a || b.ts > a.ts) ? b : a || null;
-  const nano = (id, saved) => newer(saved, readings.get(id));
-  const station = id => newer((Store.data.stations || []).find(x => x.id === id), stations.get(id));
+  // الـ VPN مطفي: ما نبيّن قراءات قديمة، بس اللي ينقرا هسه
+  const nano = (id, saved) => vpnOn() ? newer(saved, readings.get(id)) : null;
+  const station = id => vpnOn() ? newer((Store.data.stations || []).find(x => x.id === id), stations.get(id)) : null;
 
   // نحفظ بالقاعدة بس إذا تغيّر شي مهم أو مرّت ساعة، حتى ما تخلص حصة Firebase
   const far = (a, b, n) => (a == null) !== (b == null) || a != null && Math.abs(a - b) >= n;
@@ -276,7 +277,7 @@ window.PhoneReader = (() => {
   setInterval(() => { const v = vpnOn(); if (v !== vpn) { vpn = v; if (!v) sessions.clear(); redraw(); bars(); if (v) sweep(); } else if (Date.now() - lastSweep > SWEEP) sweep(); }, 5000);
 
   // ---------- شريط الحالة بصفحة الأجهزة ----------
-  const barHtml = () => !vpn ? '<b class="warn">شغّل الـ VPN حتى نقرأ الأجهزة</b><div class="sub">هسه تشوف آخر قراءات محفوظة.</div>'
+  const barHtml = () => !vpn ? '<b class="warn">شغّل الـ VPN حتى نقرأ الأجهزة</b><div class="sub">القراءات تطلع بس والـ VPN شغال.</div>'
     : !Cloud.seesSecrets() ? '<b>الـ VPN شغال</b><div class="sub">القراءة من التليفون لحساب صاحب الشغل بس.</div>'
     : !hasCreds() ? '<b class="warn">الـ VPN شغال، بس ماكو باسوردات</b><div class="sub">حطها من «🔑 باسوردات الأجهزة» جوه.</div>'
     : running ? `<b class="ok">الـ VPN شغال</b><div class="sub">نقرأ الأجهزة… ${done} من ${total}</div>`

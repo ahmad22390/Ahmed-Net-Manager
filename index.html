@@ -2241,8 +2241,8 @@ const Subscribers = (() => {
       ${n?.ok ? `<div class="pf-grid">${tile('Signal', sig != null ? sig + ' dBm' : '--', cls(sig, -65, -75))}${tile('CCQ', q != null ? q + '%' : '--', cls(q, 80, 60))}
           ${tile('LAN', lan != null ? lan + ' Mb' + (n.duplex === false ? ' Half' : '') : '--', lan != null && lan <= 10 ? 'bad' : '')}${tile('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')}</div>
           ${n.model || n.ap ? `<div class="sub" style="margin-top:8px;display:flex;gap:8px;align-items:center">${DevPic.img(n.model, 34)}<span>${esc([n.model && DevPic.name(n.model) + ' · ' + n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</span></div>` : ''}`
-        : `<div class="pf-empty">${icon('router')}<div><b>${!n ? 'بانتظار قارئ النانو' : 'الجهاز لا يستجيب'}</b>
-          <div class="sub">${!n ? 'تنقرا القراءة خلال دقيقتين' : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
+        : `<div class="pf-empty">${icon('router')}<div><b>${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'شغّل الـ VPN حتى تطلع القراءة' : 'بانتظار قارئ النانو') : 'الجهاز لا يستجيب'}</b>
+          <div class="sub">${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'القراءات تطلع بس والـ VPN شغال' : 'تنقرا القراءة خلال دقيقتين') : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
       <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>${ip ? Reboot.box(s.id, 'sub') : ''}
       ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
   }
@@ -2620,8 +2620,9 @@ const Devices = (() => {
   const when = ts => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   // القراءة التلقائية من قارئ النانو تتقدم على المكتوب يدوياً
   const reading = d => Store.nano(d);
-  const val = (d, k) => { const n = reading(d); return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
-  const up = d => { const n = reading(d); return n ? n.ok : d.status; };
+  const vpnOff = () => !!window.PhoneReader && !PhoneReader.vpn();
+  const val = (d, k) => { if (vpnOff()) return ''; const n = reading(d); return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
+  const up = d => { if (vpnOff()) return null; const n = reading(d); return n ? n.ok : d.status; };
   // المتصلين على السكتر: يجيبهم قارئ السكترات بالسيرفر، ونربط كل واحد بالمشترك حسب الـ IP أو اسم النانو
   const stationsOf = d => window.PhoneReader ? PhoneReader.station(d.id) : (Store.data.stations || []).find(x => x.id === d.id) || null;
   const sigClass = v => v == null ? '' : v >= -65 ? 'ok' : v >= -75 ? 'warn' : 'bad';
@@ -2659,7 +2660,7 @@ const Devices = (() => {
   const chip = (v, unit, cls) => v == null ? '' : `<span class="chip ${cls}" dir="ltr">${v}${unit}</span>`;
   function clients(st) {
     const who = matcher();
-    if (!st) return '<div class="note" style="margin-top:8px">بانتظار قارئ السكترات على السيرفر. القائمة تطلع خلال دقيقتين.</div>';
+    if (!st) return window.PhoneReader && !PhoneReader.vpn() ? '<div class="note warn" style="margin-top:8px">شغّل الـ VPN حتى تطلع قائمة المشتركين.</div>' : '<div class="note" style="margin-top:8px">بانتظار قراءة السكتر. القائمة تطلع خلال دقيقتين.</div>';
     if (!st.ok) return `<div class="note bad" style="margin-top:8px">ما گدر يقرا الجهاز: ${esc(st.error || '')}</div>`;
     if (!st.list.length) return '<p class="sub">ماكو مشتركين متصلين هسه</p>';
     return st.list.map(x => {
@@ -2685,7 +2686,7 @@ const Devices = (() => {
   function card(d, can) {
     const n = reading(d), st = stationsOf(d), i = st?.ok && st.info || {}, host = String(d.ip || '').split(':')[0], radio = ['sector', 'link'].includes(d.type);
     const alive = st?.ok ? true : up(d), ts = Math.max(st?.ok ? st.ts : 0, n?.ok ? n.ts : 0);
-    const state = alive ? `يستجيب${ts ? ' · آخر قراءة ' + when(ts) : ''}` : alive === false ? `لا يستجيب · ${esc(n?.error || st?.error || '')}` : 'بانتظار القارئ';
+    const state = alive ? `يستجيب${ts ? ' · آخر قراءة ' + when(ts) : ''}` : alive === false ? `لا يستجيب · ${esc(n?.error || st?.error || '')}` : vpnOff() ? 'شغّل الـ VPN حتى تطلع القراءة' : 'بانتظار القارئ';
     const pick = (a, k) => a ?? (val(d, k) === '' ? null : val(d, k)), ccq = Logic.toNumber(String(pick(i.ccq, 'ccq') ?? ''));
     const gs = [ccq != null && ['CCQ', ccq, MODE.hi(ccq, 80, 60)], i.cpu != null && ['المعالج', i.cpu, MODE.lo(i.cpu, 70, 90)], i.mem != null && ['الذاكرة', i.mem, MODE.lo(i.mem, 80, 92)],
       i.quality != null && ['الجودة', i.quality, MODE.hi(i.quality, 75, 50)], i.capacity != null && ['السعة', i.capacity, MODE.hi(i.capacity, 60, 35)], i.use != null && ['الضغط', i.use, MODE.lo(i.use, 60, 85)]].filter(Boolean);
