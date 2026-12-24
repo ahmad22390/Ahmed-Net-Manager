@@ -333,6 +333,10 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .dv-tog{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--fg);font-size:max(10px,calc(14px*var(--fs)));cursor:pointer}
 .cl{display:flex;gap:10px;align-items:center;padding:10px;margin-top:8px;border-radius:16px;background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .dvp{flex:none;width:var(--z);height:var(--z);border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;place-items:center}.dvp svg{width:86%;height:86%}.dvp{padding:0;border:0;position:relative;overflow:hidden;cursor:pointer}.dvp img{width:100%;height:100%;object-fit:contain}.dvp i{position:absolute;bottom:1px;left:3px;font-style:normal;font-size:12px;font-weight:700;color:var(--accent)}.dv-img.ph{background:#fff}.dv-img.ph img{width:100%;height:100%;object-fit:contain;border-radius:16px}[data-theme="dark"] .dvp{background:#e9ecf2}
+.dv-sys{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 9%,var(--card));font-weight:700;font-size:max(10px,calc(13px*var(--fs)))}.dv-sys small{color:var(--mute);font-weight:600}
+.dv-box{margin-top:10px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--card)}.dv-bt{display:block;margin-bottom:6px;font-size:max(10px,calc(14px*var(--fs)))}
+.dv-kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed var(--line)}.dv-kv small{color:var(--mute)}.dv-kv span{font-weight:700;overflow-wrap:anywhere;text-align:left}.dv-kv .ok{color:var(--ok)}.dv-kv .warn{color:var(--warn)}.dv-kv .bad{color:var(--bad)}
+.dv-if{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line)}.dv-if i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}.dv-if.up i{background:#22c55e}.dv-if.dn i{background:var(--bad)}.dv-if.off{opacity:.5}.dv-if small{margin-inline-start:auto;color:var(--mute)}
 .cl-n{flex:1;min-width:0;line-height:1.4}.cl-n b{font-size:max(10px,calc(14px*var(--fs)));display:block;overflow-wrap:anywhere}.cl-n small{display:block;font-size:max(10px,calc(11px*var(--fs)));color:var(--mute)}
 .cl-c{display:grid;grid-template-columns:auto auto;gap:4px;flex:none}.cl-c .chip{justify-content:center;font-size:max(10px,calc(11px*var(--fs)));padding:3px 8px}
 .dv-q{margin-bottom:12px;border-radius:99px;padding:10px 16px}
@@ -2696,10 +2700,20 @@ const Devices = (() => {
       const s = who(x), name = s ? s.name : x.name || x.mac, rate = x.tx != null || x.rx != null ? `${x.tx ?? '-'}/${x.rx ?? '-'}` : null;
       const model = x.model || (s && Store.nano(s)?.model) || '';
       return `<div class="cl ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
-        ${DevPic.img(model)}<div class="cl-n"><b>${esc(name)}</b><small dir="ltr" style="text-align:end">${esc([x.ip, model || DevPic.name(model)].filter(Boolean).join(' · '))}</small>${x.uptime ? `<small>متصل من ${dur(x.uptime)}</small>` : ''}</div>
+        ${DevPic.img(model)}<div class="cl-n"><b>${esc(name)}</b><small dir="ltr" style="text-align:end">${esc([x.ip, model].filter(Boolean).join(' · '))}</small>${x.mac && name !== x.mac ? `<small dir="ltr" style="text-align:end">${esc(x.mac)}</small>` : ''}${x.uptime ? `<small>متصل من ${dur(x.uptime)}</small>` : ''}</div>
         <div class="cl-c">${chip(x.signal, x.rsig != null && x.rsig < 0 ? `/${x.rsig} dBm` : ' dBm', sigClass(x.signal))}${chip(rate, ' Mbps', MODE.hi(Math.min(x.tx ?? 1e9, x.rx ?? 1e9), 60, 25))}
-          ${x.lan != null ? chip(x.lan ? 'LAN ' + x.lan : 'LAN ✗', '', MODE.hi(x.lan, 100, 11)) : chip(x.ccq, '% CCQ', MODE.hi(x.ccq, 80, 60))}${chip(x.lat, ' ms', MODE.lo(x.lat, 10, 40))}</div></div>`;
+          ${x.lan != null ? chip(x.lan ? 'LAN ' + x.lan : 'LAN ✗', '', MODE.hi(x.lan, 100, 11)) : ''}${chip(x.ccq, '%', MODE.hi(x.ccq, 80, 60))}${chip(x.lat, ' ms', MODE.lo(x.lat, 10, 40))}</div></div>`;
     }).join('');
+  }
+  // تفاصيل مثل صفحة الجهاز: النظام، اللاسلكي، والمنافذ
+  const bytes = v => v == null ? '' : v >= 1e12 ? (v / 1e12).toFixed(1) + 'T' : v >= 1e9 ? (v / 1e9).toFixed(1) + 'G' : v >= 1e6 ? (v / 1e6).toFixed(0) + 'M' : Math.round(v / 1e3) + 'K';
+  function details(i) {
+    const out = [];
+    if (i.model || i.fw) out.push(`<div class="dv-sys"><span dir="ltr">${esc([i.model, i.fw].filter(Boolean).join(' • '))}</span>${i.uptime ? `<small>⏱ ${dur(i.uptime)}</small>` : ''}</div>`);
+    const wl = [['الوضع', i.mode], ['SSID', i.ssid], ['الباند', i.band], ['التردد', [i.bw && i.bw + ' MHz', i.freq && i.freq + ' MHz'].filter(Boolean).join(' • ')], ['CCQ', i.ccq != null ? i.ccq + '%' : '']].filter(x => x[1]);
+    if (wl.length > 1) out.push(`<div class="dv-box"><b class="dv-bt">📶 اللاسلكي</b>${wl.map(([k, v]) => `<div class="dv-kv"><small>${k}</small><span dir="ltr" class="${k === 'CCQ' ? MODE.hi(parseInt(v), 80, 60) : ''}">${esc(v)}</span></div>`).join('')}</div>`);
+    if (i.ifaces?.length) out.push(`<div class="dv-box"><b class="dv-bt">🔌 المنافذ (${i.ifaces.length})</b>${i.ifaces.map(f => `<div class="dv-if ${f.off ? 'off' : f.up ? 'up' : 'dn'}"><i></i><b dir="ltr">${esc(f.name)}</b>${f.speed != null ? `<span class="chip ${f.speed >= 100 ? 'ok' : 'bad'}" dir="ltr">${f.speed ? f.speed + 'M' : 'مفصول'}</span>` : ''}<small dir="ltr">${f.rx != null ? '↓' + bytes(f.rx) : ''} ${f.tx != null ? '↑' + bytes(f.tx) : ''}</small></div>`).join('')}</div>`);
+    return out.join('');
   }
   // بطاقة جهاز: الدوائر، الأرقام، الرسم، والمشتركين
   function card(d, can) {
@@ -2712,7 +2726,9 @@ const Devices = (() => {
     const lan = pick(i.lan, 'lanSpeed'), sig = pick(i.signal, 'signal'), noise = pick(i.noise, 'noise'), count = st?.ok ? st.list.length : val(d, 'clients');
     const ms = [['LAN', lan === 0 ? 'مفصول' : lan, ' Mbps', MODE.hi(lan == null ? null : +lan, 100, 11)], ['الإشارة', sig, ' dBm', sigClass(sig)], ['التشويش', noise, ' dBm', MODE.lo(noise, -88, -80)], ['المتصلين', radio ? count : null, '', ''],
       ['التردد', i.freq, ' MHz', ''], ['عرض القناة', i.bw, ' MHz', ''], ['قوة البث', i.power, ' dBm', ''], ['الحرارة', i.temp, '°C', MODE.lo(i.temp, 60, 75)],
-      ['تنزيل', i.txr ?? (n?.ok ? n.tx : d.tx), ' Mbps', ''], ['رفع', i.rxr ?? (n?.ok ? n.rx : d.rx), ' Mbps', ''], ['مدة التشغيل', i.uptime ? dur(i.uptime) : val(d, 'uptime'), '', '']].filter(x => x[1] != null && x[1] !== '');
+      ['الفولتية', i.volt, ' V', MODE.hi(i.volt, 18, 12)],
+      ['تنزيل', i.txr ?? (n?.ok ? n.tx : d.tx), ' Mbps', ''], ['رفع', i.rxr ?? (n?.ok ? n.rx : d.rx), ' Mbps', ''], ['↓ ether1', i.ethDown, ' Mbps', ''], ['↑ ether1', i.ethUp, ' Mbps', ''],
+      ['مدة التشغيل', i.model || i.fw ? null : i.uptime ? dur(i.uptime) : val(d, 'uptime'), '', '']].filter(x => x[1] != null && x[1] !== '');
     const on = opened.has(d.id);
     return `<section class="dv ${alive === false ? 'off' : ''}" data-q="${esc([d.name, d.ip].join(' ').toLowerCase())}">
       <div class="dv-top">${UI.waves}${(() => { const md = i.model || n?.model || '', ph = md && DevPic.photo(md); return ph ? `<span class="dv-img ph"${DevPic && Store.can('devices') ? ` role="button" data-act="devPic" data-id="${esc(md)}"` : ''}><img src="${ph}" alt=""></span>` : `<span class="dv-img"${md && Store.can('devices') ? ` role="button" data-act="devPic" data-id="${esc(md)}" title="اضغط حتى تحط صورة الجهاز"` : ''}>${icon(radio ? 'antenna' : 'router')}</span>`; })()}
@@ -2721,6 +2737,7 @@ const Devices = (() => {
           <a class="btn" href="http://${esc(host)}" target="_blank" rel="noopener" aria-label="صفحة الجهاز">${icon('home')}</a>${can ? `<button data-act="editDev" data-id="${d.id}" aria-label="تعديل">${icon('gear')}</button>` : ''}</div></div>
       ${gs.length ? `<div class="dv-gs" style="--n:${gs.length > 5 ? 3 : Math.max(4, gs.length)}">${gs.map(g => gauge(...g)).join('')}</div>` : ''}
       ${ms.length ? `<div class="dv-ms">${ms.map(([k, v, u, c]) => `<div class="${k === 'مدة التشغيل' ? 'w2' : ''}"><small>${k}</small><b class="${c}"><bdi dir="${/[\u0600-\u06ff]/.test(v) ? 'rtl' : 'ltr'}">${esc(v)}${/[\u0600-\u06ff]/.test(v) ? '' : u}</bdi></b></div>`).join('')}</div>` : ''}
+      ${details(i)}
       ${chart(st?.hist)}
       ${radio && (d.type === 'sector' || st?.ok) ? `<label class="dv-tog"><span class="grow">عرض المشتركين ${st?.ok ? `(${st.list.length})` : ''}</span><input type="checkbox" class="switch" data-tog="${d.id}" ${on ? 'checked' : ''}></label><div ${on ? '' : 'hidden'} data-cl="${d.id}">${clients(st)}</div>` : ''}
       ${d.type === 'sector' ? Reboot.box(d.id, 'device') : ''}</section>`;

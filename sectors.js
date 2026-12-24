@@ -111,7 +111,7 @@ function airosInfo(s, stats) {
   const ccq = num(w.ccq);
   return { model: String(h.devmodel || '').trim(), fw: h.fwversion || '', cpu: pct(num(h.cpuload)), mem: h.totalram ? pct((h.totalram - h.freeram) / h.totalram * 100) : null, temp: num(h.temperature) || null,
     ccq: ccq ? pct(ccq > 100 ? ccq / 10 : ccq) : null, quality: pct(num(p.quality)), capacity: pct(num(p.capacity)), use: p.use != null ? pct(num(p.use) / 10) : null,
-    freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: w.signal ? num(w.signal) : null, ssid: w.essid || '',
+    freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: w.signal ? num(w.signal) : null, ssid: w.essid || '', mode: ({ 'ap-ptmp': 'AP PtMP', 'ap-ptp': 'AP PtP', 'sta-ptmp': 'Station', 'sta-ptp': 'Station PtP', ap: 'AP', sta: 'Station' })[w.mode] || w.mode || '', band: w.ieeemode || w.opmode || '',
     uptime: num(h.uptime), lan: eth ? (eth.status?.plugged ? num(eth.status.speed) : 0) : null, bytes: bytes(ifs) || bytes(stats) };
 }
 async function airosStations(ip, users, passes) {
@@ -186,6 +186,16 @@ function mtSession(ip) {
   });
 }
 const mtRate = v => { const m = String(v ?? '').match(/([\d.]+)\s*([GM])/i); return m ? Math.round(+m[1] * (/g/i.test(m[2]) ? 1000 : 1)) : null; };
+// تفاصيل إضافية للمايكروتك: الحرارة والفولتية، وضع البث، الباند، المنافذ وسرعتها هسه
+const mtHealth = rows => { const o = {}; for (const r of rows || []) { if (r.name != null && r.value != null) o[r.name] = r.value; else Object.assign(o, r); } return { temp: num(o.temperature ?? o['cpu-temperature'] ?? o['board-temperature1']), volt: num(o.voltage) }; };
+const mtMode = m => ({ 'ap-bridge': 'AP Bridge', 'bridge': 'Bridge', 'station': 'Station', 'station-bridge': 'Station Bridge', 'station-pseudobridge': 'Station Pseudo', 'ap': 'AP', 'station-wds': 'Station WDS' })[m] || m || '';
+const mtIfaces = (all, mon) => (all || []).filter(i => /ether|bridge|wlan|wifi|sfp|vlan/i.test(i.type + ' ' + i.name)).slice(0, 8).map(i => ({ name: i.name, type: i.type || '', up: i.running === 'true', off: i.disabled === 'true',
+  speed: i.name === 'ether1' && mon ? (mon.status === 'link-ok' ? mtRate(mon.rate) : 0) : null, tx: num(i['tx-byte']), rx: num(i['rx-byte']) }));
+const mtExtra = (health, wl, all, reg, mon, traffic) => {
+  const ccqs = (reg || []).map(x => num(x['tx-ccq'])).filter(v => v != null), t = traffic || {};
+  return { ...mtHealth(health), mode: mtMode(wl['mode'] || wl['configuration.mode'] || ''), band: wl.band || wl['channel.band'] || '', ccq: ccqs.length ? pct(ccqs.reduce((a, b) => a + b, 0) / ccqs.length) : null,
+    ifaces: mtIfaces(all, mon), ethDown: num(t['rx-bits-per-second']) != null ? +(num(t['rx-bits-per-second']) / 1e6).toFixed(1) : null, ethUp: num(t['tx-bits-per-second']) != null ? +(num(t['tx-bits-per-second']) / 1e6).toFixed(1) : null };
+};
 const mtUptime = v => { let s = 0; for (const [, n, u] of String(v || '').matchAll(/(\d+)([wdhms])/g)) s += n * { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }[u]; return s || null; };
 async function mikrotikStations(ip, users, passes) {
   let lastErr = '';
@@ -205,12 +215,14 @@ async function mikrotikStations(ip, users, passes) {
         const res = (await one('/system/resource/print'))[0] || {}, wl = (await one(path.replace('/registration-table', '')))[0] || {};
         const all = await one('/interface/print'), wi = all.filter(i => /wlan|wifi|wireless/i.test(i.type + ' ' + i.name));
         const tot = num(res['total-memory']);
-        const info = { model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
+        const tr = await a.cmd(['/interface/monitor-traffic', '=interface=ether1', '=once=']).catch(() => []), em = await a.cmd(['/interface/ethernet/monitor', '=numbers=ether1', '=once=']).catch(() => []);
+        const ex = mtExtra(await one('/system/health/print'), wl, all, reg, em.trap ? null : em[0], tr.trap ? null : tr[0]);
+        const info = { ...ex, model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
           freq: num(wl.frequency), bw: num(wl['channel-width']), power: num(wl['tx-power']), ssid: wl.ssid || '', uptime: mtUptime(res.uptime),
           bytes: wi.length ? [wi.reduce((n, i) => n + (num(i['tx-byte']) || 0), 0), wi.reduce((n, i) => n + (num(i['rx-byte']) || 0), 0)] : null };
         return { info, list: reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '',
           signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']), tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']),
-          uptime: mtUptime(x.uptime), distance: num(x.distance) })) };
+          uptime: mtUptime(x.uptime), distance: num(x.distance), rsig: num(x['tx-signal-strength']) })) };
       }
       return { info: null, list: [] };
     } finally { a.close(); }

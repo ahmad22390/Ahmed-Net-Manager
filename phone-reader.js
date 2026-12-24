@@ -71,7 +71,7 @@ window.PhoneReader = (() => {
     const radio = (s.interfaces || []).find(x => /^(ath|wifi|wlan)\d/.test(x.ifname) && (x.stats || x.status)?.tx_bytes != null), by = radio && (radio.stats || radio.status);
     return { model: String(h.devmodel || '').trim(), fw: h.fwversion || '', cpu: pct(num(h.cpuload)), mem: h.totalram ? pct((h.totalram - h.freeram) / h.totalram * 100) : null, temp: num(h.temperature) || null,
       ccq: ccq ? pct(ccq > 100 ? ccq / 10 : ccq) : null, quality: pct(num(p.quality)), capacity: pct(num(p.capacity)), use: p.use != null ? pct(num(p.use) / 10) : null,
-      freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: num(w.signal) || num(w.sta?.[0]?.signal) || null, ssid: w.essid || '',
+      freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: num(w.signal) || num(w.sta?.[0]?.signal) || null, ssid: w.essid || '', mode: ({ 'ap-ptmp': 'AP PtMP', 'ap-ptp': 'AP PtP', 'sta-ptmp': 'Station', 'sta-ptp': 'Station PtP', ap: 'AP', sta: 'Station' })[w.mode] || w.mode || '', band: w.ieeemode || w.opmode || '',
       uptime: num(h.uptime), lan: eth ? (eth.status?.plugged ? num(eth.status.speed) : 0) : null, duplex: eth?.status?.plugged ? !!eth.status.duplex : null,
       hostname: h.hostname || '', bytes: by ? [num(by.tx_bytes), num(by.rx_bytes)] : null };
   }
@@ -87,11 +87,22 @@ window.PhoneReader = (() => {
   const mtRate = v => { const m = String(v ?? '').match(/([\d.]+)\s*([GM])/i); return m ? Math.round(+m[1] * (/g/i.test(m[2]) ? 1000 : 1)) : null; };
   const mtUptime = v => { let s = 0; for (const [, n, u] of String(v || '').matchAll(/(\d+)([wdhms])/g)) s += n * { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }[u]; return s || null; };
   const REG = ['/interface/wireless', '/interface/wifi', '/interface/wifiwave2'];
+
+  // تفاصيل إضافية للمايكروتك: الحرارة والفولتية، وضع البث، الباند، المنافذ وسرعتها هسه
+  const mtHealth = rows => { const o = {}; for (const r of rows || []) { if (r.name != null && r.value != null) o[r.name] = r.value; else Object.assign(o, r); } return { temp: num(o.temperature ?? o['cpu-temperature'] ?? o['board-temperature1']), volt: num(o.voltage) }; };
+  const mtMode = m => ({ 'ap-bridge': 'AP Bridge', 'bridge': 'Bridge', 'station': 'Station', 'station-bridge': 'Station Bridge', 'station-pseudobridge': 'Station Pseudo', 'ap': 'AP', 'station-wds': 'Station WDS' })[m] || m || '';
+  const mtIfaces = (all, mon) => (all || []).filter(i => /ether|bridge|wlan|wifi|sfp|vlan/i.test(i.type + ' ' + i.name)).slice(0, 8).map(i => ({ name: i.name, type: i.type || '', up: i.running === 'true', off: i.disabled === 'true',
+    speed: i.name === 'ether1' && mon ? (mon.status === 'link-ok' ? mtRate(mon.rate) : 0) : null, tx: num(i['tx-byte']), rx: num(i['rx-byte']) }));
+  const mtExtra = (health, wl, all, reg, mon, traffic) => {
+    const ccqs = (reg || []).map(x => num(x['tx-ccq'])).filter(v => v != null), t = traffic || {};
+    return { ...mtHealth(health), mode: mtMode(wl['mode'] || wl['configuration.mode'] || ''), band: wl.band || wl['channel.band'] || '', ccq: ccqs.length ? pct(ccqs.reduce((a, b) => a + b, 0) / ccqs.length) : null,
+      ifaces: mtIfaces(all, mon), ethDown: num(t['rx-bits-per-second']) != null ? +(num(t['rx-bits-per-second']) / 1e6).toFixed(1) : null, ethUp: num(t['tx-bits-per-second']) != null ? +(num(t['tx-bits-per-second']) / 1e6).toFixed(1) : null };
+  };
   const goodMt = new Map();
   async function mikrotik(full, users, passes) {
     const [host, port = '8728'] = full.split(':');
     const cmds = [['/system/resource/print'], ['/interface/print'], ['/interface/ethernet/monitor', '=numbers=ether1', '=once='], ['/system/identity/print'],
-      ...REG.flatMap(p => [[p + '/registration-table/print'], [p + '/print']])];
+      ...REG.flatMap(p => [[p + '/registration-table/print'], [p + '/print']]), ['/system/health/print'], ['/interface/monitor-traffic', '=interface=ether1', '=once=']];
     let pairs = users.flatMap(u => passes.map(p => [u, p])); const g = goodMt.get(full);
     if (g) pairs = [g, ...pairs.filter(x => x[0] !== g[0] || x[1] !== g[1])];
     let err = new Error('باسورد غلط');
@@ -101,10 +112,11 @@ window.PhoneReader = (() => {
       const rows = i => r[i]?.trap ? [] : r[i]?.re || [], res = rows(0)[0] || {}, eth = rows(2)[0], k = REG.findIndex((_, i) => !r[4 + i * 2]?.trap);
       const reg = k < 0 ? [] : rows(4 + k * 2), wl = k < 0 ? {} : rows(5 + k * 2)[0] || {}, wi = rows(1).filter(i => /wlan|wifi|wireless/i.test(i.type + ' ' + i.name)), tot = num(res['total-memory']);
       const clients = reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '', signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']),
-        tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']), uptime: mtUptime(x.uptime), distance: num(x.distance) }));
+        tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']), uptime: mtUptime(x.uptime), distance: num(x.distance), rsig: num(x['tx-signal-strength']) }));
+      const ex = mtExtra(rows(10), wl, rows(1), reg, eth, rows(11)[0]);
       const sta = /station/.test(wl.mode || wl['configuration.mode'] || '') ? clients[0] : null;
-      return { info: { model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
-        freq: num(wl.frequency), bw: num(wl['channel-width']), power: num(wl['tx-power']), ssid: wl.ssid || '', uptime: mtUptime(res.uptime), signal: sta?.signal ?? null, ccq: sta?.ccq ?? null,
+      return { info: { ...ex, model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
+        freq: num(wl.frequency), bw: num(wl['channel-width']), power: num(wl['tx-power']), ssid: wl.ssid || '', uptime: mtUptime(res.uptime), signal: sta?.signal ?? null, ccq: sta?.ccq ?? ex.ccq,
         lan: !eth ? null : eth.status === 'link-ok' ? mtRate(eth.rate) : 0, duplex: eth?.['full-duplex'] ? eth['full-duplex'] === 'true' : null, hostname: rows(3)[0]?.name || '',
         bytes: wi.length ? [wi.reduce((n, i) => n + (num(i['tx-byte']) || 0), 0), wi.reduce((n, i) => n + (num(i['rx-byte']) || 0), 0)] : null }, list: clients };
     }
