@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{db}/documents {
     function signed() { return request.auth != null; }
     function mail() { return request.auth.token.email.lower(); }
-    function admin() { return signed() && request.auth.uid == 'ADMIN_UID'; }
+    function admin() { return signed() && request.auth.token.email_verified == true && mail() == 'ahmad22390@gmail.com'; }
     function owner(t) { return signed() && request.auth.uid == t; }
     function doc(p) { return /databases/$(db)/documents/$(p[0])/$(p[1]); }
     function members(t) { return /databases/$(db)/documents/tenants/$(t)/access/members; }
