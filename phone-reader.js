@@ -150,7 +150,7 @@ window.PhoneReader = (() => {
   async function readSub(s) {
     const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' };
     let r;
-    try { const { info: i } = await readHost(ip, 'auto', {}, false);
+    try { const { info: i } = await readHost(ip, 'auto', (Store.data.nanoCreds || {})[s.id] || {}, false);
       r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: i.ssid, hostname: i.hostname, noise: i.noise };
     } catch (e) { r = { ...base, ok: false, error: e.message }; }
     r.ts = Date.now(); readings.set(s.id, r); return r;

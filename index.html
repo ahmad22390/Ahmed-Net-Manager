@@ -1297,7 +1297,10 @@ const Cloud = (() => {
   // ---------- الأسرار: tenants/{uid}/secrets/main يقراها صاحب الشغل وسيرفره بس ----------
   let secHash = null, secLoaded = 0;
   const secretsOf = d => ({ tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {},
-    dev: Object.fromEntries((d.devices || []).filter(x => x.user || x.pass).map(x => [x.id, { user: x.user || '', pass: x.pass || '' }])) });
+    dev: { ...Object.fromEntries(Object.entries(d.nanoCreds || {}).filter(([, x]) => x && (x.user || x.pass))),
+      ...Object.fromEntries((d.devices || []).filter(x => x.user || x.pass).map(x => [x.id, { user: x.user || '', pass: x.pass || '' }])) } });
+  // باسورد نانو لكل مشترك: بمستند الأسرار ويه باسوردات الأجهزة (المفتاح = معرّف المشترك)
+  const nanoCredsFrom = (s, d) => { const devs = new Set((d.devices || []).map(x => x.id)); return Object.fromEntries(Object.entries(s.dev || {}).filter(([k]) => !devs.has(k))); };
   const secretsFrom = (s, d) => {
     if (s.secAt) return owner() ? { secAt: s.secAt } : { secAt: s.secAt, tgToken: '', tgRelay: '', devCreds: {} };
     // نسخة قديمة من التطبيق كتبت الإعدادات بعد النقل: ما نخلي الفارغ يمسح الموجود
@@ -1321,12 +1324,14 @@ const Cloud = (() => {
     if (s && d.secAt) {
       Object.assign(d, { tgToken: s.tgToken || '', tgRelay: s.tgRelay || '', devCreds: s.devCreds || {} });
       for (const x of d.devices || []) Object.assign(x, { user: s.dev?.[x.id]?.user || '', pass: s.dev?.[x.id]?.pass || '' });
+      d.nanoCreds = nanoCredsFrom(s, d);
       secLoaded = d.secAt; secHash = H(JSON.stringify(secretsOf(d)));
     } else {
       // أول نقل: تنكتب الأسرار بمكانها الجديد أول، وبعدها pushNow ينظف المكان القديم
       if (s) {
         Object.assign(d, { tgToken: d.tgToken || s.tgToken || '', tgRelay: d.tgRelay || s.tgRelay || '', devCreds: { ...s.devCreds, ...Object.fromEntries(Object.entries(d.devCreds || {}).filter(x => x[1])) } });
         for (const x of d.devices || []) { x.user ||= s.dev?.[x.id]?.user || ''; x.pass ||= s.dev?.[x.id]?.pass || ''; }
+        d.nanoCreds = { ...nanoCredsFrom(s, d), ...d.nanoCreds };
       }
       await writeSecrets(d, Date.now());
     }
@@ -2005,7 +2010,8 @@ const Subscribers = (() => {
           ${n.model || n.ap ? `<div class="sub" style="margin-top:8px">${esc([n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</div>` : ''}`
         : `<div class="pf-empty">${icon('router')}<div><b>${!n ? 'بانتظار قارئ النانو' : 'الجهاز لا يستجيب'}</b>
           <div class="sub">${!n ? 'تنقرا القراءة خلال دقيقتين' : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
-      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}</div>${ip ? Reboot.box(s.id, 'sub') : ''}</div>`;
+      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>${ip ? Reboot.box(s.id, 'sub') : ''}
+      ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
   }
   // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
   function goLive(s) {
@@ -2261,6 +2267,18 @@ const Devices = (() => {
   const TABS = { ping: 'Ping', switch: 'Switch', link: 'Link', sector: 'Sector' };
   // النانوات اللي باسوردها غلط: قائمة وحدة حتى تنصلح مرة وحدة
   let badOpen = false;
+  function nanoPwForm(id) {
+    if (!Cloud.seesSecrets()) return UI.toast('باسوردات الأجهزة لصاحب الشغل بس');
+    const s = Store.sub(id), c = (Store.data.nanoCreds || {})[id] || {};
+    UI.form('باسورد نانو ' + s.name, `<div class="note">خاص بهذا المشترك بس. القارئ يجربه أول، وإذا ما زبط يجرب الباسوردات العامة. اتركه فارغ حتى يرجع للعامة.</div>
+      ${UI.field('user', 'اليوزر', c.user || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off" placeholder="ubnt"')}
+      ${UI.field('pass', 'الباسورد', c.pass || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}`, v => {
+      const user = (v.user || '').trim(), pass = (v.pass || '').trim();
+      Store.data.nanoCreds ||= {};
+      if (user || pass) Store.data.nanoCreds[id] = { user, pass }; else delete Store.data.nanoCreds[id];
+      Store.save(); UI.toast('انحفظ. القراءة الجاية تستعمله'); if (window.PhoneReader?.ready()) PhoneReader.readSub(s).then(() => App.render());
+    }, 'حفظ');
+  }
   function badPwBox(can) {
     const bad = Store.data.subs.filter(s => { const n = Store.nano(s); return n && !n.ok && /باسورد/.test(n.error || ''); });
     if (!bad.length) return '';
@@ -2268,7 +2286,7 @@ const Devices = (() => {
         <b class="grow">🔒 ${bad.length} نانو باسوردها غلط</b><span class="sub">${badOpen ? 'إخفاء' : 'عرض'}</span></div>
       ${badOpen ? `<p class="sub">القارئ جرب كل الباسوردات اللي بـ «🔑 باسوردات الأجهزة» وما زبط ويا هذني. أضف باسوردهم للقائمة (بفاصلة)، أو صفّر باسورد النانو.</p>
         <div class="list">${bad.map(s => `<div class="row tap" role="button" tabindex="0" data-act="open" data-id="${s.id}"><span class="grow"><b>${UI.esc(s.name)}</b>
-          <div class="sub" dir="ltr">${UI.esc(s.nanoIp || s.ip || '')}</div></span>${s.nanoIp || s.ip ? `<a class="btn" href="http://${UI.esc(s.nanoIp || s.ip)}" target="_blank" rel="noopener">فتح</a>` : ''}</div>`).join('')}</div>
+          <div class="sub" dir="ltr">${UI.esc(s.nanoIp || s.ip || '')}</div></span>${can && Cloud.seesSecrets() ? `<button data-act="nanoPw" data-id="${s.id}">🔑 باسورده</button>` : ''}${s.nanoIp || s.ip ? `<a class="btn" href="http://${UI.esc(s.nanoIp || s.ip)}" target="_blank" rel="noopener">فتح</a>` : ''}</div>`).join('')}</div>
         ${can && Cloud.seesSecrets() ? '<button class="primary" data-act="devCreds" style="width:100%;margin-top:8px">🔑 أضف باسورد للقائمة</button>' : ''}` : ''}</div>`;
   }
   const BRANDS = [['auto', 'تلقائي'], ['ubnt', 'Ubiquiti (UBNT)'], ['mikrotik', 'MikroTik']];
@@ -2415,6 +2433,7 @@ const Devices = (() => {
   Object.assign(actions, {
     devTab: k => { tab = k; App.render(); },
     badPwToggle: () => { badOpen = !badOpen; App.render(); },
+    nanoPw: id => nanoPwForm(id),
     devCreds: () => {
       const c = Store.data.devCreds || {};
       form('باسوردات الأجهزة', `<div class="note">القارئ ياخذها من هنا مباشرة، ما تحتاج تفتح Termux. إذا أكثر من باسورد افصلها بفاصلة، مثل: <b dir="ltr">pass1,pass2</b> ويجربها بالترتيب.</div>
