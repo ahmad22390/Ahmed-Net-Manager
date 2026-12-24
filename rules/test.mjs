@@ -45,7 +45,7 @@ await t('unconfirmed agent cannot start trial', no(setDoc(doc(un('agN', 'n@x.iq'
 await t('unconfirmed agent can still read own plan', yes(getDoc(doc(un('agN', 'n@x.iq'), 'accounts/agN'))));
 await t('confirmed agent starts trial', yes(setDoc(doc(as('agN', 'n@x.iq'), 'accounts/agN'), acc('n@x.iq'))));
 await t('existing agent unconfirmed keeps working', yes(w(un('agA', 'a@x.iq'), 'agA')));
-await t('unconfirmed admin still writes own data (owner)', yes(w(un('ADMIN_UID', 'ahmad22390@gmail.com'), 'ADMIN_UID')));
+await t('unconfirmed admin email counts as plain agent (no license)', no(w(un('ADMIN_UID', 'ahmad22390@gmail.com'), 'ADMIN_UID')));
 await t('unconfirmed same email is not admin', no(getDocs(collection(un('X', 'ahmad22390@gmail.com'), 'accounts'))));
 await t('other verified email is not admin', no(getDocs(collection(as('Y', 'boss@x.iq'), 'accounts'))));
 await t('staff cannot read secrets', no(getDoc(doc(staff, 'tenants/agA/secrets/main'))));
