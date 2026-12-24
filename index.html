@@ -75,6 +75,9 @@
 .lg .lg-go{border:0!important;border-radius:99px!important;padding:16px;color:#fff;font-weight:700;font-size:max(10px,calc(17px*var(--fs)));background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#ec4899))!important;box-shadow:0 12px 26px color-mix(in srgb,var(--accent) 30%,transparent)}
 .lg-swap{text-align:center;margin:8px 0 0;color:#6f6c86}.lg .lg-swap button{border:0!important;background:none!important;box-shadow:none!important;color:var(--accent);font-weight:700;padding:2px 4px;min-height:0}
 .lg-credit{text-align:center;color:#a3a0b5;font-size:max(10px,calc(11.5px*var(--fs)));margin:14px 0 0}
+.lg-or{display:flex;align-items:center;gap:10px;color:#8a879c;font-size:max(10px,calc(13px*var(--fs)));margin:6px 0 2px}.lg-or::before,.lg-or::after{content:"";flex:1;height:1px;background:#ecebf3}
+.lg .lg-google{display:flex;align-items:center;justify-content:center;gap:12px;border:1.5px solid #e6e4f0!important;background:#fff!important;color:#1d1b2c!important;border-radius:99px!important;padding:13px;font-weight:700;box-shadow:none!important;font-size:max(10px,calc(15.5px*var(--fs)))}
+.lg-google svg{width:24px;height:24px}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :root{--fs:.92;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
@@ -1272,6 +1275,31 @@ const Cloud = (() => {
     session = { idToken: j.idToken, refreshToken: j.refreshToken, email: j.email, uid: j.localId, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
     write('isp-fb-session', session);
   }
+  // الدخول بحساب كوكل: نفس حساب Firebase، بس بدل الباسورد يجي توكن من كوكل
+  const GOOGLE_CLIENT = '';
+  async function loginGoogle(body) {
+    const r = await net(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${cfg.apiKey}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postBody: body + '&providerId=google.com', requestUri: location.origin.startsWith('http') ? location.origin : 'http://localhost', returnSecureToken: true, returnIdpCredential: true }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('تعذر الدخول بكوكل (' + (j.error?.message || r.status) + ')');
+    if (j.needConfirmation) throw new Error('هذا الإيميل مسجّل بباسورد. ادخل بالإيميل والباسورد مرة وحدة، وبعدها يشتغل كوكل');
+    if (!j.idToken) throw new Error('تعذر الدخول بكوكل');
+    session = { idToken: j.idToken, refreshToken: j.refreshToken, email: j.email, uid: j.localId, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
+    write('isp-fb-session', session);
+  }
+  function googleToken() {
+    return new Promise((ok, no) => {
+      if (window.AzoNative) {
+        if (!AzoNative.google) return no(new Error('حدّث التطبيق من صفحة التحميل حتى يشتغل الدخول بكوكل'));
+        window.__azoGoogle = (t, e) => t ? ok('id_token=' + encodeURIComponent(t)) : no(new Error(e === 'cancel' ? '' : e || 'تعذر الدخول بكوكل'));
+        return AzoNative.google(GOOGLE_CLIENT);
+      }
+      const go = () => google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT, scope: 'openid email profile',
+        callback: r => r.access_token ? ok('access_token=' + encodeURIComponent(r.access_token)) : no(new Error('')), error_callback: () => no(new Error('')) }).requestAccessToken();
+      if (window.google?.accounts?.oauth2) return go();
+      const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.onload = go; sc.onerror = () => no(new Error('تعذر فتح كوكل، تأكد من الإنترنت')); document.head.appendChild(sc);
+    });
+  }
   async function refresh() {
     if (!session?.refreshToken) return false;
     const r = await net(`https://securetoken.googleapis.com/v1/token?key=${cfg.apiKey}`, { method: 'POST',
@@ -1663,12 +1691,21 @@ const Cloud = (() => {
             ${signup ? inp('password2', 'أعد كلمة المرور', 'password', 'dir="ltr" autocomplete="new-password"', LOCK, true) + '<p class="sub" style="margin:0 4px 6px">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : `<div class="lg-row"><button type="button" class="lg-link" id="forgot">نسيت كلمة المرور؟</button></div>`}
             <p class="bad lg-err" id="err">${UI.esc(msg)}</p>
             <button class="lg-go">${signup ? 'إنشاء الحساب' : 'تسجيل دخول'}</button>
+            ${GOOGLE_CLIENT ? `<div class="lg-or"><span>أو سجل دخول عن طريق</span></div>
+            <button type="button" class="lg-google" id="gbtn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.5 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.4 0-11.7-4-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span>تسجيل بحساب كوكل</span></button>` : ''}
             <p class="lg-swap">${signup ? 'عندك حساب؟' : 'لاتمتلك حساب؟'} <button type="button" id="swap">${signup ? 'تسجيل دخول' : 'انشاء حساب'}</button></p>
             <p class="lg-credit">أزو نت AzoNet · تطوير احمد داود</p>
           </form></div>`, ' ');
         UI.$('#modal .sheet').classList.add('lg-sheet');
         document.querySelectorAll('#modal .lg-eye').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); });
         UI.$('#swap').onclick = () => { signup = !signup; msg = ''; draw(); };
+        const gb = UI.$('#gbtn');
+        if (gb) gb.onclick = async () => {
+          const say = t => { const p = UI.$('#err'); if (p) p.textContent = t; };
+          gb.disabled = true; say('');
+          try { const body = await googleToken(); say('جاري الدخول…'); await loginGoogle(body); cfg.last = session.email; if (!window.ISP_CLOUD) write('isp-fb-cfg', cfg); UI.lock(false); UI.close(); resolve(); }
+          catch (x) { say(x.message); gb.disabled = false; }
+        };
         if (!signup) UI.$('#forgot').onclick = async e => {
           const b = e.currentTarget, say = t => { const p = UI.$('#err'); if (p) p.textContent = t; }, email = UI.$('#modal [name=email]').value.trim();
           if (!/^\S+@\S+\.\S+$/.test(email)) return say('اكتب بريدك فوق أول، وبعدها اضغط نسيت الباسورد');

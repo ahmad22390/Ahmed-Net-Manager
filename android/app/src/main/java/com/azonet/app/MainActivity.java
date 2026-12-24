@@ -181,6 +181,14 @@ public class MainActivity extends Activity {
             try { android.content.pm.PackageInfo i = getPackageManager().getPackageInfo(getPackageName(), 0);
                 return android.os.Build.VERSION.SDK_INT >= 28 ? (int) i.getLongVersionCode() : i.versionCode; } catch (Exception e) { return 0; }
         }
+        /** الدخول بحساب كوكل: يرجّع id_token للصفحة، والصفحة تدخل بيه على Firebase */
+        @JavascriptInterface public void google(String clientId) {
+            if (!trusted) return;
+            runOnUiThread(() -> Google.signIn(MainActivity.this, clientId, (token, error) -> {
+                String js = "window.__azoGoogle&&window.__azoGoogle(" + JSONObject.quote(token == null ? "" : token) + "," + JSONObject.quote(error == null ? "" : error) + ")";
+                runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
+            }));
+        }
         /** يختار رقم من جهات الاتصال (بدون إذن قراءة كل الجهات: بس الرقم اللي يختاره) */
         @JavascriptInterface public void contact() {
             if (!trusted) return;
