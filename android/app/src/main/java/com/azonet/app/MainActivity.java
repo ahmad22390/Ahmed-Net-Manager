@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     static final String HOST = "ahmad22390.github.io", PATH = "/Ahmed-Net-Manager/", HOME = "https://" + HOST + PATH;
-    private static final int PICK = 1, LISTEN = 3;
+    private static final int PICK = 1, LISTEN = 3, CONTACT = 4;
     private final ExecutorService pool = Executors.newFixedThreadPool(10);
     private WebView web;
     private ValueCallback<Uri[]> picking;
@@ -84,6 +84,20 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == CONTACT) {
+            String js = "null";
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try (android.database.Cursor q = getContentResolver().query(data.getData(), new String[] {
+                        android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER, android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME }, null, null, null)) {
+                    if (q != null && q.moveToFirst()) {
+                        JSONObject o = new JSONObject().put("tel", new JSONArray().put(q.getString(0))).put("name", new JSONArray().put(q.isNull(1) ? "" : q.getString(1)));
+                        js = o.toString();
+                    }
+                } catch (Exception ignored) { }
+            }
+            web.evaluateJavascript("window.__azoContact&&window.__azoContact(" + js + ")", null);
+            return;
+        }
         if (code == LISTEN) {
             JSONArray heard = new JSONArray();
             if (result == RESULT_OK && data != null) { ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS); if (r != null) for (String x : r) heard.put(x); }
@@ -159,6 +173,14 @@ public class MainActivity extends Activity {
         /** تجربة: يفحص هسه بدل ما ينتظر */
         @JavascriptInterface public void watchNow() {
             if (trusted) pool.execute(() -> { try { Watch.check(MainActivity.this); } catch (Exception ignored) { } });
+        }
+        /** يختار رقم من جهات الاتصال (بدون إذن قراءة كل الجهات: بس الرقم اللي يختاره) */
+        @JavascriptInterface public void contact() {
+            if (!trusted) return;
+            runOnUiThread(() -> {
+                try { startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), CONTACT); }
+                catch (Exception e) { web.evaluateJavascript("window.__azoContact&&window.__azoContact(null)", null); }
+            });
         }
         /** الأوامر بالصوت: نافذة السماع مال Google باللهجة العراقية */
         @JavascriptInterface public void listen() {

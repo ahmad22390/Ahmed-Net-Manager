@@ -1068,7 +1068,7 @@ const UI = (() => {
   const close = () => { if (locked) return; $('#modal').hidden = true; $('#modal').innerHTML = ''; typeof Cloud !== 'undefined' && Cloud.fast(false); };
 
   // خانات الهاتف: زر يختار الرقم من جهات اتصال الموبايل (Chrome على أندرويد)
-  const canPick = () => 'contacts' in navigator && 'ContactsManager' in window && !window.AzoNative; // تطبيق الأندرويد ما يفتح جهات الاتصال
+  const canPick = () => window.AzoNative ? !!AzoNative.contact : 'contacts' in navigator && 'ContactsManager' in window; // تطبيق الأندرويد: من النسخة الجديدة
   const field = (name, label, value = '', type = 'text', extra = '') => type === 'tel' && canPick()
     ? `<label>${label}<span style="display:flex;gap:6px"><input name="${name}" id="f-${name}" type="${type}" value="${esc(value)}" ${extra} style="flex:1">
         <button type="button" data-act="pickContact" data-id="f-${name}" aria-label="من جهات الاتصال" title="من جهات الاتصال" style="flex:none;padding:0 12px">📇</button></span></label>`
@@ -1078,7 +1078,9 @@ const UI = (() => {
     n = n.replace(/^\+?00?964/, '0').replace(/^\+964/, '0'); if (/^7\d{9}$/.test(n)) n = '0' + n; return n; };
   actions.pickContact = async inputId => {
     try {
-      const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      const [c] = window.AzoNative?.contact
+        ? await new Promise(ok => { window.__azoContact = r => ok(r ? [r] : []); AzoNative.contact(); })
+        : await navigator.contacts.select(['name', 'tel'], { multiple: false });
       if (!c) return;
       const tels = (c.tel || []).map(localPhone).filter(Boolean);
       if (!tels.length) return toast('جهة الاتصال ما بيها رقم');
