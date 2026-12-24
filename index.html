@@ -1082,7 +1082,31 @@ const Store = (() => {
     return rows;
   }
 
-  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, cardSeries, activateCard, cardShop, extensions, extend, guid };
+  // مشترك جديد: الباقات والمدراء نطلعهم من المشتركين الموجودين (نفس الأرقام اللي تستخدمها اللوحة)
+  async function newUserData(cfg) {
+    const sx = await session(cfg), prof = new Map(), par = new Map(), names = new Set();
+    for (let page = 1, last = 1; page <= last && page <= 100; page++) {
+      const res = await sx.post('index/user', { page, count: 200, sortBy: 'username', direction: 'asc', search: '' });
+      if (!Array.isArray(res.data)) throw new Error('رد ساس غير متوقع');
+      last = res.last_page || 1;
+      for (const u of res.data) {
+        names.add(String(u.username).toLowerCase());
+        if (u.profile_id) { const x = prof.get(u.profile_id) || { id: u.profile_id, name: u.profile_details?.name || ('#' + u.profile_id), n: 0 }; x.n++; prof.set(u.profile_id, x); }
+        if (u.parent_id) { const x = par.get(u.parent_id) || { id: u.parent_id, name: u.parent_username || ('#' + u.parent_id), n: 0 }; x.n++; par.set(u.parent_id, x); }
+      }
+    }
+    const by = m => [...m.values()].sort((a, b) => b.n - a.n);
+    return { profiles: by(prof), parents: by(par), names };
+  }
+  async function addUser(cfg, { username, password, profileId, parentId, firstname, lastname, phone, notes }) {
+    const sx = await session(cfg);
+    const res = await sx.post('user', { username, password, confirm_password: password, profile_id: +profileId, parent_id: +parentId, enabled: 1,
+      firstname: firstname || '', lastname: lastname || '', phone: phone || '', notes: notes || '' });
+    fail(res, 'ما انضاف المشترك بساس');
+    return toRow(await findUser(sx, username));
+  }
+
+  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, newUserData, addUser, cardSeries, activateCard, cardShop, extensions, extend, guid };
   if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
 })(globalThis);
 </script>
@@ -2248,7 +2272,51 @@ const Subscribers = (() => {
     search: () => { showSearch = !showSearch; if (!showSearch) query = ''; App.render(); $('#search')?.focus(); },
     panelFilter: id => { const name = Store.data.panels.find(p => p.id === id).name; panel = panel === name ? '' : name; remember(); App.render(); },
     open: profile,
-    addSub: () => editor(),
+    addSub: () => {
+      const sas = Store.can('money') ? Store.data.panels.map(p => More.sasCfg({ panel: p.name })).filter(Boolean) : [];
+      if (!sas.length) return editor();
+      UI.modal('مشترك جديد', `<p class="sub">وين تريد تضيفه؟</p>
+        ${sas.map(c => `<button class="wide primary" data-act="addSas" data-id="${esc(c.panel.id)}" style="margin-bottom:8px">${icon('plus')} على لوحة ${esc(c.panel.name)} <small style="opacity:.8">(ينضاف بساس والتطبيق)</small></button>`).join('')}
+        <button class="wide" data-act="addLocal">بالتطبيق بس</button>`);
+    },
+    addLocal: () => { UI.close(); editor(); },
+    // يضيف المشترك على ساس مباشرة من التطبيق، بدون ما تفتح صفحة اللوحة
+    addSas: async pid => {
+      const p = Store.data.panels.find(x => x.id === pid), cfg = More.sasCfg({ panel: p.name });
+      if (!cfg.password) return needPass(cfg, () => actions.addSas(pid));
+      UI.modal('مشترك جديد على ' + p.name, '<p style="text-align:center">⏳ يجيب الباقات والمدراء من ساس…</p>');
+      let info;
+      try { info = await Sas.newUserData(cfg); } catch (e) { return UI.modal('مشترك جديد', `<div class="note bad">${esc(e.message)}</div>`); }
+      if (!info.profiles.length || !info.parents.length) return UI.modal('مشترك جديد', '<div class="note bad">ما لكيت باقات بساس. ضيف أول مشترك من اللوحة وبعدها يشتغل من هنا.</div>');
+      const pw = String(1000 + Math.floor(Math.random() * 9000));
+      form('مشترك جديد على ' + p.name,
+        field('name', 'الاسم الكامل') + field('phone', 'الهاتف', '', 'tel') +
+        field('username', 'اليوزر', '', 'text', 'dir="ltr" autocapitalize="off" autocomplete="off" placeholder="مثلاً ali@azoo23"') +
+        field('password', 'الباسورد', pw, 'text', 'dir="ltr" autocomplete="off"') +
+        UI.select('profile', 'الباقة', info.profiles.map(x => [String(x.id), x.name]), String(info.profiles[0].id)) +
+        (info.parents.length > 1 ? UI.select('parent', 'المدير', info.parents.map(x => [String(x.id), x.name]), String(info.parents[0].id)) : '') +
+        field('notes', 'ملاحظة (اختياري)') +
+        `<label class="row" style="border:0;padding-inline:0"><span class="grow">فعّله هسه بعد الإضافة</span><input type="checkbox" name="act" checked style="width:22px;height:22px"></label>`,
+        async v => {
+          const username = (v.username || '').trim(), name = (v.name || '').trim();
+          if (!name) return 'اكتب اسم المشترك';
+          if (!/^[\w.@-]{3,}$/.test(username)) return 'اكتب يوزر صحيح (حروف إنگليزية وأرقام، بدون فراغات)';
+          if (info.names.has(username.toLowerCase())) return 'هذا اليوزر موجود بساس، اختار غيره';
+          if ((v.password || '').length < 3) return 'الباسورد قصير';
+          const [first, ...rest] = name.split(/\s+/), btn = document.querySelector('#modal form button.primary');
+          if (btn) { btn.disabled = true; btn.textContent = 'جاري الإضافة بساس…'; }
+          const back = m => { if (btn) { btn.disabled = false; btn.textContent = 'إضافة'; } return m; };
+          let row;
+          try { row = await Sas.addUser(cfg, { username, password: v.password, profileId: v.profile, parentId: v.parent || info.parents[0].id, firstname: first, lastname: rest.join(' '), phone: v.phone, notes: v.notes }); }
+          catch (e) { return back(e.message); }
+          const r = Logic.normalize({ ...row, name: row.name || name, phone: row.phone || v.phone });
+          const err = Store.saveSub({ ...r, panel: p.name, price: 0, debt: 0 });
+          if (err) return back('انضاف بساس ✓ بس بالتطبيق: ' + err);
+          const sub = Store.data.subs.find(x => (x.username || '').toLowerCase() === username.toLowerCase());
+          UI.toast('✓ انضاف ' + name + ' بساس');
+          if (v.act && sub) setTimeout(() => actions.renew(sub.id), 300);
+        }, 'إضافة');
+    },
     editSub: editor,
     delSub: id => UI.confirmBox(`حذف ${Store.sub(id).name} نهائياً؟`, () => Store.removeSub(id)),
     pay: id => amountForm('تسديد مبلغ', id, Store.pay),
