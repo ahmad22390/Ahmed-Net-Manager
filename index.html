@@ -3713,6 +3713,15 @@ const Home = (() => {
     const tile = (k, label, n, ic, c, cls = '', hint = '') => `<button class="${cls}" style="--c:${c}" data-act="${k === 'finance' ? 'nav' : 'homeFilter'}" data-id="${k}"><span>${label}<b>${n}</b>${hint ? `<small>${hint}</small>` : ''}</span><i>${icon(ic)}</i></button>`;
     const stats = Stats.render().html;
     const todo = Store.can('edit') || Store.can('money') ? todayBox() : '';
+    // مربع الشاشة بالأندرويد: نفس أرقام الرئيسية
+    try {
+      if (window.AzoNative?.widget && !d.demo) {
+        const t0 = new Date(); t0.setHours(0, 0, 0, 0); const nowMs = Date.now();
+        const w = JSON.stringify({ expired: subs.filter(x => x.expiry && x.expiry <= nowMs && x.expiry >= +t0).length, soon: subs.filter(x => x.expiry > nowMs && x.expiry - nowMs <= 3 * Logic.DAY).length,
+          paid, debt, debtors: debtors.length, day: `${t0.getFullYear()}${String(t0.getMonth() + 1).padStart(2, '0')}${String(t0.getDate()).padStart(2, '0')}` });
+        if (w !== window.__azoW) { window.__azoW = w; AzoNative.widget(w); }
+      }
+    } catch {}
     if (d.theme === 'classic') {
       const initials = esc(String(me?.name || me?.login || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(''));
       const syncTxt = d.panels.length ? (last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة') : 'لوحة تحكم أزو نت';

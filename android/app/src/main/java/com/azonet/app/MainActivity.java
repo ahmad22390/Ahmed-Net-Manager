@@ -205,6 +205,10 @@ public class MainActivity extends Activity {
             String[] p = pendingGoogle; pendingGoogle = null;
             return p == null ? "" : new JSONArray().put(p[0]).put(p[1]).toString();
         }
+        /** التطبيق يرسل ملخص اليوم لمربع الشاشة */
+        @JavascriptInterface public void widget(String json) {
+            try { JSONObject o = new JSONObject(json); o.put("at", System.currentTimeMillis()); Widget.save(getApplicationContext(), o); } catch (Exception ignored) { }
+        }
         /** يختار رقم من جهات الاتصال (بدون إذن قراءة كل الجهات: بس الرقم اللي يختاره) */
         @JavascriptInterface public void contact() {
             if (!trusted) return;

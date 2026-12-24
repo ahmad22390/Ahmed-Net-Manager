@@ -207,6 +207,15 @@ public class Watch extends JobService {
         if (fresh.size() > 1)
             nm.notify(1, build(c, "أزو نت", fresh.size() + " تنبيه اشتراك", open).setGroup("subs").setGroupSummary(true).build());
 
+        // مربع الشاشة: يتحدث من الفحص بالخلفية (التحصيل ينكتب من التطبيق نفسه لمن ينفتح)
+        try {
+            JSONObject w = new JSONObject(p.getString("widget", "{}"));
+            String day = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(new java.util.Date());
+            if (!day.equals(w.optString("day"))) { w.remove("paid"); w.put("day", day); }
+            w.put("expired", expiredToday).put("soon", soon).put("debt", debt).put("at", now);
+            Widget.save(c, w);
+        } catch (Exception ignored) { }
+
         // ملخص الصبح: مرة باليوم بعد الساعة 9
         Calendar cal = Calendar.getInstance();
         String today = cal.get(Calendar.YEAR) + "-" + cal.get(Calendar.DAY_OF_YEAR);
