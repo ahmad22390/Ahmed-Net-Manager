@@ -2259,6 +2259,18 @@ const Reboot = (() => {
 const Devices = (() => {
   const { esc, icon, actions, field, form } = UI;
   const TABS = { ping: 'Ping', switch: 'Switch', link: 'Link', sector: 'Sector' };
+  // النانوات اللي باسوردها غلط: قائمة وحدة حتى تنصلح مرة وحدة
+  let badOpen = false;
+  function badPwBox(can) {
+    const bad = Store.data.subs.filter(s => { const n = Store.nano(s); return n && !n.ok && /باسورد/.test(n.error || ''); });
+    if (!bad.length) return '';
+    return `<div class="card" style="border-color:var(--bad,#e5484d)"><div class="row tap" role="button" tabindex="0" data-act="badPwToggle">
+        <b class="grow">🔒 ${bad.length} نانو باسوردها غلط</b><span class="sub">${badOpen ? 'إخفاء' : 'عرض'}</span></div>
+      ${badOpen ? `<p class="sub">القارئ جرب كل الباسوردات اللي بـ «🔑 باسوردات الأجهزة» وما زبط ويا هذني. أضف باسوردهم للقائمة (بفاصلة)، أو صفّر باسورد النانو.</p>
+        <div class="list">${bad.map(s => `<div class="row tap" role="button" tabindex="0" data-act="open" data-id="${s.id}"><span class="grow"><b>${UI.esc(s.name)}</b>
+          <div class="sub" dir="ltr">${UI.esc(s.nanoIp || s.ip || '')}</div></span>${s.nanoIp || s.ip ? `<a class="btn" href="http://${UI.esc(s.nanoIp || s.ip)}" target="_blank" rel="noopener">فتح</a>` : ''}</div>`).join('')}</div>
+        ${can && Cloud.seesSecrets() ? '<button class="primary" data-act="devCreds" style="width:100%;margin-top:8px">🔑 أضف باسورد للقائمة</button>' : ''}` : ''}</div>`;
+  }
   const BRANDS = [['auto', 'تلقائي'], ['ubnt', 'Ubiquiti (UBNT)'], ['mikrotik', 'MikroTik']];
   const STATS = [['rx', 'Rx'], ['tx', 'Tx'], ['lanSpeed', 'Ethernet'], ['noise', 'Noise'], ['uptime', 'Uptime'], ['signal', 'Signal']];
   const NUMS = [['ports', 'عدد المنافذ'], ['clients', 'Clients'], ['ccq', 'CCQ %'], ['signal', 'Signal (dBm)'], ['noise', 'Noise (dBm)'], ['rx', 'Rx (Mbps)'], ['tx', 'Tx (Mbps)'], ['lanSpeed', 'Ethernet (Mbps)']];
@@ -2362,6 +2374,7 @@ const Devices = (() => {
       html: `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-act="devTab" data-id="${k}">${t}</button>`).join('')}</div>
         ${window.PhoneReader ? PhoneReader.bar() : ''}
         ${list.length ? `<input class="dv-q" id="dvq" type="search" value="${esc(find)}" placeholder="ابحث عن جهاز أو مشترك" aria-label="ابحث عن جهاز أو مشترك">` : ''}
+        ${badPwBox(can)}
         ${list.map(d => card(d, can)).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
         <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
         ${can && Cloud.seesSecrets() ? `<button data-act="devCreds" style="width:100%;margin-top:8px">🔑 باسوردات الأجهزة</button>` : ''}
@@ -2401,6 +2414,7 @@ const Devices = (() => {
 
   Object.assign(actions, {
     devTab: k => { tab = k; App.render(); },
+    badPwToggle: () => { badOpen = !badOpen; App.render(); },
     devCreds: () => {
       const c = Store.data.devCreds || {};
       form('باسوردات الأجهزة', `<div class="note">القارئ ياخذها من هنا مباشرة، ما تحتاج تفتح Termux. إذا أكثر من باسورد افصلها بفاصلة، مثل: <b dir="ltr">pass1,pass2</b> ويجربها بالترتيب.</div>
@@ -3216,7 +3230,7 @@ const Finance = (() => {
       const got = sum(pays.filter(p => p.userId === u.id)), out = sum(exps.filter(e => e.userId === u.id));
       return { u, got, out, hold: got - out };
     }).filter(x => x.got || x.out);
-    const debtors = subs.filter(s => s.debt > 0).sort((a, b) => b.debt - a.debt).slice(0, 10);
+    const debtors = subs.filter(s => s.debt > 0).sort((a, b) => b.debt - a.debt);
 
     return {
       title: 'المالية',
@@ -3247,10 +3261,14 @@ const Finance = (() => {
             ${can ? `<button class="danger" data-act="delExpense" data-id="${e.id}" aria-label="حذف">حذف</button>` : ''}</div>`).join('')
           || `<div class="row sub">لا توجد مصاريف في هذه الفترة${can ? '. سجّل أول مصروف من زر «مصروف» في الأعلى' : ''}</div>`}</div>
 
-        <h2>أكبر المديونين</h2>
-        <div class="list">${debtors.map(s => `<div class="row tap" tabindex="0" role="button" data-act="open" data-id="${s.id}">
-            <span class="grow"><b>${esc(s.name)}</b><div class="sub" dir="auto">${esc(s.username || s.phone || '')}</div></span>
-            <b class="num bad">${Store.iqd(s.debt)}</b></div>`).join('') || '<div class="row sub">لا يوجد مديونون</div>'}</div>
+        <h2 id="debts">الديون (${debtors.length} مشترك · ${Store.iqd(owed)})</h2>
+        ${debtors.length && can ? `<div class="actions"><button class="primary" data-act="remindDebtors">${icon('send')} ذكّر الكل بالواتساب</button><button data-act="copyDebtors">نسخ قائمة الديون</button></div>` : ''}
+        <div class="list">${debtors.map(s => { const wa = UI.whatsapp(s.phone, Store.message('reminder', s));
+            const days = s.expiry ? Math.floor((s.expiry - Date.now()) / Logic.DAY) : null;
+            return `<div class="row"><span class="grow tap" tabindex="0" role="button" data-act="open" data-id="${s.id}"><b>${esc(s.name)}</b>
+            <div class="sub" dir="auto">${esc(s.phone || s.username || '')}${days == null ? '' : days < 0 ? ` · منتهي من ${-days} يوم` : ` · باقي ${days} يوم`}</div></span>
+            <b class="num bad">${Store.iqd(s.debt)}</b>
+            ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="تذكير ${esc(s.name)} بالواتساب">${icon('chat')}</a>` : ''}</div>`; }).join('') || '<div class="row sub">لا يوجد مديونون 🎉</div>'}</div>
 
         <div class="actions"><button data-act="copyFinance">نسخ التقرير كجدول</button>${App.canPrint ? `<button data-act="print">${icon('file')} تصدير PDF</button>` : ''}</div>`
     };
@@ -3258,6 +3276,19 @@ const Finance = (() => {
 
   Object.assign(actions, {
     finPeriod: k => { period = k; App.render(); },
+    remindDebtors: () => {
+      const list = Store.data.subs.filter(s => s.debt > 0 && s.phone);
+      if (!list.length) return UI.toast('ماكو مديونين عدهم رقم');
+      UI.confirmBox(`يرسل تذكير بالدين لـ ${list.length} مشترك عن طريق التنبيهات التلقائية. تكمل؟`, () => {
+        const now = Date.now();
+        list.forEach(s => { const a = Store.queue('reminder', s); if (a && Cloud.isActive()) a.sendNow = now; });
+        Store.save(); UI.toast(`انضافت ${list.length} رسالة لقائمة الإرسال`); App.render();
+      });
+    },
+    copyDebtors: () => {
+      const list = Store.data.subs.filter(s => s.debt > 0).sort((a, b) => b.debt - a.debt);
+      UI.copy(['الاسم\tالرقم\tالدين', ...list.map(s => `${s.name}\t${s.phone || ''}\t${s.debt}`), `المجموع\t\t${list.reduce((t, s) => t + s.debt, 0)}`].join('\n'));
+    },
     addExpense: () => {
       if (!Store.can('money')) return UI.toast('لا تملك صلاحية المالية');
       const t = new Date(), today = new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);

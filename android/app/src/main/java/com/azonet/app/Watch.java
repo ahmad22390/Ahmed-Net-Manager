@@ -21,8 +21,11 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -51,10 +54,11 @@ public class Watch extends JobService {
     static void schedule(Context c) {
         if (prefs(c).getString("refresh", "").isEmpty()) return;
         JobScheduler js = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
-        if (js.getPendingJob(JOB) != null) return;
+        JobInfo old = js.getPendingJob(JOB);
+        if (old != null && old.getIntervalMillis() == 15 * 60000L) return;
         js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, Watch.class))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
-            .setPeriodic(20 * 60000L).build());
+            .setPeriodic(15 * 60000L).build());
     }
 
     @Override public boolean onStartJob(JobParameters params) {
@@ -83,6 +87,57 @@ public class Watch extends JobService {
         return b.toString("UTF-8");
     }
 
+    /** يقرا مجموعة كاملة (subs, stations, devices …) */
+    static List<JSONObject> collection(String project, String tenant, String token, String name) throws Exception {
+        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"docs\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"collection\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + name + "\"}}}}}";
+        JSONArray res = new JSONArray(call("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/" + tenant + ":runQuery", "application/json", q, token));
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < res.length(); i++) {
+            JSONObject d = res.getJSONObject(i).optJSONObject("document");
+            if (d == null) continue;
+            JSONObject f = d.getJSONObject("fields");
+            if (f.has("deleted") && f.getJSONObject("deleted").optBoolean("booleanValue")) continue;
+            try { out.add(new JSONObject(f.getJSONObject("data").getString("stringValue"))); } catch (Exception ignored) { }
+        }
+        return out;
+    }
+
+    /** انقطاع: سكتر ما يوصل بقراءتين ورا بعض (السيرفر يقرا كل دقيقتين) → إشعار، ولما يرجع → إشعار. يرجع عدد الطافية */
+    static int outages(Context c, SharedPreferences p, String project, String tenant, String token, long now, PendingIntent open) {
+        try {
+            Map<String, String> names = new HashMap<>();
+            for (JSONObject d : collection(project, tenant, token, "devices")) names.put(d.optString("id"), d.optString("name", d.optString("ip")));
+            Set<String> wasDown = new HashSet<>(p.getStringSet("down", new HashSet<>())), down = new HashSet<>();
+            NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("net") == null)
+                nm.createNotificationChannel(new NotificationChannel("net", "انقطاع الأجهزة", NotificationManager.IMPORTANCE_HIGH));
+            for (JSONObject st : collection(project, tenant, token, "stations")) {
+                String id = st.optString("id");
+                if (!names.containsKey(id) || now - st.optLong("ts", 0) > 15 * 60000) continue; // قراءة قديمة: قارئ السيرفر واكف، ما نحكم
+                boolean off = !st.optBoolean("ok", true) && "ما يوصل".equals(st.optString("error"));
+                if (!off) {
+                    if (wasDown.contains(id)) { Notification.Builder b = build(c, "رجع يشتغل ✅", names.get(id), open); if (Build.VERSION.SDK_INT >= 26) b.setChannelId("net"); nm.notify(("up" + id).hashCode(), b.build()); }
+                    continue;
+                }
+                down.add(id);
+                long since = p.getLong("downSince_" + id, 0);
+                if (since == 0) { p.edit().putLong("downSince_" + id, now).apply(); since = now; }
+                if (!wasDown.contains(id) && now - since >= 9 * 60000) {
+                    Notification.Builder b = build(c, "⚠️ جهاز طافي", names.get(id) + " ما يوصل من " + Math.max(10, (now - since) / 60000) + " دقيقة", open);
+                    if (Build.VERSION.SDK_INT >= 26) b.setChannelId("net");
+                    nm.notify(("down" + id).hashCode(), b.build());
+                } else if (!wasDown.contains(id)) continue; // بعده ما صار 10 دقايق، ننتظر الفحص الجاي
+                wasDown.add(id);
+            }
+            SharedPreferences.Editor e = p.edit();
+            Set<String> keep = new HashSet<>();
+            for (String id : wasDown) if (down.contains(id)) keep.add(id);
+            for (String k : p.getAll().keySet()) if (k.startsWith("downSince_") && !down.contains(k.substring(10))) e.remove(k);
+            e.putStringSet("down", keep).apply();
+            return down.size();
+        } catch (Exception ignored) { return -1; }
+    }
+
     static void check(Context c) throws Exception {
         SharedPreferences p = prefs(c);
         String key = p.getString("key", ""), project = p.getString("project", ""), refresh = p.getString("refresh", ""), tenant = p.getString("tenant", "");
@@ -100,7 +155,7 @@ public class Watch extends JobService {
         notice(c, p, project, token, now);
         Set<String> sent = new HashSet<>(p.getStringSet("sent", new HashSet<>())), keep = new HashSet<>();
         List<String[]> fresh = new ArrayList<>(); // {النوع, الاسم, المفتاح}
-        int expiredToday = 0, soon = 0;
+        int expiredToday = 0, soon = 0; double debt = 0;
         Calendar mid = Calendar.getInstance(); mid.set(Calendar.HOUR_OF_DAY, 0); mid.set(Calendar.MINUTE, 0); mid.set(Calendar.SECOND, 0);
         long dayStart = mid.getTimeInMillis();
         for (int i = 0; i < res.length(); i++) {
@@ -119,6 +174,7 @@ public class Watch extends JobService {
             String type = left <= 0 ? (left > -2 * DAY ? "expired" : null) : left <= SOON ? "soon" : null;
             if (left <= 0 && exp >= dayStart) expiredToday++;
             if (left > 0 && left <= SOON) soon++;
+            if (s.optDouble("debt", 0) > 0) debt += s.optDouble("debt", 0);
             if (type == null) continue;
             String k = s.optString("id") + "|" + type + "|" + exp;
             keep.add(k);
@@ -134,6 +190,7 @@ public class Watch extends JobService {
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        int downNow = outages(c, p, project, tenant, token, now, open);
         for (String[] n : fresh) {
             boolean ex = n[0].equals("expired");
             nm.notify(n[2].hashCode(), build(c, ex ? "انتهى اشتراك" : "مشترك قرب انتهاء اشتراكه", n[1] + (n[3].isEmpty() ? "" : " — " + n[3]), open)
@@ -146,9 +203,10 @@ public class Watch extends JobService {
         Calendar cal = Calendar.getInstance();
         String today = cal.get(Calendar.YEAR) + "-" + cal.get(Calendar.DAY_OF_YEAR);
         if (cal.get(Calendar.HOUR_OF_DAY) >= 9 && !today.equals(p.getString("summary", ""))) {
-            if (expiredToday + soon > 0)
-                nm.notify(2, build(c, "ملخص اليوم", (expiredToday > 0 ? expiredToday + " انتهوا اليوم" : "ماكو منتهي اليوم")
-                    + " · " + soon + " ينتهون خلال 3 أيام", open).build());
+            String text = (expiredToday > 0 ? expiredToday + " انتهوا اليوم" : "ماكو منتهي اليوم") + " · " + soon + " ينتهون خلال 3 أيام"
+                + (debt > 0 ? "\nالديون المستحقة: " + String.format(Locale.US, "%,d", Math.round(debt)) + " د.ع" : "")
+                + (downNow > 0 ? "\n⚠️ " + downNow + " جهاز طافي هسه" : downNow == 0 ? "\nكل الأجهزة شغالة ✅" : "");
+            nm.notify(2, build(c, "ملخص اليوم", text, open).build());
             p.edit().putString("summary", today).apply();
         }
         for (String[] n : fresh) keep.add(n[2]);
