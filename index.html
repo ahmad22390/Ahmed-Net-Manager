@@ -136,6 +136,14 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .hm-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .hm-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:max(10px,calc(12px*var(--fs)));background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn);font-weight:700}
 .hm-pill.ok{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.td{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px 12px 6px;margin-bottom:12px}
+.td-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.td-h b{font-size:max(12px,calc(16px*var(--fs)))}.td-h small{margin-inline-start:auto;color:var(--mute);font-size:max(10px,calc(12px*var(--fs)))}
+.td-bar{height:5px;border-radius:9px;background:var(--soft);overflow:hidden;margin-bottom:8px}.td-bar i{display:block;height:100%;background:var(--ok,#2b7d46);border-radius:9px}
+.td-g{font-size:max(10px,calc(12px*var(--fs)));color:var(--mute);font-weight:700;margin:8px 2px 2px;display:flex;justify-content:space-between}.td-g button{background:none;border:0;color:var(--accent);font:inherit;padding:0;cursor:pointer}
+.td-r{display:flex;align-items:center;gap:8px;padding:7px 2px;border-top:1px solid var(--line)}.td-r:first-of-type{border-top:0}
+.td-r .n{flex:1;min-width:0;background:none;border:0;padding:0;text-align:start;font:inherit;color:inherit;cursor:pointer}.td-r .n b{display:block;font-size:max(11px,calc(14px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.td-r .n small{color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)))}
+.td-r .mini-act{padding:6px 9px}.td-r .mini-act.alt{background:var(--soft);color:var(--fg)}.td-r.done{opacity:.45}.td-r.done .n b::after{content:" ✓"}
+.td-ok{text-align:center;padding:10px 4px 12px;color:var(--mute)}
 .hm-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:14px;margin-bottom:12px}
 .hm-main{display:flex;gap:10px;align-items:center}
 .hm-donut{position:relative;width:150px;flex:none}.hm-donut svg{width:100%;display:block;transform:rotate(-90deg)}
@@ -3227,7 +3235,7 @@ const More = (() => {
     return p ? { url: p.url, user: p.user, password: secrets.get(p.id), panel: p } : null;
   };
   const setSecret = (id, v) => secrets.set(id, v);
-  return { render, panelForm, showLog, send, connect, sasCfg, setSecret, goHome: () => (page = '') };
+  return { render, panelForm, showLog, send, connect, sasCfg, setSecret, goHome: () => (page = ''), inner: () => !!page };
 })();
 </script>
 <script>
@@ -3380,6 +3388,42 @@ const Home = (() => {
     }).join('');
     return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/>${arcs}</svg>`;
   }
+  // «شغل اليوم»: كل شي لازم ينسوّى اليوم بمكان واحد، وجنب كل شي زر يخلّصه
+  const DONE = 'isp-today', dayKey = () => new Date().toDateString();
+  const doneSet = () => { try { const o = JSON.parse(localStorage.getItem(DONE)); return new Set(o?.day === dayKey() ? o.ids : []); } catch { return new Set(); } };
+  const markDone = k => { const d = doneSet(); d.add(k); try { localStorage.setItem(DONE, JSON.stringify({ day: dayKey(), ids: [...d] })); } catch {} };
+  const MAX = 4;
+  let openAll = '';
+  function todayBox() {
+    const d = Store.data, now = Date.now(), DAY = Logic.DAY, done = doneSet(), canMoney = Store.can('money');
+    const left = s => s.expiry - now;
+    const exp = d.subs.filter(s => s.expiry && left(s) <= DAY && left(s) > -3 * DAY).sort((a, b) => a.expiry - b.expiry);
+    const debt = d.subs.filter(s => s.debt > 0 && !exp.includes(s)).sort((a, b) => b.debt - a.debt);
+    const st = id => window.PhoneReader ? PhoneReader.station(id) : (d.stations || []).find(x => x.id === id);
+    const down = d.devices.filter(x => { const v = st(x.id); return v && v.ok === false; });
+    const pending = d.alerts.filter(a => a.status === 'pending').length;
+    const when = s => { const m = left(s); if (m <= 0) { const h = Math.round(-m / 36e5); return h < 24 ? `انتهى قبل ${h || 1} ساعة` : `انتهى قبل ${Math.round(h / 24)} يوم`; } const h = Math.round(m / 36e5); return h ? `ينتهي بعد ${h} ساعة` : 'ينتهي هسه'; };
+    const row = (key, s, sub, btns) => `<div class="td-r ${done.has(key) ? 'done' : ''}"><button class="n" data-act="open" data-id="${s.id}"><b dir="auto">${esc(s.name)}</b><small>${sub}</small></button>${btns}</div>`;
+    const remind = (key, s) => s.phone ? `<button class="mini-act alt" data-act="todayRemind" data-id="${esc(key)}">💬 تذكير</button>` : '';
+    const list = (k, arr) => { const all = openAll === k; const top = arr.filter(x => !done.has(x.key)).concat(arr.filter(x => done.has(x.key))); return top.slice(0, all ? 60 : MAX).map(x => x.html).join(''); };
+    const more = (k, n, f) => n > MAX ? `<button data-act="todayMore" data-id="${k}">${openAll === k ? 'أقل' : `الكل (${n})`}</button>` : f ? `<button data-act="homeFilter" data-id="${f}">فتح</button>` : '';
+    const E = exp.map(s => { const key = 'e:' + s.id + ':' + s.expiry; return { key, html: row(key, s, when(s) + (s.debt > 0 ? ' · دين ' + Store.iqd(s.debt) : ''),
+      (canMoney ? `<button class="mini-act" data-act="renew" data-id="${s.id}">تجديد</button>` : '') + remind(key, s)) }; });
+    const D = debt.map(s => { const key = 'd:' + s.id; return { key, html: row(key, s, 'دين ' + Store.iqd(s.debt),
+      (canMoney ? `<button class="mini-act" data-act="pay" data-id="${s.id}">تسديد</button>` : '') + remind(key, s)) }; });
+    const total = E.length + D.length + down.length + (pending ? 1 : 0), finished = [...E, ...D].filter(x => done.has(x.key)).length;
+    const pct = total ? Math.round(finished / total * 100) : 100;
+    if (!total) return `<div class="td"><div class="td-h"><b>☀️ شغل اليوم</b></div><div class="td-ok">كلشي خالص اليوم 👌<br><small>ماكو منتهين ولا ديون ولا أجهزة طافية</small></div></div>`;
+    return `<div class="td"><div class="td-h"><b>☀️ شغل اليوم</b><small>${finished ? `خلصت ${finished} من ${total}` : `${total} شغلة`}</small></div>
+      <div class="td-bar"><i style="width:${pct}%"></i></div>
+      ${E.length ? `<div class="td-g"><span>⏰ منتهين أو ينتهون اليوم (${E.length})</span>${more('e', E.length, 'expired')}</div>${list('e', E)}` : ''}
+      ${D.length ? `<div class="td-g"><span>💰 مطلوب فلوس (${D.length})</span>${more('d', D.length, 'debt')}</div>${list('d', D)}` : ''}
+      ${down.length ? `<div class="td-g"><span>📡 أجهزة طافية (${down.length})</span><button data-act="nav" data-id="devices">فتح</button></div>${down.slice(0, MAX).map(x => `<div class="td-r"><button class="n" data-act="nav" data-id="devices"><b dir="auto">${esc(x.name)}</b><small>${esc(st(x.id)?.error || 'ما يوصل')} · ${esc(String(x.ip || '').split(':')[0])}</small></button><button class="mini-act alt" data-act="nav" data-id="devices">شوف</button></div>`).join('')}` : ''}
+      ${pending ? `<div class="td-g"><span>📨 رسائل بانتظار الإرسال (${pending})</span><button data-act="alerts">فتح</button></div>` : ''}
+    </div>`;
+  }
+  UI.actions.todayMore = k => { openAll = openAll === k ? '' : k; App.render(); };
+  UI.actions.todayRemind = key => { const id = key.split(':')[1]; markDone(key); UI.actions.remind(id); App.render(); };
   function render() {
     const d = Store.data, subs = d.subs, me = Store.user();
     const st = s => Logic.remaining(s.expiry).state;
@@ -3395,6 +3439,7 @@ const Home = (() => {
     const row = (k, label, n, ic, c) => `<button class="hm-row" style="--c:${c}" data-act="homeFilter" data-id="${k}"><i class="ic">${icon(ic)}</i><span>${label}</span><b>${n}</b>${icon('back')}</button>`;
     const tile = (k, label, n, ic, c, cls = '', hint = '') => `<button class="${cls}" style="--c:${c}" data-act="${k === 'finance' ? 'nav' : 'homeFilter'}" data-id="${k}"><span>${label}<b>${n}</b>${hint ? `<small>${hint}</small>` : ''}</span><i>${icon(ic)}</i></button>`;
     const stats = Stats.render().html;
+    const todo = Store.can('edit') || Store.can('money') ? todayBox() : '';
     return {
       title: '', top: '',
       html: `<div class="hm-head">${UI.waves}<div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b>
@@ -3424,6 +3469,7 @@ const Home = (() => {
           <button class="hm-card" data-act="homeFilter" data-id="debt"><small>${icon('wallet')} المدينون</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b><small>${debtors.length} مشترك</small></button>
           <button class="hm-card" data-act="nav" data-id="finance"><small>${icon('money')} تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b><small>اضغط للمالية</small></button>
         </div>`}
+        ${todo}
         ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}`
     };
   }
@@ -3501,6 +3547,15 @@ const App = (() => {
   };
 
   const open = k => { current = k; mark(k); render(); enter(); scrollTo(0, 0); };
+  // سحبة الرجوع بالتطبيق: تسد النافذة، بعدين ترجع للصفحة السابقة، بعدين للرئيسية، ومن الرئيسية تحتاج سحبتين حتى يطلع
+  let backAt = 0;
+  window.__azoBack = () => {
+    if (!$('#modal').hidden) { UI.close(); return true; }
+    if (current === 'more' && More.inner()) { More.goHome(); render(); scrollTo(0, 0); return true; }
+    if (current !== 'home') { UI.actions.nav('home'); return true; }
+    if (Date.now() - backAt < 2000) return false;
+    backAt = Date.now(); UI.toast('اسحب مرة ثانية حتى تطلع'); return true;
+  };
   applyColor();
   return { SIZES, sizeKey, render, open, canPrint, PALETTES, colorKey, applyColor };
 })();

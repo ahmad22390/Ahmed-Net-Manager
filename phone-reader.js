@@ -305,6 +305,6 @@ window.PhoneReader = (() => {
   }
 
   window.print = () => N.print();
-  window.__azoBack = () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
+  window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
   return { ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();
