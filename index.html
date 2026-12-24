@@ -78,6 +78,7 @@
 .lg-or{display:flex;align-items:center;gap:10px;color:#8a879c;font-size:max(10px,calc(13px*var(--fs)));margin:6px 0 2px}.lg-or::before,.lg-or::after{content:"";flex:1;height:1px;background:#ecebf3}
 .lg .lg-google{display:flex;align-items:center;justify-content:center;gap:12px;border:1.5px solid #e6e4f0!important;background:#fff!important;color:#1d1b2c!important;border-radius:99px!important;padding:13px;font-weight:700;box-shadow:none!important;font-size:max(10px,calc(15.5px*var(--fs)))}
 .lg-google svg{width:24px;height:24px}
+.note.offline{background:color-mix(in srgb,#e9a23b 14%,var(--card));border-color:color-mix(in srgb,#e9a23b 40%,transparent);color:var(--fg)}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :root{--fs:.92;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
@@ -924,7 +925,7 @@ const Store = (() => {
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
           ...(method === 'POST' && { body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) }) })
         });
-      } catch { throw new Error('تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'); }
+      } catch { throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false ? 'ماكو نت هسه. التجديد والإضافة على ساس يحتاجن نت، جرّب لمن يرجع' : 'تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'); }
       const j = await r.json().catch(() => null);
       if (!r.ok || !j) throw new Error(`ساس رفض الطلب (رمز ${r.status}). تأكد من اليوزر والباسورد والرابط`);
       return j;
@@ -1697,6 +1698,21 @@ const Cloud = (() => {
     return chain;
   }
   const changed = () => { if (!active || Store.data.demo) return; clearTimeout(debounce); debounce = setTimeout(sync, 600); };
+  // بدون نت: كلشي ينحفظ بالتليفون، ونحسب شكد تغيير ينتظر يترفع. أول ما يرجع النت يتزامن وحده
+  const NET_ERR = 'تعذر الاتصال بقاعدة البيانات. تأكد من الإنترنت';
+  const offline = () => !!session && (navigator.onLine === false || error === NET_ERR);
+  function pending() {
+    if (!active || !snap.size) return 0;
+    try { const cur = snapshot(Store.data); let n = 0; for (const [k, v] of cur) if (snap.get(k) !== H(v)) n++; for (const k of snap.keys()) if (!cur.has(k)) n++; return n; } catch { return 0; }
+  }
+  addEventListener('online', async () => {
+    if (!session) return;
+    if (!active) { await start(); App.render(); return; } // فتح التطبيق بدون نت: نكمل الدخول هسه
+    const n = pending(); await sync();
+    if (!error) UI.toast(n ? `✓ رجع النت، وانرفعت ${n} تغييرات` : '✓ رجع النت'); App.render();
+  });
+  addEventListener('offline', () => session && App.render());
+  setInterval(() => { if (session && !active && error === NET_ERR && navigator.onLine !== false) start().then(() => App.render()); }, 30000);
 
   function gate(msg = '') {
     return new Promise(resolve => {
@@ -1824,7 +1840,7 @@ const Cloud = (() => {
       await init();
     } catch (e) {
       if (e.message === 'AUTH') { await gate('انتهت الجلسة، سجّل الدخول من جديد'); return start(); }
-      error = e.message; UI.toast(e.message); App.render();
+      error = e.message; if (e.message !== NET_ERR) UI.toast(e.message); App.render();
     }
   }
   const fn = async () => { throw new Error('هذه الميزة تحتاج تشغيل الخادم المرفق'); };
@@ -1865,7 +1881,7 @@ const Cloud = (() => {
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
   return { newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
-    get error() { return error; }, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
+    get error() { return error; }, offline, pending, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
 <script>
@@ -3941,7 +3957,8 @@ const App = (() => {
     $('#view').innerHTML =
       (Store.data.demo ? '<div class="note">البيانات الحالية أمثلة. للبدء ببياناتك: المزيد ← الإعدادات ← مسح.</div>' : '') +
       Plan.banner() +
-      (Cloud.error ? `<div class="note bad">${UI.esc(Cloud.error)}. سيُعاد الحفظ تلقائياً.</div>` : '') +
+      (Cloud.offline() ? (n => `<div class="note offline">📴 <b>ماكو نت هسه.</b> اشتغل عادي، كلشي تسجّله ينحفظ بالتليفون${n ? ` (<b>${n}</b> تغيير بالانتظار)` : ''} ويترفع وحده أول ما يرجع النت.</div>`)(Cloud.pending())
+        : Cloud.error ? `<div class="note bad">${UI.esc(Cloud.error)}. سيُعاد الحفظ تلقائياً.</div>` : '') +
       (Store.saveFailed ? '<div class="note bad">المتصفح يمنع الحفظ. خذ نسخة احتياطية قبل الإغلاق.</div>' : '') + view.html;
     $('#nav').innerHTML = Object.entries(screens).map(([k, [t]]) =>
       `<button class="${k === current ? 'on' : ''}" data-act="nav" data-id="${k}">${icon(k)}${t}</button>`).join('');

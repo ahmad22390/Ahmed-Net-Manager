@@ -1,6 +1,6 @@
 // يحفظ نسخة من التطبيق حتى يفتح بدون إنترنت، ويجيب الأحدث دائماً عند توفر الإنترنت
-const CACHE = 'azonet-v25';
-const SHELL = ['./', './index.html', './phone-reader.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo.png'];
+const CACHE = 'azonet-v26';
+const SHELL = ['./', './index.html', './phone-reader.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo.png', './brand/azonet-square.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
