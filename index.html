@@ -57,6 +57,24 @@
 .lv-debt{width:100%;display:flex;align-items:center;gap:12px;padding:16px;margin-bottom:12px;border-radius:24px!important;color:#fff;text-align:start;background:linear-gradient(120deg,#e8605f,#f08f86);box-shadow:0 8px 18px rgba(232,96,95,.25)}
 .lv-debt i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.22);flex:none}.lv-debt i .i{width:22px;height:22px}
 .lv-debt small{display:block;opacity:.9;font-size:max(10px,calc(13px*var(--fs)))}.lv-debt b{font-size:max(10px,calc(17px*var(--fs)))}
+/* شاشة الدخول */
+.sheet.lg-sheet{padding:0;background:#fff!important;min-height:100vh}.lg{min-height:100vh;background:#fff;display:flex;flex-direction:column}.lg-card{flex:1}.sheet.lg-sheet>.head{display:none}
+.lg-top{text-align:center;color:#fff;padding:calc(34px + env(safe-area-inset-top,0px)) 20px 64px;background:linear-gradient(165deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#d946ef))}
+.lg-logo{width:118px;height:118px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.28)}
+.lg-logo img{width:72px;height:72px;border-radius:18px;box-shadow:0 8px 20px rgba(0,0,0,.18)}
+.lg-top h1{margin:0;font-size:max(10px,calc(28px*var(--fs)))}.lg-top p{margin:6px 0 0;opacity:.88}
+.lg-card{position:relative;margin-top:-34px;background:#fff;border-radius:34px 34px 0 0;padding:30px 20px calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.lg-in{display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--accent) 5%,#f7f7fb);border-radius:18px;padding:4px 16px;margin:0;color:var(--accent)}
+.lg-in>.i{width:22px;height:22px;flex:none}
+.lg-in input{flex:1;min-width:0;border:0!important;background:none!important;box-shadow:none!important;padding:14px 0!important;font-size:max(10px,calc(16px*var(--fs)));color:#1d1b2c;outline:none}
+.lg-in input::placeholder{color:#8a879c;text-align:right}
+.lg .lg-eye{border:0!important;background:none!important;box-shadow:none!important;border-radius:50%!important;padding:6px;color:var(--accent);opacity:.7;min-height:0}.lg-eye.on{opacity:1}.lg-eye .i{width:22px;height:22px}
+.lg-row{display:flex;justify-content:flex-end;margin-top:-2px}
+.lg .lg-link{border:0!important;background:none!important;box-shadow:none!important;color:#6f6c86;padding:2px 4px;font-size:max(10px,calc(13.5px*var(--fs)));min-height:0}
+.lg-err{margin:0;min-height:1.2em;text-align:center}
+.lg .lg-go{border:0!important;border-radius:99px!important;padding:16px;color:#fff;font-weight:700;font-size:max(10px,calc(17px*var(--fs)));background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#ec4899))!important;box-shadow:0 12px 26px color-mix(in srgb,var(--accent) 30%,transparent)}
+.lg-swap{text-align:center;margin:8px 0 0;color:#6f6c86}.lg .lg-swap button{border:0!important;background:none!important;box-shadow:none!important;color:var(--accent);font-weight:700;padding:2px 4px;min-height:0}
+.lg-credit{text-align:center;color:#a3a0b5;font-size:max(10px,calc(11.5px*var(--fs)));margin:14px 0 0}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :root{--fs:.92;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
@@ -1633,11 +1651,23 @@ const Cloud = (() => {
       UI.lock(true);
       let signup = false;
       const draw = () => {
-        UI.modal('', `<div style="text-align:center;margin:4px 0 18px"><img src="logo.png" alt="AzoNet أزو نت" style="width:min(260px,70%);height:auto"></div><form novalidate>${UI.field('email', 'البريد الإلكتروني', cfg.last || '', 'email', 'dir="ltr" autocomplete="username"')}
-          ${UI.field('password', 'الباسورد', '', 'password', `dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"`)}
-          ${signup ? UI.field('password2', 'أعد الباسورد', '', 'password', 'dir="ltr" autocomplete="new-password"') + '<p class="sub">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : ''}
-          <p class="bad" id="err">${UI.esc(msg)}</p><button class="primary wide">${signup ? 'إنشاء الحساب' : 'دخول'}</button>
-          <button type="button" class="wide" id="swap">${signup ? 'عندي حساب، تسجيل دخول' : 'ما عندي حساب، حساب جديد'}</button>${signup ? '' : '<button type="button" class="wide" id="forgot">نسيت الباسورد</button>'}</form>`, `<h2>${signup ? 'حساب جديد' : 'تسجيل الدخول'}</h2>`);
+        const ic = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+        const MAIL = 'M3 6h18v12H3zM3 7l9 6 9-6', LOCK = 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 15v2', EYE = 'M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z';
+        const inp = (name, ph, type, extra, icon, eye) => `<label class="lg-in">${ic(icon)}<input name="${name}" type="${type}" placeholder="${ph}" ${extra}>${eye ? `<button type="button" class="lg-eye" aria-label="إظهار الباسورد">${ic(EYE)}</button>` : ''}</label>`;
+        UI.modal('', `<div class="lg">
+          <div class="lg-top"><div class="lg-logo"><img src="brand/azonet-square.png" alt=""></div>
+            <h1>${signup ? 'حساب جديد' : 'تسجيل دخول'}</h1><p>${signup ? 'سوّي حسابك على أزو نت ببلاش' : 'تسجيل الدخول إلى حساب أزو نت'}</p></div>
+          <form class="lg-card" novalidate>
+            ${inp('email', 'البريد الإلكتروني', 'email', `dir="ltr" autocomplete="username" value="${UI.esc(cfg.last || '')}"`, MAIL)}
+            ${inp('password', 'كلمة المرور', 'password', `dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}"`, LOCK, true)}
+            ${signup ? inp('password2', 'أعد كلمة المرور', 'password', 'dir="ltr" autocomplete="new-password"', LOCK, true) + '<p class="sub" style="margin:0 4px 6px">حساب جديد = بيانات جديدة فارغة خاصة بيك، تضيف بيها لوحتك ومشتركينك.</p>' : `<div class="lg-row"><button type="button" class="lg-link" id="forgot">نسيت كلمة المرور؟</button></div>`}
+            <p class="bad lg-err" id="err">${UI.esc(msg)}</p>
+            <button class="lg-go">${signup ? 'إنشاء الحساب' : 'تسجيل دخول'}</button>
+            <p class="lg-swap">${signup ? 'عندك حساب؟' : 'لاتمتلك حساب؟'} <button type="button" id="swap">${signup ? 'تسجيل دخول' : 'انشاء حساب'}</button></p>
+            <p class="lg-credit">أزو نت AzoNet · تطوير احمد داود</p>
+          </form></div>`, ' ');
+        UI.$('#modal .sheet').classList.add('lg-sheet');
+        document.querySelectorAll('#modal .lg-eye').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); });
         UI.$('#swap').onclick = () => { signup = !signup; msg = ''; draw(); };
         if (!signup) UI.$('#forgot').onclick = async e => {
           const b = e.currentTarget, say = t => { const p = UI.$('#err'); if (p) p.textContent = t; }, email = UI.$('#modal [name=email]').value.trim();
