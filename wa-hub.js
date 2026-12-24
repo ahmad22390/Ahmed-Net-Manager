@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
 const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
-const VERSION = 'hub-1.1';
+const VERSION = 'hub-1.2';
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
 const AUTH_DIR = path.join(__dirname, 'auth');
 const MAX = +process.env.WA_HUB_MAX || 8; // حد الجلسات حتى ما تخلص ذاكرة السيرفر
@@ -101,12 +101,14 @@ function statusText(s) {
 
 // ---------- وكيل واحد ----------
 class Agent {
-  constructor({ uid, email }) {
-    Object.assign(this, { uid, email, tp: 'tenants/' + uid, stopped: false });
+  // botOnly: رقم صاحب التطبيق. رسائله يرسلها قارئ النانو، وهنا جهاز مرتبط ثاني على نفس الرقم بس حتى يرد على المشتركين
+  constructor({ uid, email, botOnly = false }) {
+    Object.assign(this, { uid, email, botOnly, tp: 'tenants/' + uid, stopped: false });
     this.status = { tg: { state: 'off' }, wa: { state: 'off' }, net: null, queue: 0 };
     this.waPhone = ''; this.wa = null; this.ready = false; this.gen = 0; this.subs = new Map(); this.subsAt = 0;
     this.dir = path.join(AUTH_DIR, uid.replace(/[^\w-]/g, '_'));
-    this.name = email || uid.slice(0, 6);
+    this.name = (email || uid.slice(0, 6)) + (botOnly ? ' (رد تلقائي)' : '');
+    if (botOnly) this.dir += '-bot';
   }
   log(...a) { log('[' + this.name + ']', ...a); }
   token() { return adminToken(); }
@@ -150,7 +152,7 @@ class Agent {
     return this.subs.get(id);
   }
   // حالة الواتساب تطلع بصفحة «التنبيهات التلقائية» عند الوكيل
-  async push() { try { await this.writeDoc('meta', 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue }); } catch {} }
+  async push() { try { await this.writeDoc('meta', this.botOnly ? 'bot' : 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue }); } catch {} }
   set(k, v) { this.status[k] = v; clearTimeout(this.st); this.st = setTimeout(() => this.push(), 500); }
 
   // ---------- واتساب ----------
@@ -228,7 +230,7 @@ class Agent {
   applyPhone(settings) {
     this.settings = settings;
     const ph = String(settings.waPhone || '').trim();
-    const ok = waNumber(ph) && (settings.channels?.wa !== false);
+    const ok = waNumber(ph) && (this.botOnly ? !!settings.waBot : settings.channels?.wa !== false);
     if (!ok) { if (this.waPhone) { this.waPhone = ''; this.waStop(false); this.set('wa', { state: 'off' }); } return; }
     if (ph === this.waPhone) return;
     const first = !this.waPhone; this.waPhone = ph;
@@ -262,6 +264,7 @@ class Agent {
           if (r.collection === 'settings' && r.id === 'main') { settings = r.data; this.applyPhone(settings); }
           if (r.collection === 'alerts') { if (!r.deleted && r.data.status === 'pending' && fresh(r.data)) pend.set(r.id, r.data); else pend.delete(r.id); }
         }
+        if (this.botOnly) { if (Date.now() - beat > 60000) { beat = Date.now(); this.push(); } await sleep(30000); continue; }
         if (settings.waLogout && settings.waLogout > (logoutDone || startedAt)) {
           logoutDone = settings.waLogout; this.log('فصل الحساب من التطبيق');
           if (this.ready) { try { await this.wa.logout(); } catch {} } else { this.waStop(true); if (this.waPhone) this.waStart(); }
@@ -299,8 +302,9 @@ async function refreshList() {
   if (!await checkVerified()) return;
   const want = new Map(), why = [];
   for (const a of await listAccounts()) {
-    if (a.uid === admin.uid || want.size >= MAX) continue;
+    if (want.size >= MAX) continue;
     const st = await settingsOf(a.uid).catch(e => ({ _why: e.message }));
+    if (a.uid === admin.uid) { if (st && !st._why && st.waBot && waNumber(st.waPhone)) want.set(a.uid, { ...a, botOnly: true }); continue; }
     if (st && !st._why && waNumber(st.waPhone) && st.channels?.wa !== false) want.set(a.uid, a);
     else why.push((a.email || a.uid.slice(0, 6)) + ': ' + (st?._why || (!waNumber(st?.waPhone) ? 'ما كتب رقم واتساب' : 'مطفّي الواتساب')));
   }
