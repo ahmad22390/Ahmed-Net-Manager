@@ -9,48 +9,67 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
 <style>
-/* ---------- كلاسيكي: بسيط ومرتب، بدون أيقونات كبار ولا تدرجات ---------- */
-[data-look="classic"]{--bg:#f3f4f6;--card:#fff;--soft:#f1f3f5;--line:#e2e5e9;--fg:#1f2937;--mute:#6b7280}
+/* ---------- كلاسيكي: احترافي، هادئ، بدون أيقونات كبار ولا تدرجات ---------- */
+[data-look="classic"]{--bg:#f6f7f9;--card:#fff;--soft:#f1f3f6;--line:#e6e8ec;--fg:#111827;--mute:#6b7280;--ok:#1f9d61;--bad:#d64545;--warn:#d9831a}
 [data-look="classic"] body{background:var(--bg);font-size:calc(14px*var(--fs))}
-[data-look="classic"] #top{background:var(--accent);color:#fff;margin-bottom:10px;border-radius:0}
-[data-look="classic"] #top h1{font-size:max(10px,calc(17px*var(--fs)))}
-[data-look="classic"] #top button,[data-look="classic"] #top .btn,[data-look="classic"] #top .seg{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
-[data-look="classic"] #top .seg button{background:none;color:#fff}[data-look="classic"] #top .seg button.on,[data-look="classic"] #top button.on{background:#fff;color:var(--accent)}
-[data-look="classic"] .card,[data-look="classic"] .list,[data-look="classic"] .dv,[data-look="classic"] .sc,[data-look="classic"] .pf-card,[data-look="classic"] .hm-card,[data-look="classic"] .td{border-radius:10px;box-shadow:none;border:1px solid var(--line);background:var(--card)}
-[data-look="classic"] .row{padding-block:9px}
-[data-look="classic"] .ico{width:30px;height:30px;border-radius:8px}[data-look="classic"] .ico .i{width:16px;height:16px}
-[data-look="classic"] button,[data-look="classic"] .btn{border-radius:8px}
+[data-look="classic"] #top{background:var(--card);color:var(--fg);border-bottom:1px solid var(--line);margin-bottom:12px;border-radius:0;box-shadow:none}
+[data-look="classic"] #top h1{font-size:max(10px,calc(18px*var(--fs)));font-weight:700}
+[data-look="classic"] #top button,[data-look="classic"] #top .btn,[data-look="classic"] #top .seg{background:var(--soft);border-color:transparent;color:var(--fg)}
+[data-look="classic"] #top .seg button{background:none;color:var(--fg)}[data-look="classic"] #top .seg button.on,[data-look="classic"] #top button.on{background:var(--accent);color:#fff}
+[data-look="classic"] .card,[data-look="classic"] .list,[data-look="classic"] .dv,[data-look="classic"] .sc,[data-look="classic"] .pf-card,[data-look="classic"] .hm-card,[data-look="classic"] .td{border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);border:1px solid var(--line);background:var(--card)}
+[data-look="classic"] .row{padding-block:10px}
+[data-look="classic"] .ico{width:30px;height:30px;border-radius:9px}[data-look="classic"] .ico .i{width:16px;height:16px}
+[data-look="classic"] button,[data-look="classic"] .btn{border-radius:10px}
 [data-look="classic"] button.primary,[data-look="classic"] .pf-main{background:var(--accent);border-color:var(--accent);box-shadow:none}
-[data-look="classic"] .chips button{border-radius:8px}[data-look="classic"] .chips button.on,[data-look="classic"] .seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-[data-look="classic"] .note{border-radius:8px}
-[data-look="classic"] #nav{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;background:#fff;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
-[data-look="classic"] #nav button{border-radius:0;font-size:max(10px,calc(11.5px*var(--fs)));padding:4px 0;gap:1px}
-[data-look="classic"] #nav button .i{width:19px;height:19px}
-[data-look="classic"] #nav button.on{background:none;color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
-[data-look="classic"] .fab{border-radius:10px;box-shadow:0 2px 8px #0002}
-[data-look="classic"] .pf-hero{background:var(--accent);border-radius:10px}
+[data-look="classic"] .chips button{border-radius:99px}[data-look="classic"] .chips button.on,[data-look="classic"] .seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+[data-look="classic"] .note{border-radius:12px}
+[data-look="classic"] #nav{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;background:var(--card);padding:5px 4px calc(5px + env(safe-area-inset-bottom,0px))}
+[data-look="classic"] #nav button{border-radius:10px;font-size:max(10px,calc(11px*var(--fs)));padding:5px 0;gap:2px}
+[data-look="classic"] #nav button .i{width:20px;height:20px}
+[data-look="classic"] #nav button.on{background:none;color:var(--accent);font-weight:700}
+[data-look="classic"] .fab{border-radius:12px;box-shadow:0 4px 14px rgba(16,24,40,.12)}
+[data-look="classic"] .pf-hero,[data-look="classic"] .hero{background:var(--accent);border-radius:16px;box-shadow:none}
 [data-look="classic"] .waves{display:none}
-[data-look="classic"] .sc{padding:8px 10px;margin-bottom:6px;gap:10px;border-radius:10px}
+[data-look="classic"] .sc{padding:9px 11px;margin-bottom:8px;gap:10px}
 [data-look="classic"] .sc-ring{width:44px;height:44px}[data-look="classic"] .sc-ring svg{filter:none}[data-look="classic"] .sc-ring circle{stroke-width:4}
 [data-look="classic"] .sc-ring b{font-size:max(10px,calc(14px*var(--fs)))}[data-look="classic"] .sc-ring b.x{font-size:max(10px,calc(10px*var(--fs)))}
 [data-look="classic"] .sc-top b{font-size:max(10px,calc(14.5px*var(--fs)))}[data-look="classic"] .sc .chip{padding:1px 7px}
 [data-look="classic"] .sc-info{padding-top:6px;margin-top:6px;font-size:max(10px,calc(12.5px*var(--fs)))}
-[data-look="classic"] .hero{background:var(--accent);border-radius:10px;box-shadow:none}
-.cl-head{display:flex;align-items:center;gap:8px;background:var(--accent);color:#fff;margin:0 -16px 10px;padding:12px 16px}
-.cl-head .grow{min-width:0}.cl-head b{display:block;font-size:max(10px,calc(17px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cl-head small{display:block;opacity:.85;font-size:max(10px,calc(12px*var(--fs)))}
-.cl-head .square{background:rgba(255,255,255,.14);border:0;color:#fff;width:36px;height:36px;border-radius:8px}.cl-head .square .i{width:18px;height:18px}
-.cl-box{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
-.cl-grid{display:grid;grid-template-columns:repeat(3,1fr)}
-[data-look="classic"] .cl-cell,[data-look="classic"] .cl-money button,[data-look="classic"] .cl-quick{display:block;width:100%;min-height:0;box-shadow:none;border-radius:0;margin:0}
-.cl-cell{border:0;border-radius:0;background:none;text-align:start;padding:9px 12px;border-bottom:1px solid var(--line);border-inline-start:1px solid var(--line);border-top:3px solid var(--c)}
-.cl-cell:nth-child(3n+1){border-inline-start:0}
-.cl-cell small{display:block;color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)))}.cl-cell b{font-size:max(10px,calc(20px*var(--fs)));font-variant-numeric:tabular-nums;color:var(--fg)}
-.cl-money{display:grid;grid-template-columns:1fr 1fr}
-.cl-money button{border:0;background:none;text-align:start;padding:10px 12px;border-bottom:1px solid var(--line)}.cl-money button+button{border-inline-start:1px solid var(--line)}
-.cl-money small{display:block;color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)));white-space:nowrap}.cl-money b{display:block;font-size:max(10px,calc(16px*var(--fs)));font-variant-numeric:tabular-nums;white-space:nowrap}
-.cl-quick{border:0;background:var(--soft);padding:11px 12px;text-align:start;font-weight:700;color:var(--accent)}
-.cl-quick small{font-weight:400;color:var(--mute);margin-inline-start:6px}
+[data-look="classic"] .pr-lrow{border-radius:0;border:0;border-top:1px solid var(--line)}[data-look="classic"] .pr-lrow:first-child{border-top:0}
+[data-look="classic"] .pr-hero-row button,[data-look="classic"] .pr-kpi{display:block;text-align:start}
+[data-look="classic"] .pr-top button,[data-look="classic"] .pr-card,[data-look="classic"] .pr-leg,[data-look="classic"] .pr-lrow,[data-look="classic"] .pr-hero button,[data-look="classic"] .pr-live{box-shadow:none;min-height:0;margin:0}
+.pr-top{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
+.pr-top .grow{min-width:0;line-height:1.3}.pr-top small{display:block;color:var(--mute);font-size:max(10px,calc(12px*var(--fs)))}
+.pr-top b{display:block;font-size:max(10px,calc(18px*var(--fs)));font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr-av{width:42px;height:42px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,#fff);font-size:max(10px,calc(15px*var(--fs)))}
+.pr-ic{width:38px;height:38px;padding:0;display:grid;place-items:center;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:12px;flex:none}.pr-ic .i{width:18px;height:18px}
+.pr-status{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:max(10px,calc(12px*var(--fs)));margin:0 0 12px}
+.pr-status i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mute);margin-inline-end:6px;vertical-align:middle}.pr-status i.ok{background:var(--ok)}
+.pr-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.pr-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.pr-sum small{display:block;color:var(--mute);font-size:max(10px,calc(12.5px*var(--fs)))}
+.pr-big{display:block;font-size:max(10px,calc(34px*var(--fs)));line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.pr-live{border:0;background:color-mix(in srgb,var(--ok) 10%,#fff);color:var(--ok);border-radius:99px;padding:6px 12px;font-size:max(10px,calc(12.5px*var(--fs)));display:flex;align-items:center;gap:6px}
+.pr-live i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
+.pr-bar{display:flex;gap:3px;height:8px;margin:14px 0 10px}.pr-bar i{border-radius:99px;min-width:0}.pr-bar i[style*="flex:0"]{display:none}
+.pr-legs{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.pr-leg{display:flex;align-items:center;gap:8px;border:0;background:none;padding:6px 2px;border-radius:8px;font-size:max(10px,calc(13px*var(--fs)));color:var(--fg)}
+.pr-leg i{width:8px;height:8px;border-radius:50%;flex:none}.pr-leg span{flex:1;text-align:start;color:var(--mute)}.pr-leg b{font-variant-numeric:tabular-nums}
+.pr-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pr-kpi{text-align:start;width:100%;display:block}.pr-kpi small{display:block;color:var(--mute);font-size:max(10px,calc(12px*var(--fs)))}
+.pr-kpi b{display:block;font-size:max(10px,calc(18px*var(--fs)));font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0;white-space:nowrap}.pr-kpi span{color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)))}
+.pr-cta{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:color-mix(in srgb,var(--accent) 6%,#fff);color:var(--accent);font-weight:700;border-radius:14px;margin-bottom:12px}
+.pr-cta .i{width:17px;height:17px}
+.pr-hero{background:var(--accent);color:#fff;border-radius:18px;padding:16px;margin:4px 0 12px}
+.pr-hero>small{opacity:.8;font-size:max(10px,calc(12.5px*var(--fs)))}.pr-hero>b{display:block;font-size:max(10px,calc(32px*var(--fs)));font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;margin-bottom:12px}
+.pr-hero-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pr-hero-row button{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:12px;padding:8px 10px;text-align:start}
+.pr-hero-row small{display:block;opacity:.8;font-size:max(10px,calc(11px*var(--fs)))}.pr-hero-row b{font-variant-numeric:tabular-nums;font-size:max(10px,calc(15px*var(--fs)));white-space:nowrap}
+.pr-hero-cta{width:100%;margin-top:10px;border:0;background:#fff;color:var(--accent);font-weight:700;border-radius:12px;padding:11px;display:flex;justify-content:center;gap:8px;align-items:center}.pr-hero-cta .i{width:17px;height:17px}
+.pr-list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px}
+.pr-lrow{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:0;background:none;padding:12px 14px;border-top:1px solid var(--line);color:var(--fg);text-align:start}.pr-lrow:first-child{border-top:0}
+.pr-lrow i{width:9px;height:9px;border-radius:50%;flex:none}.pr-lrow small{display:block;color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)))}
+.pr-lrow b{font-variant-numeric:tabular-nums;font-size:max(10px,calc(16px*var(--fs)))}.pr-lrow>svg.i:last-child{transform:scaleX(-1);width:15px;height:15px;color:var(--mute)}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :root{--fs:.92;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
@@ -3549,20 +3568,32 @@ const Home = (() => {
     const stats = Stats.render().html;
     const todo = Store.can('edit') || Store.can('money') ? todayBox() : '';
     if (d.theme === 'classic') {
-      const cell = (k, label, n, c) => `<button class="cl-cell" style="--c:${c}" data-act="homeFilter" data-id="${k}"><small>${label}</small><b>${n}</b></button>`;
-      return { title: '', top: '', html: `
-        <div class="cl-head"><div class="grow"><b dir="auto">${esc(me?.name || me?.login || '')}</b>
-          <small>${greet()} · ${d.panels.length ? (last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة') : ''}${Cloud.isActive() ? ' · ☁ متصل' : ''}</small></div>
-          <button class="square" data-act="voice" aria-label="أوامر بالصوت">${icon('mic')}</button>
-          ${Store.can('sync') && d.panels.length ? `<button class="square" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
-          <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button></div>
-        <div class="cl-box">
-          <div class="cl-grid">${cell('all', 'كل المشتركين', subs.length, 'var(--accent)')}${cell('active', 'فعّال', active, '#2b7d46')}${cell('online', 'متصل هسه', online, '#1f74ad')}
-            ${cell('idle', 'غير متصل', idle, '#6b7280')}${cell('soon', 'قريب ينتهي', soon, '#b0590f')}${cell('expired', 'منتهي', expired, '#bd4040')}</div>
-          <div class="cl-money"><button data-act="nav" data-id="finance"><small>تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b></button>
-            <button data-act="homeFilter" data-id="debt"><small>الديون · ${debtors.length} مشترك</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b></button></div>
-          ${Store.can('money') ? `<button class="cl-quick" data-act="quickAct">⚡ تفعيل سريع <small>ابحث عن المشترك وجدد اشتراكه</small></button>` : ''}
+      const v = 'a', soonN = soon, actN = Math.max(0, active - soon), tot = Math.max(1, subs.length);
+      const initials = esc(String(me?.name || me?.login || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(''));
+      const syncTxt = d.panels.length ? (last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة') : '';
+      const top = `<div class="pr-top"><span class="pr-av">${initials}</span><div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b></div>
+          <button class="pr-ic" data-act="voice" aria-label="أوامر بالصوت">${icon('mic')}</button>
+          ${Store.can('sync') && d.panels.length ? `<button class="pr-ic" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
+          <button class="pr-ic" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button></div>
+        ${syncTxt || Cloud.isActive() ? `<div class="pr-status">${syncTxt ? `<span><i class="${last && Date.now() - last < 3600000 ? 'ok' : ''}"></i>${syncTxt}</span>` : ''}${Cloud.isActive() ? '<span><i class="ok"></i>متصل بالقاعدة</span>' : ''}</div>` : ''}`;
+      const leg = (k, label, n, c) => `<button class="pr-leg" data-act="homeFilter" data-id="${k}"><i style="background:${c}"></i><span>${label}</span><b>${n}</b></button>`;
+      const lrow = (k, label, n, c, sub = '') => `<button class="pr-lrow" data-act="homeFilter" data-id="${k}"><i style="background:${c}"></i><span class="grow">${label}${sub ? `<small>${sub}</small>` : ''}</span><b>${n}</b>${icon('back')}</button>`;
+      const head = v === 'a' ? `${top}
+        <div class="pr-card">
+          <div class="pr-sum"><div><small>إجمالي المشتركين</small><b class="pr-big">${subs.length}</b></div>
+            <button class="pr-live" data-act="homeFilter" data-id="online"><i></i><b>${online}</b> متصل هسه</button></div>
+          <div class="pr-bar"><i style="flex:${actN};background:#22a06b"></i><i style="flex:${soonN};background:#e08a1e"></i><i style="flex:${expired};background:#d64545"></i>${subs.length ? '' : '<i style="flex:1;background:var(--line)"></i>'}</div>
+          <div class="pr-legs">${leg('active', 'فعّال', active, '#22a06b')}${leg('soon', 'قريب ينتهي', soon, '#e08a1e')}${leg('expired', 'منتهي', expired, '#d64545')}${leg('idle', 'غير متصل', idle, '#9aa3af')}</div>
         </div>
+        <div class="pr-two"><button class="pr-card pr-kpi" data-act="nav" data-id="finance"><small>تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b><span>اضغط للمالية</span></button>
+          <button class="pr-card pr-kpi" data-act="homeFilter" data-id="debt"><small>الديون المستحقة</small><b class="${debt ? 'bad' : ''}">${Store.iqd(debt)}</b><span>على ${debtors.length} مشترك</span></button></div>
+        ${Store.can('money') ? `<button class="pr-cta" data-act="quickAct">${icon('refresh')} تفعيل سريع</button>` : ''}`
+      : `${top}
+        <div class="pr-hero"><small>تحصيل اليوم</small><b>${Store.iqd(paid)}</b>
+          <div class="pr-hero-row"><button data-act="homeFilter" data-id="debt"><small>الديون</small><b>${Store.iqd(debt)}</b></button><button data-act="homeFilter" data-id="all"><small>المشتركين</small><b>${subs.length}</b></button><button data-act="homeFilter" data-id="online"><small>متصل هسه</small><b>${online}</b></button></div>
+          ${Store.can('money') ? `<button class="pr-hero-cta" data-act="quickAct">${icon('refresh')} تفعيل سريع</button>` : ''}</div>
+        <div class="pr-list">${lrow('active', 'فعّال', active, '#22a06b')}${lrow('soon', 'قريب ينتهي', soon, '#e08a1e', 'خلال 3 أيام')}${lrow('expired', 'منتهي', expired, '#d64545')}${lrow('idle', 'غير متصل', idle, '#9aa3af')}</div>`;
+      return { title: '', top: '', html: `${head}
         ${AppVer.banner()}
         ${window.AzoNative?.batteryOk && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
