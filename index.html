@@ -1531,7 +1531,7 @@ const Cloud = (() => {
   }
 
   // ---------- صفحة المشترك: cards/{مفتاح} تنقرا بدون دخول (المفتاح سري بالرابط)، ويكتبها صاحب الشغل وموظفينه بس ----------
-  const newCardKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
+  const newCardKey = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
   const cardUrl = k => 'https://ahmad22390.github.io/Ahmed-Net-Manager/my.html#' + k;
   let cardHash = null;
   async function syncCards(force) {
@@ -1540,7 +1540,7 @@ const Cloud = (() => {
     if (!cardHash) { const c = read('isp-cards'); cardHash = c?.t === t ? c.h || {} : {}; }
     const num = v => Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: +v || 0 };
     for (const s of d.subs) {
-      if (!s.card) continue;
+      if (!s.card || s.card.length < 20) continue;
       const c = { tenant: t, name: s.name || '', user: s.username || '', plan: s.plan || '', expiry: Math.round(s.expiry || 0), debt: Math.round(s.debt || 0), price: Math.round(Store.priceOf(s) || 0), brand: d.cardBrand || '', phone: d.cardPhone || '', at: Date.now() };
       const h = H(JSON.stringify({ ...c, at: 0 }));
       next[s.card] = h;
@@ -2158,7 +2158,7 @@ const Subscribers = (() => {
           field('cardBrand', 'اسم شغلك (مثلاً: انترنت النور)', d.cardBrand || '') + field('cardPhone', 'رقم الواتساب مالك', d.cardPhone || d.waPhone || Cloud.plan()?.phone || '', 'tel', 'inputmode="tel"'),
           v => { if (!v.cardBrand.trim() || !Logic.digits(v.cardPhone)) return 'اكتب الاسم والرقم'; d.cardBrand = v.cardBrand.trim(); d.cardPhone = v.cardPhone.trim(); Store.save(); setTimeout(() => actions.cardLink(id), 50); }, 'حفظ');
       }
-      if (!s.card) { s.card = Cloud.newCardKey(); Store.save(); }
+      if (!s.card || s.card.length < 20) { s.card = Cloud.newCardKey(); Store.save(); }
       UI.modal('🔗 رابط المشترك', '<p style="text-align:center">⏳ يجهّز الصفحة…</p>');
       try { await Cloud.syncCards(s.card); } catch (e) { UI.modal('🔗 رابط المشترك', `<div class="note bad">${esc(e.message)}</div>`); return; }
       const link = Cloud.cardUrl(s.card), text = `تحية طيبة ${s.name} 🌹\nتكدر تشوف اشتراكك (الأيام الباقية والدين) بأي وقت من هذا الرابط:\n${link}`, wa = UI.whatsapp(s.phone, text);
