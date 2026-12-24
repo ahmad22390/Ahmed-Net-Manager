@@ -3801,6 +3801,22 @@ if (!window.ISP_EMBEDDED && location.protocol.startsWith('http') && location.has
 }
 setInterval(() => Store.scan(), 60000);
 // تثبيت كتطبيق (PWA) عند فتحه من موقع حقيقي
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.ISP_EMBEDDED) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.ISP_EMBEDDED) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // نسخة أحدث وصلت بالخلفية: نحدّث الصفحة وحدها إذا ماكو شي مفتوح، وإلا نگول للوكيل
+  let freshDone = false;
+  const freshNow = () => {
+    if (freshDone) return; freshDone = true;
+    try { if (Date.now() - (+sessionStorage.getItem('azo-fresh') || 0) < 60000) return; sessionStorage.setItem('azo-fresh', Date.now()); } catch {}
+    Store.flush(); location.reload();
+  };
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data?.type !== 'fresh' || freshDone) return;
+    const busy = !UI.$('#modal').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    if (!busy) return freshNow();
+    UI.toast('⬆️ نزل تحديث جديد، يتحدث التطبيق لمن تسد النافذة');
+    const wait = setInterval(() => { if (UI.$('#modal').hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { clearInterval(wait); freshNow(); } }, 3000);
+  });
+}
 Cloud.start();
 </script>

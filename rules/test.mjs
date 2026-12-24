@@ -4,7 +4,7 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, 
 import fs from 'fs';
 const env = await init({ projectId: 'demo-azonet', firestore: { rules: fs.readFileSync('firestore.rules', 'utf8') } });
 const as = (u, e) => env.authenticatedContext(u, { email: e, email_verified: true }).firestore();
-const boss = as('ADMIN_UID', 'Boss@x.iq'), a = as('agA', 'a@x.iq'), b = as('agB', 'b@x.iq'), staff = as('st', 'Staff@x.iq'), anon = env.unauthenticatedContext().firestore();
+const boss = as('ADMIN_UID', 'Ahmad22390@gmail.com'), a = as('agA', 'a@x.iq'), b = as('agB', 'b@x.iq'), staff = as('st', 'Staff@x.iq'), anon = env.unauthenticatedContext().firestore();
 const un = (u, e) => env.authenticatedContext(u, { email: e, email_verified: false }).firestore();
 const D = n => Timestamp.fromMillis(Date.now() + n * 864e5), row = { collection: 'subs', id: '1', data: '{}', deleted: false };
 const acc = e => ({ email: e, name: 'n', phone: '', subs: 0, devices: 0, created: serverTimestamp(), seen: serverTimestamp() });
@@ -45,7 +45,9 @@ await t('unconfirmed agent cannot start trial', no(setDoc(doc(un('agN', 'n@x.iq'
 await t('unconfirmed agent can still read own plan', yes(getDoc(doc(un('agN', 'n@x.iq'), 'accounts/agN'))));
 await t('confirmed agent starts trial', yes(setDoc(doc(as('agN', 'n@x.iq'), 'accounts/agN'), acc('n@x.iq'))));
 await t('existing agent unconfirmed keeps working', yes(w(un('agA', 'a@x.iq'), 'agA')));
-await t('unconfirmed admin keeps working', yes(w(un('ADMIN_UID', 'boss@x.iq'), 'ADMIN_UID')));
+await t('unconfirmed admin still writes own data (owner)', yes(w(un('ADMIN_UID', 'ahmad22390@gmail.com'), 'ADMIN_UID')));
+await t('unconfirmed same email is not admin', no(getDocs(collection(un('X', 'ahmad22390@gmail.com'), 'accounts'))));
+await t('other verified email is not admin', no(getDocs(collection(as('Y', 'boss@x.iq'), 'accounts'))));
 await t('staff cannot read secrets', no(getDoc(doc(staff, 'tenants/agA/secrets/main'))));
 await t('staff reads plan', yes(getDoc(doc(staff, 'accounts/agA')).then(() => getDoc(doc(staff, 'licenses/agA')))));
 await raw(d => updateDoc(doc(d, 'accounts/agA'), { created: D(-15) }));
@@ -61,4 +63,14 @@ await t('admin stops A', yes(setDoc(doc(boss, 'licenses/agA'), { until: D(-0.01)
 await t('stopped: no write', no(w(a, 'agA')));
 await t('A cannot delete license', no(deleteDoc(doc(a, 'licenses/agA'))));
 await t('admin contact + agent reads it', yes(setDoc(doc(boss, 'config/main'), { phone: '07700000000' }).then(() => getDoc(doc(a, 'config/main')))));
+// صفحة المشترك
+const K = 'k'.repeat(24), card = te => ({ tenant: te, name: 'n', user: 'u', plan: 'p', expiry: 1, debt: 0, price: 0, brand: '', phone: '', at: 1 });
+await t('owner creates card', yes(setDoc(doc(a, 'cards/' + K), card('agA'))));
+await t('anyone reads card by key', yes(getDoc(doc(anon, 'cards/' + K))));
+await t('short key denied', no(setDoc(doc(a, 'cards/short'), card('agA'))));
+await t('other agent cannot overwrite card', no(setDoc(doc(b, 'cards/' + K), card('agB'))));
+await t('anon cannot write card', no(setDoc(doc(anon, 'cards/' + K), card('agA'))));
+await t('nobody lists cards', no(getDocs(collection(anon, 'cards'))));
+await t('card for other tenant denied', no(setDoc(doc(a, 'cards/' + 'j'.repeat(24)), card('agB'))));
+await t('owner deletes card', yes(deleteDoc(doc(a, 'cards/' + K))));
 console.log(n, 'passed'); await env.cleanup(); process.exit();
