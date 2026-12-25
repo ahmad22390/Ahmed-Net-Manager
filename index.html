@@ -2260,7 +2260,7 @@ const Subscribers = (() => {
     const line = fi ? `<div class="sub" style="margin-top:8px" dir="auto">${esc([fi.model && fi.model + (fi.hw ? ' ' + fi.hw.replace(fi.model, '').trim() : ''), fi.fw && 'الإصدار ' + fi.fw].filter(Boolean).join(' · '))}
         <span class="chip ${/حديث/.test(fi.gen) ? 'ok' : 'warn'}">${esc(fi.gen)}</span>${fi.note ? `<div>${esc(fi.note)}</div>` : ''}</div>` : '';
     return line + (!Cloud.seesSecrets() || !Store.can('devices') ? '' : `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button data-act="routerWifi" data-id="${s.id}" class="grow">📶 باسورد الواي فاي</button><button data-act="routerReboot" data-id="${s.id}" class="grow">🔄 ريبوت</button></div>
+      <button data-act="routerWifi" data-id="${s.id}" class="grow">📶 باسورد الواي فاي</button><button data-act="routerReboot" data-id="${s.id}" class="grow">🔄 ريبوت الراوتر</button></div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button data-act="routerInfo" data-id="${s.id}" class="grow">ℹ️ الإصدار</button><button data-act="routerPw" data-id="${s.id}" class="grow">🔑 باسورد الراوتر${(Store.data.routerCreds || {})[s.id] ? ' ✓' : ''}</button></div>`);
   };
   // بطاقة الراوتر لوحدها: IP الجلسة طلع راوتر والنانو مضاف بإيدك
