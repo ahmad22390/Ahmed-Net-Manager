@@ -168,7 +168,7 @@ window.PhoneReader = (() => {
       const r = await http(base + '/').catch(() => null);
       if (!r || !r.status) continue;
       const t = String(r.text || '').slice(0, 20000);
-      if (/airos|ubnt|ubiquiti/i.test(t)) return null; // هذا نانو فعلاً
+      if (/airos|ubnt|ubiquiti/i.test(t)) return { nano: true }; // هذا نانو فعلاً
       const brand = (ROUTERS.find(([, re]) => re.test(t)) || [])[0] || '';
       const title = ((t.match(/<title[^>]*>([^<]{1,60})/i) || [])[1] || '').trim();
       return { brand, title };
@@ -179,6 +179,7 @@ window.PhoneReader = (() => {
     const p = await native('ping', { host: ip.split(':')[0] }).catch(() => ({ alive: false }));
     if (prev && prev.ip === ip && prev.known) return { ...prev, ok: !!p.alive };
     const rt = p.alive ? await router(ip).catch(() => null) : null;
+    if (rt?.nano) return null; // IP الجلسة طلع نانو مو راوتر: ما نبيّن سطر راوتر
     return { ip, ok: !!p.alive, known: !!rt, brand: rt?.brand || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
   }
   async function readSub(s) {
@@ -194,11 +195,11 @@ window.PhoneReader = (() => {
       r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: String(i.ssid || '').replace(/&amp;/g, '&'), hostname: i.hostname, noise: i.noise };
     } catch (e) {
       const rt = await router(ip).catch(() => null);
-      r = rt ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
+      r = rt && !rt.nano ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
     }
     // عنده IP نانو مضاف، و IP الجلسة من ساس غيره: هذا الراوتر، نشوف يستجيب ونوعه
     const sip = String(s.online && s.ip || '').trim();
-    if (s.nanoIp && sip && sip.split(':')[0] !== String(s.nanoIp).split(':')[0]) r.router = await routerInfo(sip, old?.router);
+    if (s.nanoIp && sip && sip.split(':')[0] !== String(s.nanoIp).split(':')[0]) { const rt = await routerInfo(sip, old?.router); if (rt) r.router = rt; }
     r.ts = Date.now(); readings.set(s.id, r); return r;
   }
   async function readDevice(d) {
