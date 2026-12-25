@@ -235,10 +235,11 @@ window.PhoneReader = (() => {
 
   // نحفظ بالقاعدة بس إذا تغيّر شي مهم أو مرّت ساعة، حتى ما تخلص حصة Firebase
   const far = (a, b, n) => (a == null) !== (b == null) || a != null && Math.abs(a - b) >= n;
-  const worth = (o, n, gap) => !o || o.ok !== n.ok || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 4) || far(o.ccq, n.ccq, 15) || o.lan !== n.lan : o.error !== n.error);
+  // القراءات تنعرض من التليفون مباشرة، فالقاعدة تحتاج بس: وقع/رجع، أو تغيّر كبير، أو كل 6 ساعات
+  const worth = (o, n, gap) => !o || o.ok !== n.ok || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 12) || o.lan !== n.lan : o.error !== n.error);
   function persist() {
     let dirty = false;
-    for (const [map, key, gap] of [[readings, 'nano', 3600e3], [stations, 'stations', 1800e3]]) {
+    for (const [map, key, gap] of [[readings, 'nano', 6 * 3600e3], [stations, 'stations', 3 * 3600e3]]) {
       const arr = (Store.data[key] ||= []), at = new Map(arr.map((x, i) => [x.id, i]));
       for (const [id, n] of map) {
         const i = at.get(id), o = arr[i];

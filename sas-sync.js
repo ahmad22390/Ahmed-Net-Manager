@@ -71,7 +71,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 
 // دورة وحدة: يجيب من كل لوحة، يدمج بنفس طريقة التطبيق، ويحفظ المشتركين اللي تغيّروا بس
 // نسخة المشتركين تبقى بالذاكرة: ما نقرا من القاعدة إلا المشترك اللي تغيّر بساس، وقراءة كاملة مرة بالساعة
-const FULL = 60 * 60000, STAMP = 14 * 60000;
+const FULL = 6 * 3600e3, STAMP = 14 * 60000;
 let cache = null, cacheAt = 0;
 async function readSubs(ids) { // null إذا واحد منهم انحذف
   const t = await tenant(), base = `projects/${APP.projectId}/databases/(default)/documents/${t}/docs/`, out = new Map();

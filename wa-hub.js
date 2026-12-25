@@ -264,12 +264,12 @@ class Agent {
           if (r.collection === 'settings' && r.id === 'main') { settings = r.data; this.applyPhone(settings); }
           if (r.collection === 'alerts') { if (!r.deleted && r.data.status === 'pending' && fresh(r.data)) pend.set(r.id, r.data); else pend.delete(r.id); }
         }
-        if (this.botOnly) { if (Date.now() - beat > 60000) { beat = Date.now(); this.push(); } await sleep(30000); continue; }
+        if (this.botOnly) { if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); } await sleep(90000); continue; }
         if (settings.waLogout && settings.waLogout > (logoutDone || startedAt)) {
           logoutDone = settings.waLogout; this.log('فصل الحساب من التطبيق');
           if (this.ready) { try { await this.wa.logout(); } catch {} } else { this.waStop(true); if (this.waPhone) this.waStart(); }
         }
-        if (Date.now() - beat > 60000) { beat = Date.now(); this.push(); }
+        if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); }
         const perHour = Math.max(1, +settings.waPerHour || 20);
         while (sent.length && sent[0] < Date.now() - H) sent.shift();
         for (const a of [...pend.values()].sort((x, y) => (x.sendNow || x.ts || 0) - (y.sendNow || y.ts || 0))) {
@@ -290,7 +290,7 @@ class Agent {
         }
         if (this.status.queue !== pend.size) { this.status.queue = pend.size; this.push(); }
       } catch (e) { this.log('الإرسال:', e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); await sleep(5 * 60000); } }
-      await sleep(30000);
+      await sleep(90000);
     }
   }
   stop() { this.stopped = true; this.waStop(false); }
