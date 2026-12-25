@@ -70,13 +70,20 @@ async function syncPanel({ auth, tp, p, creds, Logic, newId }) {
 // الباسورد: من التطبيق (مقفول) أو من ملف السيرفر (لوحة صاحب التطبيق القديمة)
 const credsOf = (p, fileCfg) => p.enc ? { user: p.user, password: decrypt(p.enc) } : fileCfg && fileCfg.user === p.user ? fileCfg : null;
 
+// قائمة الحسابات تنقرا كل ساعة، والوكيل اللي ما معطي إذن ما نرجع نسأله 6 ساعات (كل سؤال مرفوض ينحسب على Firebase)
+let accounts = null, accountsAt = 0;
+const denied = new Map();
 async function syncAgents({ auth, ownUid, Logic, newId, log }) {
   await publishKey(auth).catch(e => log('✗', e.message));
-  for (const a of await listAccounts(auth)) {
+  if (!accounts || Date.now() - accountsAt > 3600e3) { accounts = await listAccounts(auth); accountsAt = Date.now(); }
+  for (const a of accounts) {
     if (a.uid === ownUid) continue;
+    if (Date.now() < (denied.get(a.uid) || 0)) continue;
     const tp = 'tenants/' + a.uid;
     let panels;
     try { panels = await readCol(auth, tp, 'panels'); } catch (e) { log('✗', a.email, '—', e.message); continue; }
+    if (panels === null) { denied.set(a.uid, Date.now() + 6 * 3600e3); continue; } // ما معطي إذن
+    if (!panels.some(p => p.type === 'earthlink')) { denied.set(a.uid, Date.now() + 3600e3); continue; } // ماكو إيرثلنك: نشيّك كل ساعة
     for (const p of (panels || []).filter(p => p.type === 'earthlink' && p.enabled !== false && p.enc)) {
       try {
         const res = await syncPanel({ auth, tp, p, creds: credsOf(p), Logic, newId });

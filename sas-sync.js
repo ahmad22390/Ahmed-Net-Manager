@@ -95,11 +95,13 @@ async function earthlinkPanels() {
   const { credsOf } = require('./agents');
   return all.filter(p => p.enabled !== false).map(p => { try { return { p, c: credsOf(p, c) }; } catch (e) { log('✗', p.name, '— الباسورد ما ينفتح'); return null; } }).filter(x => x && x.c);
 }
+let agentsAt = 0;
 async function syncOnce() {
   await loadCode();
   const secrets = readSecrets(), panels = await sasPanels(), els = await earthlinkPanels().catch(e => { log('✗ إيرثلنك —', e.message); return []; });
   // إيرثلنك للوكلاء (مساحاتهم) — ما يوقف مزامنة صاحب التطبيق إذا فشل
-  await require('./agents').syncAgents({ auth, ownUid: (await tenant()).split('/')[1], Logic, newId, log }).catch(e => log('✗ وكلاء إيرثلنك —', e.message));
+  // إيرثلنك الوكلاء كل 10 دقايق بس (مو ويه كل مزامنة) حتى ما تنصرف قراءات Firebase
+  if (Date.now() - agentsAt > 10 * 60000) { agentsAt = Date.now(); await require('./agents').syncAgents({ auth, ownUid: (await tenant()).split('/')[1], Logic, newId, log }).catch(e => log('✗ وكلاء إيرثلنك —', e.message)); }
   if (!panels.length && !els.length) return log('ماكو لوحة ساس مربوطة بالتطبيق');
   const got = [];
   for (const el of els) {
