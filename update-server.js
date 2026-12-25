@@ -19,8 +19,8 @@ const check = code => { const tmp = path.join(require('os').tmpdir(), 'azo-check
 async function main() {
   if (!/^[0-9a-f]{40}$/.test(REV)) stop('رقم النسخة ناقص. انسخ الأمر كامل');
   const jobs = [];
-  for (const [name, mark] of [['sas-sync.js', 'batchGet'], ['sectors.js', 'REBOOT_POLL = 30000']]) {
-    const at = find(name); if (!at) stop('ما لكيت خدمة ' + name);
+  for (const [name, mark] of [['sas-sync.js', 'batchGet'], ['sectors.js', 'REBOOT_POLL = 30000'], ['wa-hub.js', 'repairBotMeta']]) {
+    const at = find(name); if (!at) { console.log('· ' + name + ' ما منصّب على هذا السيرفر، نعبره'); continue; }
     const r = await fetch(RAW + name, { signal: AbortSignal.timeout(30000) }).catch(() => null); if (!r?.ok) stop('تعذر تنزيل ' + name);
     const code = await r.text(); if (!code.includes(mark) || !check(code)) stop('فحص ' + name + ' فشل');
     jobs.push({ ...at, code });
@@ -28,6 +28,7 @@ async function main() {
   // قارئ النانو ما موجود بالمستودع: نخفف بس فحص الباسوردات من كل دقيقة لكل 5 دقائق
   const nano = find('nano-agent.js'), old = nano && fs.readFileSync(nano.file, 'utf8'), T = 'secTimer = setInterval(() => loadSec(), 60000)';
   if (old && old.split(T).length === 2) { const code = old.replace(T, T.replace('60000', '300000')); if (check(code)) jobs.push({ ...nano, code }); }
+  if (!jobs.length) stop('ماكو شي نحدّثه');
   const tag = '.bak-' + Date.now();
   for (const j of jobs) fs.copyFileSync(j.file, j.file + tag);
   for (const j of jobs) fs.writeFileSync(j.file, j.code);
