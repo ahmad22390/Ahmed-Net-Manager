@@ -370,8 +370,8 @@ window.PhoneReader = (() => {
       const r = await http(S.base + '/cgi_gdpr', { method: 'POST', headers: S.hd(), body: `sign=${S.sign(`h=${S.hash}&s=${S.seq + data.length}`)}\r\ndata=${data}\r\n` });
       if (r.status !== 200) throw new Error('الراوتر رد بخطأ ' + r.status);
       let d = ''; try { d = await S.c.dec(String(r.text || '').trim()); } catch { d = String(r.text || ''); }
-      const out = {}; let cur = null;
-      for (const line of d.split('\n')) { const m = /^\[\d+,\d+,\d+,\d+,\d+,\d+\](\d+)/.exec(line); if (m) { cur = out[m[1]] = {}; continue; } const i = line.indexOf('='); if (cur && i > 0) cur[line.slice(0, i)] = line.slice(i + 1).trim(); }
+      const out = {}; let cur = null; // كل أمر يرجع قائمة (GL يرجع أكثر من سطر)
+      for (const line of d.split('\n')) { const m = /^\[\d+,\d+,\d+,\d+,\d+,\d+\](\d+)/.exec(line); if (m) { cur = {}; (out[m[1]] ||= []).push(cur); continue; } const i = line.indexOf('='); if (cur && i > 0) cur[line.slice(0, i)] = line.slice(i + 1).trim(); }
       const ret = /\$\.ret=(\d+)/.exec(d)?.[1]; if (ret && ret !== '0') throw new Error('الراوتر رفض الأمر (' + ret + ')');
       return out;
     }
@@ -387,7 +387,7 @@ window.PhoneReader = (() => {
       try {
         if (S.gdpr) {
           for (const [st, band] of BANDS) {
-            let cur; try { cur = (await act(S, [[1, 'LAN_WLAN', st, ['SSID']]]))['0']; } catch { continue; }
+            let cur; try { cur = (await act(S, [[1, 'LAN_WLAN', st, ['SSID']]]))['0']?.[0]; } catch { continue; }
             if (!cur?.SSID) continue;
             if (next) await act(S, [[2, 'LAN_WLAN', st, ['X_TP_PreSharedKey=' + next]]]);
             out.push({ band, ssid: cur.SSID });
@@ -407,7 +407,7 @@ window.PhoneReader = (() => {
       if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
       const S = await anyLogin(String(ip).trim(), cred);
       try {
-        if (S.gdpr) { const d = (await act(S, [[1, 'IGD_DEV_INFO', '0,0,0,0,0,0', ['hardwareVersion', 'modelName', 'softwareVersion']]]).catch(() => ({})))['0'] || {};
+        if (S.gdpr) { const d = (await act(S, [[1, 'IGD_DEV_INFO', '0,0,0,0,0,0', ['hardwareVersion', 'modelName', 'softwareVersion']]]).catch(() => ({})))['0']?.[0] || {};
           return { gen: 'جيل C20/C50', model: d.modelName || '', hw: d.hardwareVersion || '', fw: d.softwareVersion || '' }; }
         const d = await req(S, 'admin/firmware?form=upgrade', { operation: 'read' }).catch(() => ({}));
         return { gen: S.plain ? 'حديث (1.11+)' : 'حديث', model: d.model || '', hw: d.hardware_version || '', fw: d.firmware_version || '' };
@@ -420,7 +420,25 @@ window.PhoneReader = (() => {
       else await req(S, 'admin/system?form=reboot', { operation: 'write' }).catch(e => { if (/باسورد|رفض/.test(e.message)) throw e; });
       return true;
     }
-    return { wifi, info, reboot };
+    /** الأجهزة المربوطة على الراوتر هسه (واي فاي وكيبل) */
+    async function devices(ip, cred) {
+      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
+      const S = await anyLogin(String(ip).trim(), cred), out = [];
+      let extra = {};
+      try {
+        if (S.gdpr) {
+          const r = await act(S, [[5, 'LAN_HOST_ENTRY', '0,0,0,0,0,0', ['IPAddress', 'MACAddress', 'hostName', 'X_TP_ConnType', 'active']]]);
+          for (const x of r['0'] || []) if (x.active !== '0') out.push({ name: x.hostName || '', ip: x.IPAddress || '', mac: x.MACAddress || '', conn: /wire|eth|^0$/i.test(x.X_TP_ConnType || '') ? 'wired' : 'wifi' });
+        } else {
+          const d = await req(S, 'admin/status?form=all', { operation: 'read' });
+          for (const [k, conn] of [['access_devices_wireless_host', 'wifi'], ['access_devices_wired', 'wired'], ['access_devices_wireless_guest', 'guest']])
+            for (const x of d[k] || []) out.push({ name: x.hostname || '', ip: x.ipaddr || '', mac: x.macaddr || '', conn: conn === 'wired' ? 'wired' : /5g/i.test(x.wire_type || '') ? 'wifi5' : conn === 'guest' ? 'guest' : 'wifi' });
+          extra = { cpu: d.cpu_usage != null ? Math.round(d.cpu_usage * (d.cpu_usage <= 1 ? 100 : 1)) : null, mem: d.mem_usage != null ? Math.round(d.mem_usage * (d.mem_usage <= 1 ? 100 : 1)) : null };
+        }
+      } finally { await logout(S); }
+      return { list: out, ...extra };
+    }
+    return { wifi, info, reboot, devices };
   })();
 
   // ---------- ريبوت: نفس خطوات السيرفر ----------
@@ -561,5 +579,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { thru, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();
