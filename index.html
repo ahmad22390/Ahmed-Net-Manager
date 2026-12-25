@@ -2214,7 +2214,7 @@ const Subscribers = (() => {
         ${Cloud.isActive() ? `<button class="wide" style="margin-top:10px" data-act="cardLink" data-id="${id}">🔗 رابط المشترك: يشوف اشتراكه من تليفونه</button>` : ''}
       </div>
 
-      ${nanoBox(s)}
+      ${nanoBox(s)}${routerBox(s)}
       ${money ? `<div class="pf-bottom"><button class="pf-main" data-act="${sas ? 'sasActivate' : 'renew'}" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button></div>` : ''}`,
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><b class="grow" style="text-align:center">تفاصيل المشترك</b>
        <button class="square" data-act="note" data-id="${id}" aria-label="ملاحظة">${icon('note')}</button>
@@ -2243,7 +2243,7 @@ const Subscribers = (() => {
         <div class="sub">المشترك متصل براوتر مو نانو، فما تطلع إشارة ولا CCQ</div></div></div>
       <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${n.model && n.model !== n.brand ? ' · ' + esc(n.model) : ''}</div></div>`;
     return `<div id="nanobox" class="pf-card">
-      <div class="pf-head">${icon('router')}<b class="grow">معلومات الجهاز</b>
+      <div class="pf-head">${icon('router')}<b class="grow">${n?.router ? 'معلومات النانو' : 'معلومات الجهاز'}</b>
         <span class="pf-pill ${state[1]}">${isLive ? '🔴 ' : ''}${state[0]}</span><small class="sub">${when}</small>
         ${ip ? `<a class="pf-ico" href="http://${esc(ip)}" target="_blank" rel="noopener" title="فتح صفحة النانو">${icon('gear')}</a>` : ''}</div>
       ${n?.ok ? `<div class="pf-grid">${tile('Signal', sig != null ? sig + ' dBm' : '--', cls(sig, -65, -75))}${tile('CCQ', q != null ? q + '%' : '--', cls(q, 80, 60))}
@@ -2252,9 +2252,17 @@ const Subscribers = (() => {
         : `<div class="pf-empty">${icon('router')}<div><b>${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'شغّل الـ VPN حتى تطلع القراءة' : 'بانتظار قارئ النانو') : 'الجهاز لا يستجيب'}</b>
           <div class="sub">${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'القراءات تطلع بس والـ VPN شغال' : 'تنقرا القراءة خلال دقيقتين') : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
       <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>
-      ${n?.router ? `<div class="pf-rt">${DevPic.img(n.router.model, 34, 'router')}<div class="grow"><b>الراوتر${n.router.brand ? ' ' + esc(n.router.brand) : ''}</b><div class="sub" dir="ltr">${esc(n.router.ip)}</div></div>
-        <span class="pf-pill ${n.router.ok ? 'ok' : 'bad'}">${n.router.ok ? 'يستجيب' : 'لا يستجيب'}</span><a class="pf-ico" href="http://${esc(n.router.ip)}" target="_blank" rel="noopener" title="فتح صفحة الراوتر">${icon('gear')}</a></div>` : ''}${ip ? Reboot.box(s.id, 'sub') : ''}
+      ${ip ? Reboot.box(s.id, 'sub') : ''}
       ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
+  }
+  // بطاقة الراوتر لوحدها: IP الجلسة طلع راوتر والنانو مضاف بإيدك
+  function routerBox(s) {
+    const r = Store.nano(s)?.router; if (!r) return '';
+    return `<div class="pf-card"><div class="pf-head">${icon('router')}<b class="grow">معلومات الراوتر</b>
+        <span class="pf-pill ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'يستجيب' : 'لا يستجيب'}</span>
+        <a class="pf-ico" href="http://${esc(r.ip)}" target="_blank" rel="noopener" title="فتح صفحة الراوتر">${icon('gear')}</a></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${DevPic.img(r.model, 44, 'router')}<div><b>راوتر${r.brand ? ' ' + esc(r.brand) : ''}</b>
+        <div class="sub" dir="ltr">${esc(r.ip)}${r.model && r.model !== r.brand ? ' · ' + esc(r.model) : ''}</div></div></div></div>`;
   }
   // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
   function goLive(s) {
