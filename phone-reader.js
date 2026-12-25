@@ -171,16 +171,22 @@ window.PhoneReader = (() => {
       if (/airos|ubnt|ubiquiti/i.test(t)) return { nano: true }; // هذا نانو فعلاً
       const brand = (ROUTERS.find(([, re]) => re.test(t)) || [])[0] || '';
       const title = ((t.match(/<title[^>]*>([^<]{1,60})/i) || [])[1] || '').trim();
-      return { brand, title };
+      // شنو يطلب الدخول: باسورد بس، لو يوزر وباسورد
+      let login = '';
+      if (brand === 'TP-Link') { const k = await http(base + '/cgi-bin/luci/;stok=/login?form=keys&operation=read', { method: 'POST' }).catch(() => null); if (k && /"password"\s*:\s*\[/.test(k.text || '')) login = 'pass'; }
+      if (!login && r.status === 401) login = 'user';
+      if (!login && /<input[^>]+(name|id)\s*=\s*["']?(user(name)?|login_?user|usr|admin_?name)\b/i.test(t)) login = 'user';
+      if (!login && /<input[^>]+type\s*=\s*["']?password/i.test(t)) login = 'pass';
+      return { brand, title, login };
     }
     return null;
   }
   async function routerInfo(ip, prev) {
     const p = await native('ping', { host: ip.split(':')[0] }).catch(() => ({ alive: false }));
-    if (prev && prev.ip === ip && prev.known) return { ...prev, ok: !!p.alive };
+    if (prev && prev.ip === ip && prev.known && 'login' in prev) return { ...prev, ok: !!p.alive };
     const rt = p.alive ? await router(ip).catch(() => null) : null;
     if (rt?.nano) return null; // IP الجلسة طلع نانو مو راوتر: ما نبيّن سطر راوتر
-    return { ip, ok: !!p.alive, known: !!rt, brand: rt?.brand || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
+    return { ip, ok: !!p.alive, known: !!rt, brand: rt?.brand || '', login: rt?.login || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
   }
   async function readSub(s) {
     const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' }, old = readings.get(s.id) || nanoSaved(s.id);
@@ -195,7 +201,7 @@ window.PhoneReader = (() => {
       r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: String(i.ssid || '').replace(/&amp;/g, '&'), hostname: i.hostname, noise: i.noise };
     } catch (e) {
       const rt = await router(ip).catch(() => null);
-      r = rt && !rt.nano ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
+      r = rt && !rt.nano ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, login: rt.login || '', model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
     }
     // عنده IP نانو مضاف، و IP الجلسة من ساس غيره: هذا الراوتر، نشوف يستجيب ونوعه
     const sip = String(s.online && s.ip || '').trim();
@@ -324,7 +330,7 @@ window.PhoneReader = (() => {
       if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
       let S;
       try { S = await login(String(ip).trim(), cred.pass, cred.user || 'admin'); }
-      catch (e) { if (/مو من نوع Archer/.test(e.message)) return { gen: 'قديم', note: 'راوتر قديم (يوزر وباسورد)، تغيير الواي فاي والريبوت بعدهن ما مدعومات إله' }; throw e; }
+      catch (e) { if (/مو من نوع Archer/.test(e.message)) return { gen: 'جيل ثاني', note: 'هذا الراوتر مو من جيل Archer C6 والأحدث، فتغيير الواي فاي والريبوت بعدهن ما مدعومات إله' }; throw e; }
       try {
         const d = await req(S, 'admin/firmware?form=upgrade', { operation: 'read' }).catch(() => ({}));
         return { gen: S.plain ? 'حديث (1.11+)' : 'حديث', model: d.model || '', hw: d.hardware_version || '', fw: d.firmware_version || '' };
