@@ -585,6 +585,7 @@ const Store = (() => {
     accountant: preset('محاسب', { edit: 2, money: 2, sync: 2, alerts: 2, log: 1, stats: 1, devices: 1 }),
     tech: preset('فني', { edit: 1, devices: 2, sync: 2, alerts: 1 })
   };
+  const WEAK = { signal: -75, ccq: 60 }; // حدود الإشارة الضعيفة
   const ALERTS = {
     start: 'بدء الاشتراك', before72: 'قبل 72 ساعة', before48: 'قبل 48 ساعة', before24: 'قبل 24 ساعة',
     expired: 'انتهاء الاشتراك', payment: 'التسديد / الإيداع', renew: 'تجديد الاشتراك', extend: 'تمديد الاشتراك',
@@ -751,6 +752,18 @@ const Store = (() => {
         delete data.lanBad[item.id];
       }
     }
+    // الإشارة الضعيفة: تنبيه لصاحب الشبكة (مو للمشترك) أول ما تضعف، ويرجع ينحذف لمن تتحسن
+    data.weakSig ||= {};
+    for (const s of data.subs) {
+      const n = nano(s); if (!n?.ok || n.kind === 'router' || n.signal == null) continue;
+      const bad = n.signal <= WEAK.signal || (n.ccq != null && n.ccq < WEAK.ccq), good = n.signal > WEAK.signal + 3 && (n.ccq == null || n.ccq >= WEAK.ccq + 10);
+      if (bad) {
+        if (!data.weakSig[s.id] && typeof window !== 'undefined' && window.AzoNative?.notify && can('devices'))
+          try { AzoNative.notify('إشارة ضعيفة 📶', `${s.name}: ${n.signal} dBm${n.ccq != null ? ' · CCQ ' + n.ccq + '%' : ''}${n.ap ? ' · ' + String(n.ap).replace(/&amp;/g, '&') : ''}`, 'weak' + s.id); } catch {}
+        data.weakSig[s.id] = { at: data.weakSig[s.id]?.at || Date.now(), signal: n.signal, ccq: n.ccq, ap: n.ap || '' };
+      } else if (good && data.weakSig[s.id]) delete data.weakSig[s.id];
+    }
+    for (const id of Object.keys(data.weakSig)) if (!data.subs.some(x => x.id === id)) delete data.weakSig[id];
     save();
   }
 
@@ -2818,7 +2831,7 @@ const Devices = (() => {
       html: `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-act="devTab" data-id="${k}">${t}</button>`).join('')}</div>
         ${window.PhoneReader ? PhoneReader.bar() : ''}
         ${list.length ? `<input class="dv-q" id="dvq" type="search" value="${esc(find)}" placeholder="ابحث عن جهاز أو مشترك" aria-label="ابحث عن جهاز أو مشترك">` : ''}
-        ${badPwBox(can)}
+        ${healthBtn()}${badPwBox(can)}
         ${list.map(d => card(d, can)).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
         <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
         ${can && Cloud.seesSecrets() ? `<button data-act="devCreds" style="width:100%;margin-top:8px">🔑 باسوردات الأجهزة</button>` : ''}
@@ -2856,7 +2869,39 @@ const Devices = (() => {
       });
   }
 
+  // ---------- صحة السكترات ----------
+  const weakOf = x => x.signal != null && (x.signal <= -75 || (x.ccq != null && x.ccq < 60));
+  function healthRows() {
+    return (Store.data.devices || []).filter(d => d.type === 'sector').map(d => {
+      const st = stationsOf(d), list = st?.ok ? (st.list || []) : null, sig = (list || []).map(x => x.signal).filter(v => v != null), ccq = (list || []).map(x => x.ccq).filter(v => v != null);
+      const avg = a => a.length ? Math.round(a.reduce((p, c) => p + c, 0) / a.length) : null;
+      return { d, list, n: list ? list.length : null, sig: avg(sig), ccq: avg(ccq), weak: list ? list.filter(weakOf) : [], ok: st ? st.ok !== false : null };
+    }).sort((a, b) => (b.weak.length - a.weak.length) || ((b.n || 0) - (a.n || 0)));
+  }
+  const load = n => n == null ? '' : n > 30 ? 'bad' : n > 20 ? 'warn' : 'ok';
+  function healthBtn() {
+    const rows = healthRows(), weakSubs = Object.keys(Store.data.weakSig || {}).length;
+    if (!rows.length && !weakSubs) return '';
+    const bad = rows.filter(r => r.weak.length || load(r.n) === 'bad').length;
+    return `<button class="wide" data-act="sectorHealth" style="margin-bottom:10px">🩺 صحة السكترات${bad ? ` · <b class="bad">${bad} يحتاج نظرة</b>` : ''}${weakSubs ? ` · 📶 ${weakSubs} إشارة ضعيفة` : ''}</button>`;
+  }
+  function sectorHealth() {
+    const rows = healthRows(), off = window.PhoneReader && !PhoneReader.vpn();
+    const weakSubs = Object.entries(Store.data.weakSig || {}).map(([id, w]) => ({ s: Store.sub(id), w })).filter(x => x.s).sort((a, b) => a.w.signal - b.w.signal);
+    const chip = (v, u, c) => v == null ? '' : `<span class="chip ${c}" dir="ltr">${v}${u}</span>`;
+    UI.modal('🩺 صحة السكترات', `${off ? '<div class="note warn">شغّل الـ VPN حتى تتحدث الأرقام.</div>' : ''}
+      <p class="sub">الإشارة الضعيفة: <bdi dir="ltr">-75 dBm</bdi> أو أقل، أو CCQ أقل من 60%. السكتر يعتبر محمّل إذا عليه أكثر من 20 مشترك، وكلش محمّل فوگ 30.</p>
+      <div class="list">${rows.map(r => `<div class="row tap" data-act="devTab" data-id="sector" style="flex-wrap:wrap">
+          <span class="grow"><b>${esc(r.d.name)}</b><div class="sub">${r.n == null ? (r.ok === false ? 'لا يستجيب' : 'ماكو قراءة') : `${r.n} مشترك${r.weak.length ? ` · <b class="bad">${r.weak.length} ضعيف</b>` : ''}`}</div></span>
+          ${chip(r.n, ' مشترك', load(r.n))}${chip(r.sig, ' dBm', r.sig == null ? '' : r.sig <= -75 ? 'bad' : r.sig <= -68 ? 'warn' : 'ok')}${chip(r.ccq, '%', r.ccq == null ? '' : r.ccq < 60 ? 'bad' : r.ccq < 80 ? 'warn' : 'ok')}
+          ${r.weak.length ? `<div class="sub" style="width:100%" dir="auto">${r.weak.slice(0, 6).map(x => esc(x.name || x.mac) + ' <bdi dir="ltr">(' + x.signal + (x.ccq != null && x.ccq < 60 ? ' · ' + x.ccq + '%' : '') + ')</bdi>').join('، ')}${r.weak.length > 6 ? '…' : ''}</div>` : ''}</div>`).join('') || '<p class="sub">ماكو سكترات مضافة.</p>'}</div>
+      ${weakSubs.length ? `<h3 style="margin-top:14px">📶 مشتركين إشارتهم ضعيفة (${weakSubs.length})</h3><div class="list">${weakSubs.map(({ s, w }) => `<div class="row tap" data-act="open" data-id="${esc(s.id)}">
+          <span class="grow"><b>${esc(s.name)}</b><div class="sub">${w.ap ? esc(String(w.ap).replace(/&amp;/g, '&')) + ' · ' : ''}من ${(m => m < 60 ? m + ' دقيقة' : m < 1440 ? Math.round(m / 60) + ' ساعة' : Math.round(m / 1440) + ' يوم')(Math.max(1, Math.round((Date.now() - w.at) / 60000)))}</div></span>
+          ${chip(w.signal, ' dBm', 'bad')}${chip(w.ccq, '%', w.ccq != null && w.ccq < 60 ? 'bad' : 'ok')}</div>`).join('')}</div>` : ''}`);
+  }
+
   Object.assign(actions, {
+    sectorHealth: () => sectorHealth(),
     devTab: k => { tab = k; App.render(); },
     badPwToggle: () => { badOpen = !badOpen; App.render(); },
     nanoPw: id => nanoPwForm(id),

@@ -301,6 +301,10 @@ public class Watch extends JobService {
             nm.createNotificationChannel(new NotificationChannel(CH, "انتهاء الاشتراكات", NotificationManager.IMPORTANCE_HIGH));
         return nm;
     }
+    static void netChannel(NotificationManager nm) {
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("net") == null)
+            nm.createNotificationChannel(new NotificationChannel("net", "انقطاع الأجهزة", NotificationManager.IMPORTANCE_HIGH));
+    }
     static PendingIntent openApp(Context c) {
         return PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

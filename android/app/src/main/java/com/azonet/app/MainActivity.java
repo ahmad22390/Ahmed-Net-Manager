@@ -205,6 +205,16 @@ public class MainActivity extends Activity {
             String[] p = pendingGoogle; pendingGoogle = null;
             return p == null ? "" : new JSONArray().put(p[0]).put(p[1]).toString();
         }
+        /** إشعار من التطبيق نفسه (مثل الإشارة الضعيفة) */
+        @JavascriptInterface public void notify(String title, String text, String key) {
+            if (!trusted) return;
+            try {
+                Context c = getApplicationContext(); android.app.NotificationManager nm = Watch.channel(c); Watch.netChannel(nm);
+                android.app.Notification.Builder b = Watch.build(c, title, text, Watch.openApp(c));
+                if (android.os.Build.VERSION.SDK_INT >= 26) b.setChannelId("net");
+                nm.notify(("js" + key).hashCode(), b.build());
+            } catch (Exception ignored) { }
+        }
         /** التطبيق يرسل ملخص اليوم لمربع الشاشة */
         @JavascriptInterface public void widget(String json) {
             try { JSONObject o = new JSONObject(json); o.put("at", System.currentTimeMillis()); Widget.save(getApplicationContext(), o); } catch (Exception ignored) { }
