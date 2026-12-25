@@ -339,6 +339,11 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .dv-kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed var(--line)}.dv-kv small{color:var(--mute)}.dv-kv span{font-weight:700;overflow-wrap:anywhere;text-align:left}.dv-kv .ok{color:var(--ok)}.dv-kv .warn{color:var(--warn)}.dv-kv .bad{color:var(--bad)}
 .dv-if{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line)}.dv-if i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}.dv-if.up i{background:#22c55e}.dv-if.dn i{background:var(--bad)}.dv-if.off{opacity:.5}.dv-if small{margin-inline-start:auto;color:var(--mute)}
 .cl-n{flex:1;min-width:0;line-height:1.4}.cl-n b{font-size:max(10px,calc(14px*var(--fs)));display:block;overflow-wrap:anywhere}.cl-n small{display:block;font-size:max(10px,calc(11px*var(--fs)));color:var(--mute)}
+.clg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.clg .cl.cc{flex-direction:column;align-items:stretch;margin:0;padding:12px;gap:6px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.05)}
+.cc .dvp{align-self:center;box-shadow:none;background:transparent}.cc-n{font-size:max(12px,calc(16px*var(--fs)));text-align:center;overflow-wrap:anywhere;line-height:1.3}.cc-ip{color:var(--mute);text-align:center;font-size:max(10px,calc(11px*var(--fs)))}
+.cc-t{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:14px;background:color-mix(in srgb,var(--accent) 8%,var(--card))}.cc-t i{font-style:normal;opacity:.6;width:16px;text-align:center}.cc-t span{display:flex;flex-direction:column;line-height:1.2}.cc-t b{font-size:max(11px,calc(13px*var(--fs)))}.cc-t small{color:var(--mute);font-size:max(9px,calc(10.5px*var(--fs)))}
+.cc-t.ok b{color:var(--ok)}.cc-t.warn b{color:var(--warn)}.cc-t.bad b{color:var(--bad)}.cc-t.nz{background:color-mix(in srgb,var(--bad) 8%,var(--card))}.cc-t.dn b{color:#2563eb}.cc-t.up b{color:#a16207}.cc-t.up{background:color-mix(in srgb,#f59e0b 10%,var(--card))}
+.cc-b{margin-top:4px;border-radius:999px;padding:9px;font-weight:700;background:#475569;color:#fff;border:0}
 .cl-c{display:grid;grid-template-columns:auto auto;gap:4px;flex:none}.cl-c .chip{justify-content:center;font-size:max(10px,calc(11px*var(--fs)));padding:3px 8px}
 .dv-q{margin-bottom:12px;border-radius:99px;padding:10px 16px}
 
@@ -2763,14 +2768,44 @@ const Devices = (() => {
     if (!st) return window.PhoneReader && !PhoneReader.vpn() ? '<div class="note warn" style="margin-top:8px">شغّل الـ VPN حتى تطلع قائمة المشتركين.</div>' : '<div class="note" style="margin-top:8px">بانتظار قراءة السكتر. القائمة تطلع خلال دقيقتين.</div>';
     if (!st.ok) return `<div class="note bad" style="margin-top:8px">ما گدر يقرا الجهاز: ${esc(st.error || '')}</div>`;
     if (!st.list.length) return '<p class="sub">ماكو مشتركين متصلين هسه</p>';
-    return st.list.map(x => {
-      const s = who(x), name = s ? s.name : x.name || x.mac, rate = x.tx != null || x.rx != null ? `${x.tx ?? '-'}/${x.rx ?? '-'}` : null;
+    // كروت بعمودين: صورة الجهاز، الاسم، وأرقامه، وزر سرعة المشترك هسه
+    const tile = (ic, v, label, c = '', dir = 'ltr') => v == null || v === '' ? '' : `<div class="cc-t ${c}"><i>${ic}</i><span><b dir="${dir}">${v}</b><small>${label}</small></span></div>`;
+    return `<div class="clg">${st.list.map(x => {
+      const s = who(x), name = s ? s.name : x.name || x.mac;
       const model = x.model || (s && Store.nano(s)?.model) || '';
-      return `<div class="cl ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
-        ${DevPic.img(model)}<div class="cl-n"><b>${esc(name)}</b><small dir="ltr" style="text-align:end">${esc([x.ip, model].filter(Boolean).join(' · '))}</small>${x.mac && name !== x.mac ? `<small dir="ltr" style="text-align:end">${esc(x.mac)}</small>` : ''}${x.uptime ? `<small>متصل من ${dur(x.uptime)}</small>` : ''}</div>
-        <div class="cl-c">${chip(x.signal, x.rsig != null && x.rsig < 0 ? `/${x.rsig} dBm` : ' dBm', sigClass(x.signal))}${chip(rate, ' Mbps', MODE.hi(Math.min(x.tx ?? 1e9, x.rx ?? 1e9), 60, 25))}
-          ${x.lan != null ? chip(x.lan ? 'LAN ' + x.lan : 'LAN ✗', '', MODE.hi(x.lan, 100, 11)) : ''}${chip(x.ccq, '%', MODE.hi(x.ccq, 80, 60))}${chip(x.lat, ' ms', MODE.lo(x.lat, 10, 40))}</div></div>`;
-    }).join('');
+      return `<div class="cl cc ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
+        ${DevPic.img(model, 72)}<b class="cc-n">${esc(name)}</b><small class="cc-ip" dir="ltr">${esc(x.ip || x.mac || '')}</small>
+        ${tile('📶', x.signal != null ? x.signal + (x.rsig != null && x.rsig < 0 ? '/' + x.rsig : '') + ' dBm' : null, 'الإشارة', sigClass(x.signal))}
+        ${tile('◎', x.ccq != null ? x.ccq + '%' : null, 'CCQ', MODE.hi(x.ccq, 80, 60))}
+        ${tile('⁘', x.noise != null ? x.noise + ' dBm' : null, 'الضوضاء', 'nz')}
+        ${tile('↓', x.tx != null ? x.tx + ' Mbps' : null, 'تنزيل', 'dn')}
+        ${tile('↑', x.rx != null ? x.rx + ' Mbps' : null, 'رفع', 'up')}
+        ${x.lan != null ? tile('🔌', x.lan ? x.lan + ' Mb' : '✗', 'LAN', MODE.hi(x.lan, 100, 11)) : ''}
+        ${tile('⏱', x.uptime ? dur(x.uptime) : null, 'متصل من', '', 'auto')}
+        ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cc-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}">📈 السرعة هسه</button>` : ''}</div>`;
+    }).join('')}</div>`;
+  }
+  // سرعة مشترك على السكتر: رسم يتحدث كل 3 ثواني ما دام مفتوح
+  function cliThru(arg) {
+    const [devId, mac, ...nm] = String(arg).split('|'), name = nm.join('|');
+    if (!window.PhoneReader?.ready?.()) return UI.toast('شغّل الـ VPN أول');
+    PhoneReader.watch(devId);
+    const draw = () => {
+      const pts = PhoneReader.thru(devId, mac), W = 320, H = 150, now = Date.now(), T = 180000;
+      const max = Math.max(1, ...pts.map(p => Math.max(p.down, p.up))) * 1.15, X = t => W - (now - t) / T * W, Y = v => H - v / max * H;
+      const line = k => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p[k]).toFixed(1)}`).join('');
+      const last = pts[pts.length - 1];
+      return `<div class="sub" dir="ltr" style="text-align:end">${esc(mac)}</div>
+        <div style="display:flex;gap:10px;margin:8px 0"><span class="chip ok">↓ ${last ? last.down : '-'} Mbps</span><span class="chip warn">↑ ${last ? last.up : '-'} Mbps</span></div>
+        <svg viewBox="-34 -10 ${W + 44} ${H + 30}" style="width:100%;background:color-mix(in srgb,var(--accent) 6%,var(--card));border-radius:16px">
+          ${[0, .5, 1].map(f => `<line x1="0" x2="${W}" y1="${Y(max * f / 1.15)}" y2="${Y(max * f / 1.15)}" stroke="var(--line)" stroke-dasharray="3 4"/><text x="-6" y="${Y(max * f / 1.15) + 4}" font-size="10" text-anchor="end" fill="var(--mute)">${(max * f / 1.15).toFixed(1)}</text>`).join('')}
+          ${pts.length > 1 ? `<path d="${line('down')}" fill="none" stroke="#3b82f6" stroke-width="2.5" stroke-dasharray="6 4"/><path d="${line('up')}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="var(--mute)">ديجمع القراءات… ثواني</text>`}
+          <text x="0" y="${H + 18}" font-size="10" fill="var(--mute)">-180s</text><text x="${W / 2}" y="${H + 18}" font-size="10" text-anchor="middle" fill="var(--mute)">-90s</text><text x="${W}" y="${H + 18}" font-size="10" text-anchor="end" fill="var(--mute)">الآن</text>
+        </svg><p class="sub">الأزرق: اللي ينزل للمشترك. البرتقالي: اللي يرفعه. الأرقام بالميغابت.</p>`;
+    };
+    UI.modal('📈 ' + name, `<div id="thru">${draw()}</div>`);
+    clearInterval(window.__thruT);
+    window.__thruT = setInterval(() => { const el = document.getElementById('thru'); if (!el || UI.$('#modal').hidden) return clearInterval(window.__thruT); PhoneReader.watch(devId); el.innerHTML = draw(); }, 3000);
   }
   // تفاصيل مثل صفحة الجهاز: النظام، اللاسلكي، والمنافذ
   const bytes = v => v == null ? '' : v >= 1e12 ? (v / 1e12).toFixed(1) + 'T' : v >= 1e9 ? (v / 1e9).toFixed(1) + 'G' : v >= 1e6 ? (v / 1e6).toFixed(0) + 'M' : Math.round(v / 1e3) + 'K';
@@ -2902,6 +2937,7 @@ const Devices = (() => {
 
   Object.assign(actions, {
     sectorHealth: () => sectorHealth(),
+    cliThru: arg => cliThru(arg),
     devTab: k => { tab = k; App.render(); },
     badPwToggle: () => { badOpen = !badOpen; App.render(); },
     nanoPw: id => nanoPwForm(id),

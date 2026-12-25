@@ -80,7 +80,8 @@ window.PhoneReader = (() => {
     return { mac: x.mac || '', ip: x.lastip || x.remote?.ipaddr?.[0] || '', name: x.remote?.hostname || x.name || x.hostname || '',
       signal: num(x.signal), ccq: num(x.ccq ?? x.airmax?.quality), tx: num(x.tx_rate ?? x.txrate ?? x.tx), rx: num(x.rx_rate ?? x.rxrate ?? x.rx),
       rsig: num(x.remote?.signal), lat: num(x.tx_latency ?? x.remote?.tx_latency), model: x.remote?.platform || '',
-      lan: !e ? null : !e.plugged && e.plugged != null ? 0 : num(e.speed), uptime: num(x.uptime), distance: num(x.distance) };
+      lan: !e ? null : !e.plugged && e.plugged != null ? 0 : num(e.speed), uptime: num(x.uptime), distance: num(x.distance),
+      noise: num(x.noisefloor), txb: num(x.stats?.tx_bytes), rxb: num(x.stats?.rx_bytes) };
   });
 
   // ---------- MikroTik ----------
@@ -112,7 +113,9 @@ window.PhoneReader = (() => {
       const rows = i => r[i]?.trap ? [] : r[i]?.re || [], res = rows(0)[0] || {}, eth = rows(2)[0], k = REG.findIndex((_, i) => !r[4 + i * 2]?.trap);
       const reg = k < 0 ? [] : rows(4 + k * 2), wl = k < 0 ? {} : rows(5 + k * 2)[0] || {}, wi = rows(1).filter(i => /wlan|wifi|wireless/i.test(i.type + ' ' + i.name)), tot = num(res['total-memory']);
       const clients = reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '', signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']),
-        tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']), uptime: mtUptime(x.uptime), distance: num(x.distance), rsig: num(x['tx-signal-strength']) }));
+        tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']), uptime: mtUptime(x.uptime), distance: num(x.distance), rsig: num(x['tx-signal-strength']),
+        noise: num(x['signal-to-noise']) != null && num(x['signal-strength'] ?? x.signal) != null ? num(x['signal-strength'] ?? x.signal) - num(x['signal-to-noise']) : null,
+        txb: num(String(x.bytes || '').split(',')[0]), rxb: num(String(x.bytes || '').split(',')[1]) }));
       const ex = mtExtra(rows(10), wl, rows(1), reg, eth, rows(11)[0]);
       const sta = /station/.test(wl.mode || wl['configuration.mode'] || '') ? clients[0] : null;
       return { info: { ...ex, model: res['board-name'] || '', fw: res.version || '', cpu: pct(num(res['cpu-load'])), mem: tot ? pct((tot - num(res['free-memory'])) / tot * 100) : null,
@@ -188,6 +191,25 @@ window.PhoneReader = (() => {
     if (rt?.nano) return null; // IP الجلسة طلع نانو مو راوتر: ما نبيّن سطر راوتر
     return { ip, ok: !!p.alive, known: !!rt, brand: rt?.brand || '', login: rt?.login || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
   }
+  // سرعة كل مشترك على السكتر هسه: من فرق البايتات بين قراءة وقراءة (آخر 3 دقايق، بالذاكرة بس)
+  const thruMap = new Map();
+  function thruAdd(id, cl) {
+    const t = Date.now();
+    for (const x of cl) {
+      if (!x.mac || x.txb == null || x.rxb == null) continue;
+      const k = id + '|' + x.mac.toUpperCase(), h = thruMap.get(k) || [];
+      h.push({ t, txb: x.txb, rxb: x.rxb }); while (h.length && t - h[0].t > 200000) h.shift();
+      thruMap.set(k, h);
+    }
+  }
+  /** نقاط السرعة (ميغابت): down = اللي ينزل للمشترك، up = اللي يرفعه */
+  function thru(id, mac) {
+    const h = thruMap.get(id + '|' + String(mac).toUpperCase()) || [], out = [];
+    for (let i = 1; i < h.length; i++) { const dt = (h[i].t - h[i - 1].t) / 1000; if (dt <= 0) continue;
+      const d = h[i].txb - h[i - 1].txb, u = h[i].rxb - h[i - 1].rxb; if (d < 0 || u < 0) continue;
+      out.push({ t: h[i].t, down: +(d * 8 / dt / 1e6).toFixed(2), up: +(u * 8 / dt / 1e6).toFixed(2) }); }
+    return out;
+  }
   async function readSub(s) {
     const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' }, old = readings.get(s.id) || nanoSaved(s.id);
     let r;
@@ -216,6 +238,7 @@ window.PhoneReader = (() => {
     }
     try {
       const { info, list: cl } = await readHost(d.ip, d.brand || 'auto', { user: d.user, pass: d.pass }, true), t = track(d.id, info, cl.length), { bytes, ...i } = info;
+      thruAdd(d.id, cl);
       stations.set(d.id, { id: d.id, via: 'phone', ts: Date.now(), ok: true, error: '', info: { ...i, txr: t.tx, rxr: t.rx }, hist: t.hist, list: cl.sort((a, b) => (b.signal ?? -999) - (a.signal ?? -999)) });
       readings.set(d.id, { ...base, ts: Date.now(), ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, noise: i.noise, model: i.model, clients: cl.length });
     } catch (e) {
@@ -538,5 +561,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { thru, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();
