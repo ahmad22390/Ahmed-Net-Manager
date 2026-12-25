@@ -2214,7 +2214,7 @@ const Subscribers = (() => {
         ${Cloud.isActive() ? `<button class="wide" style="margin-top:10px" data-act="cardLink" data-id="${id}">🔗 رابط المشترك: يشوف اشتراكه من تليفونه</button>` : ''}
       </div>
 
-      ${nanoBox(s)}${routerBox(s)}
+      ${nanoBox(s)}<div id="routerbox">${routerBox(s)}</div>
       ${money ? `<div class="pf-bottom"><button class="pf-main" data-act="${sas ? 'sasActivate' : 'renew'}" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button></div>` : ''}`,
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><b class="grow" style="text-align:center">تفاصيل المشترك</b>
        <button class="square" data-act="note" data-id="${id}" aria-label="ملاحظة">${icon('note')}</button>
@@ -2280,7 +2280,7 @@ const Subscribers = (() => {
       const box = document.getElementById('nanobox');
       if (UI.$('#modal').hidden || !box || box.dataset.sub !== s.id) { clearInterval(tick); return; }
       Cloud.live(s.id);
-      const fresh = Store.sub(s.id); if (fresh) { box.outerHTML = nanoBox(fresh); document.getElementById('nanobox').dataset.sub = s.id; }
+      const fresh = Store.sub(s.id); if (fresh) { box.outerHTML = nanoBox(fresh); document.getElementById('nanobox').dataset.sub = s.id; const rb = document.getElementById('routerbox'), h = routerBox(fresh); if (rb && rb.dataset.h !== h) { rb.innerHTML = h; rb.dataset.h = h; } }
     }, 4000);
     setTimeout(() => { const b = document.getElementById('nanobox'); if (b) b.dataset.sub = s.id; }, 0);
   }
