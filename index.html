@@ -2265,9 +2265,12 @@ const Subscribers = (() => {
   };
   // بطاقة الراوتر لوحدها: IP الجلسة طلع راوتر والنانو مضاف بإيدك
   function routerBox(s) {
-    const r = Store.nano(s)?.router; if (!r) return '';
+    let r = Store.nano(s)?.router; if (!r) return '';
+    // IP الجلسة تغيّر من ساس بعد آخر قراءة: نبيّن الجديد، والحالة تنتظر القراءة الجاية
+    const cur = String(s.online && s.ip || '').trim();
+    if (cur && cur !== r.ip) r = { ip: cur, ok: null, brand: r.brand, model: r.model };
     return `<div class="pf-card"><div class="pf-head">${icon('router')}<b class="grow">معلومات الراوتر</b>
-        <span class="pf-pill ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'يستجيب' : 'لا يستجيب'}</span>
+        <span class="pf-pill ${r.ok == null ? '' : r.ok ? 'ok' : 'bad'}">${r.ok == null ? 'ديفحص…' : r.ok ? 'يستجيب' : 'لا يستجيب'}</span>
         <a class="pf-ico" href="http://${esc(r.ip)}" target="_blank" rel="noopener" title="فتح صفحة الراوتر">${icon('gear')}</a></div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${DevPic.img(r.model, 44, 'router')}<div><b>راوتر${r.brand ? ' ' + esc(r.brand) : ''}</b>
         <div class="sub" dir="ltr">${esc(r.ip)}${r.model && r.model !== r.brand ? ' · ' + esc(r.model) : ''}</div></div></div>${routerBtns(s)}</div>`;
@@ -2633,7 +2636,7 @@ const Devices = (() => {
     }, 'حفظ');
   }
   // راوتر TP-Link: باسورده (يتخزن عند صاحب الشغل بس) وتغيير باسورد الواي فاي
-  const routerIp = s => { const n = Store.nano(s); return n?.router?.ip || (n?.kind === 'router' ? n.ip : '') || ''; };
+  const routerIp = s => { const n = Store.nano(s); if (n?.router) return String(s.online && s.ip || n.router.ip).trim(); return n?.kind === 'router' ? n.ip : ''; };
   function routerPwForm(id) {
     if (!Cloud.seesSecrets()) return UI.toast('باسوردات الأجهزة لصاحب الشغل بس');
     const s = Store.sub(id), c = (Store.data.routerCreds || {})[id] || {};
