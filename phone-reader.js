@@ -175,6 +175,12 @@ window.PhoneReader = (() => {
     }
     return null;
   }
+  async function routerInfo(ip, prev) {
+    const p = await native('ping', { host: ip.split(':')[0] }).catch(() => ({ alive: false }));
+    if (prev && prev.ip === ip && prev.known) return { ...prev, ok: !!p.alive };
+    const rt = p.alive ? await router(ip).catch(() => null) : null;
+    return { ip, ok: !!p.alive, known: !!rt, brand: rt?.brand || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
+  }
   async function readSub(s) {
     const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' }, old = readings.get(s.id) || nanoSaved(s.id);
     let r;
@@ -190,6 +196,9 @@ window.PhoneReader = (() => {
       const rt = await router(ip).catch(() => null);
       r = rt ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
     }
+    // عنده IP نانو مضاف، و IP الجلسة من ساس غيره: هذا الراوتر، نشوف يستجيب ونوعه
+    const sip = String(s.online && s.ip || '').trim();
+    if (s.nanoIp && sip && sip.split(':')[0] !== String(s.nanoIp).split(':')[0]) r.router = await routerInfo(sip, old?.router);
     r.ts = Date.now(); readings.set(s.id, r); return r;
   }
   async function readDevice(d) {
@@ -262,7 +271,7 @@ window.PhoneReader = (() => {
   // نحفظ بالقاعدة بس إذا تغيّر شي مهم أو مرّت ساعة، حتى ما تخلص حصة Firebase
   const far = (a, b, n) => (a == null) !== (b == null) || a != null && Math.abs(a - b) >= n;
   // القراءات تنعرض من التليفون مباشرة، فالقاعدة تحتاج بس: وقع/رجع، أو تغيّر كبير، أو كل 6 ساعات
-  const worth = (o, n, gap) => !o || o.ok !== n.ok || o.kind !== n.kind || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 12) || o.lan !== n.lan : o.error !== n.error);
+  const worth = (o, n, gap) => !o || o.ok !== n.ok || o.kind !== n.kind || o.router?.ok !== n.router?.ok || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 12) || o.lan !== n.lan : o.error !== n.error);
   function persist() {
     let dirty = false;
     for (const [map, key, gap] of [[readings, 'nano', 6 * 3600e3], [stations, 'stations', 3 * 3600e3]]) {

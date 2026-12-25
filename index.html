@@ -333,6 +333,7 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .dv-tog{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--fg);font-size:max(10px,calc(14px*var(--fs)));cursor:pointer}
 .cl{display:flex;gap:10px;align-items:center;padding:10px;margin-top:8px;border-radius:16px;background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .dvp{flex:none;width:var(--z);height:var(--z);border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;place-items:center}.dvp svg{width:86%;height:86%}[data-theme="dark"] .dvp{background:#e9ecf2}
+.pf-rt{display:flex;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .dv-sys{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 9%,var(--card));font-weight:700;font-size:max(10px,calc(13px*var(--fs)))}.dv-sys small{color:var(--mute);font-weight:600}
 .dv-box{margin-top:10px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:var(--card)}.dv-bt{display:block;margin-bottom:6px;font-size:max(10px,calc(14px*var(--fs)))}
 .dv-kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed var(--line)}.dv-kv small{color:var(--mute)}.dv-kv span{font-weight:700;overflow-wrap:anywhere;text-align:left}.dv-kv .ok{color:var(--ok)}.dv-kv .warn{color:var(--warn)}.dv-kv .bad{color:var(--bad)}
@@ -2250,7 +2251,9 @@ const Subscribers = (() => {
           ${n.model || n.ap ? `<div class="sub" style="margin-top:8px;display:flex;gap:8px;align-items:center">${DevPic.img(n.model, 34)}<span>${esc([n.model && DevPic.name(n.model) + ' · ' + n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</span></div>` : ''}`
         : `<div class="pf-empty">${icon('router')}<div><b>${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'شغّل الـ VPN حتى تطلع القراءة' : 'بانتظار قارئ النانو') : 'الجهاز لا يستجيب'}</b>
           <div class="sub">${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'القراءات تطلع بس والـ VPN شغال' : 'تنقرا القراءة خلال دقيقتين') : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
-      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>${ip ? Reboot.box(s.id, 'sub') : ''}
+      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>
+      ${n?.router ? `<div class="pf-rt">${DevPic.img(n.router.model, 34, 'router')}<div class="grow"><b>الراوتر${n.router.brand ? ' ' + esc(n.router.brand) : ''}</b><div class="sub" dir="ltr">${esc(n.router.ip)}</div></div>
+        <span class="pf-pill ${n.router.ok ? 'ok' : 'bad'}">${n.router.ok ? 'يستجيب' : 'لا يستجيب'}</span><a class="pf-ico" href="http://${esc(n.router.ip)}" target="_blank" rel="noopener" title="فتح صفحة الراوتر">${icon('gear')}</a></div>` : ''}${ip ? Reboot.box(s.id, 'sub') : ''}
       ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
   }
   // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
