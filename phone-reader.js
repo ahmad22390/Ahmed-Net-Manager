@@ -159,12 +159,37 @@ window.PhoneReader = (() => {
   }
   // sub: النانو من IP ثابت، أو IP الجلسة إذا المشترك متصل هسه (لأن بعد ما يفصل ممكن يصير لغيره)
   const targetOf = s => String(s.nanoIp || (s.online ? s.ip : '') || '').trim();
+  // راوتر مو نانو: نفتح صفحته الرئيسية ونعرف نوعه من كلامها
+  const ROUTERS = [['TP-Link', /tp-?link|archer|tl-wr|deco/i], ['Tenda', /tenda/i], ['Mercusys', /mercusys/i], ['Huawei', /huawei|hg8|echolife/i], ['ZTE', /\bzte\b|zxhn/i],
+    ['MikroTik', /routeros|mikrotik|webfig/i], ['D-Link', /d-?link|dir-\d/i], ['Netis', /netis/i], ['Xiaomi', /xiaomi|miwifi|redmi/i], ['Totolink', /totolink/i], ['Cudy', /cudy/i], ['Asus', /asus|rt-[an]/i], ['Nokia', /nokia|g-240/i]];
+  async function router(ip) {
+    const host = ip.split(':')[0];
+    for (const base of ['http://' + host, 'https://' + host]) {
+      const r = await http(base + '/').catch(() => null);
+      if (!r || !r.status) continue;
+      const t = String(r.text || '').slice(0, 20000);
+      if (/airos|ubnt|ubiquiti/i.test(t)) return null; // هذا نانو فعلاً
+      const brand = (ROUTERS.find(([, re]) => re.test(t)) || [])[0] || '';
+      const title = ((t.match(/<title[^>]*>([^<]{1,60})/i) || [])[1] || '').trim();
+      return { brand, title };
+    }
+    return null;
+  }
   async function readSub(s) {
-    const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' };
+    const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' }, old = readings.get(s.id) || nanoSaved(s.id);
     let r;
+    // عرفناه راوتر قبل: بس نتأكد يستجيب، وما نجرب باسوردات النانو عليه
+    if (old?.kind === 'router' && old.ip === ip) {
+      const p = await native('ping', { host: ip.split(':')[0] }).catch(() => ({ alive: false }));
+      r = { ...base, ok: !!p.alive, error: p.alive ? '' : 'ما يوصل', kind: 'router', brand: old.brand, model: old.model };
+      r.ts = Date.now(); readings.set(s.id, r); return r;
+    }
     try { const { info: i } = await readHost(ip, 'auto', (Store.data.nanoCreds || {})[s.id] || {}, false);
       r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: i.ssid, hostname: i.hostname, noise: i.noise };
-    } catch (e) { r = { ...base, ok: false, error: e.message }; }
+    } catch (e) {
+      const rt = await router(ip).catch(() => null);
+      r = rt ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
+    }
     r.ts = Date.now(); readings.set(s.id, r); return r;
   }
   async function readDevice(d) {
@@ -230,13 +255,14 @@ window.PhoneReader = (() => {
   // الأحدث من الاثنين: قراءة التليفون أو قراءة السيرفر المحفوظة
   const newer = (a, b) => b && (!a || b.ts > a.ts) ? b : a || null;
   // الـ VPN مطفي: ما نبيّن قراءات قديمة، بس اللي ينقرا هسه
+  const nanoSaved = id => (Store.data.nano || []).find(x => x.id === id);
   const nano = (id, saved) => vpnOn() ? newer(saved, readings.get(id)) : null;
   const station = id => vpnOn() ? newer((Store.data.stations || []).find(x => x.id === id), stations.get(id)) : null;
 
   // نحفظ بالقاعدة بس إذا تغيّر شي مهم أو مرّت ساعة، حتى ما تخلص حصة Firebase
   const far = (a, b, n) => (a == null) !== (b == null) || a != null && Math.abs(a - b) >= n;
   // القراءات تنعرض من التليفون مباشرة، فالقاعدة تحتاج بس: وقع/رجع، أو تغيّر كبير، أو كل 6 ساعات
-  const worth = (o, n, gap) => !o || o.ok !== n.ok || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 12) || o.lan !== n.lan : o.error !== n.error);
+  const worth = (o, n, gap) => !o || o.ok !== n.ok || o.kind !== n.kind || n.ts - o.ts > gap || (n.ok ? far(o.signal, n.signal, 12) || o.lan !== n.lan : o.error !== n.error);
   function persist() {
     let dirty = false;
     for (const [map, key, gap] of [[readings, 'nano', 6 * 3600e3], [stations, 'stations', 3 * 3600e3]]) {
