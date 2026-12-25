@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const ROOT = `https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents`;
 const APP_URL = 'https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/main/index.html';
-const EVERY = 5 * 60000;
+const EVERY = 2 * 60000; // كل دقيقتين حتى حالة الاتصال و IP الجلسة تبين بسرعة (الكتابة بس للي تغيّر)
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
 const SECRETS = path.join(__dirname, 'sas-secrets.json');
 const CACHE = path.join(__dirname, 'app-cache.html');

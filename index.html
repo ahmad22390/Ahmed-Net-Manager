@@ -2172,6 +2172,9 @@ const Subscribers = (() => {
   }
 
   function profile(id) {
+    // يجيب آخر حالة (متصل و IP الجلسة) أول ما ينفتح المشترك، مرة كل 30 ثانية على الأكثر
+    if (Date.now() - (window.__profSync || 0) > 30000) { window.__profSync = Date.now(); Cloud.sync?.().then(n => { if (!n) return; App.render(); if (!UI.$('#modal').hidden && UI.$('#modal .pf-card') && window.__profId === id) profile(id); }).catch(() => {}); }
+    window.__profId = id;
     const s = Store.sub(id);
     if (!s) return UI.close();
     const r = Logic.remaining(s.expiry), price = Store.priceOf(s), money = Store.can('money'), sas = More.sasCfg(s);
