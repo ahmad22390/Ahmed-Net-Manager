@@ -2438,10 +2438,11 @@ const Subscribers = (() => {
       const s = Store.sub(id);
       form('تجديد الاشتراك',
         `<p class="sub">${esc(s.name)} · كل شهر 30 يوماً</p>` + field('months', 'عدد الأشهر', 1, 'number', 'min="1" max="12"') +
-        field('price', 'سعر الشهر (د.ع)', Store.priceOf(s), 'text', 'inputmode="numeric"') +
-        field('paid', 'المدفوع الآن (الباقي يصير دين)', Store.priceOf(s), 'text', 'inputmode="numeric"'),
+        field('price', 'المبلغ (سعر الشهر د.ع)', Store.priceOf(s), 'text', 'inputmode="numeric"') +
+        `<label class="row" style="border:0;padding-inline:0"><span class="grow"><b>واصل</b><div class="sub">استلمت الفلوس. إذا تطفيها، المبلغ كله ينحسب دين على المشترك</div></span>
+          <input class="switch" type="checkbox" name="got" checked></label>`,
         v => {
-          const m = Logic.toNumber(v.months), p = Logic.toNumber(v.price), paid = Logic.toNumber(v.paid || '0');
+          const m = Logic.toNumber(v.months), p = Logic.toNumber(v.price), paid = v.got ? (m || 0) * (p || 0) : 0;
           if (!m || m < 1 || m > 12) return 'عدد الأشهر من 1 إلى 12';
           if (p === null || p < 0 || paid === null || paid < 0) return 'تحقق من المبالغ';
           Store.renew(id, m, p, paid); UI.toast('تم التجديد');
