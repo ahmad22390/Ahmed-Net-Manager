@@ -218,6 +218,110 @@ window.PhoneReader = (() => {
     }
   }
 
+
+  // ---------- راوتر TP-Link (Archer C6 وفوگ): الدخول المشفّر وتغيير باسورد الواي فاي ----------
+  // نفس خطوات صفحة الراوتر: RSA للباسورد، وAES للطلبات مع توقيع (النسخ الجديدة 1.11+ RSA بس)
+  const TP = (() => {
+    const md5 = str => {
+      const k = [], r = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+      for (let i = 0; i < 64; i++) k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0;
+      const b = new TextEncoder().encode(str), n = ((b.length + 8 >> 6) + 1) * 16, w = new Array(n).fill(0);
+      for (let i = 0; i < b.length; i++) w[i >> 2] |= b[i] << (i % 4 * 8);
+      w[b.length >> 2] |= 0x80 << (b.length % 4 * 8); w[n - 2] = b.length * 8;
+      let [a0, b0, c0, d0] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+      for (let j = 0; j < n; j += 16) {
+        let [a, bb, c, d] = [a0, b0, c0, d0];
+        for (let i = 0; i < 64; i++) {
+          let f, g;
+          if (i < 16) { f = (bb & c) | (~bb & d); g = i; } else if (i < 32) { f = (d & bb) | (~d & c); g = (5 * i + 1) % 16; }
+          else if (i < 48) { f = bb ^ c ^ d; g = (3 * i + 5) % 16; } else { f = c ^ (bb | ~d); g = (7 * i) % 16; }
+          const t = d; d = c; c = bb;
+          const x = (a + f + k[i] + (w[j + g] | 0)) | 0, s = r[(i >> 4) * 4 + i % 4];
+          bb = (bb + ((x << s) | (x >>> (32 - s)))) | 0; a = t;
+        }
+        a0 = (a0 + a) | 0; b0 = (b0 + bb) | 0; c0 = (c0 + c) | 0; d0 = (d0 + d) | 0;
+      }
+      return [a0, b0, c0, d0].map(v => [0, 1, 2, 3].map(i => ((v >>> (i * 8)) & 255).toString(16).padStart(2, '0')).join('')).join('');
+    };
+    const pow = (b, e, m) => { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+    const rsa = (text, nn, ee) => { // PKCS#1 v1.5
+      const n = BigInt('0x' + nn), k = nn.length / 2 | 0, m = new TextEncoder().encode(text);
+      if (m.length > k - 11) throw new Error('النص طويل على المفتاح');
+      const ps = []; while (ps.length < k - 3 - m.length) { const x = crypto.getRandomValues(new Uint8Array(1))[0]; if (x) ps.push(x); }
+      const em = [0, 2, ...ps, 0, ...m].map(x => x.toString(16).padStart(2, '0')).join('');
+      return pow(BigInt('0x' + em), BigInt('0x' + ee), n).toString(16).padStart(k * 2, '0');
+    };
+    const hex16 = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join('');
+    const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+    async function aes(key, iv) {
+      const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), 'AES-CBC', false, ['encrypt', 'decrypt']), v = new TextEncoder().encode(iv);
+      return {
+        enc: async t => b64(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: v }, k, new TextEncoder().encode(t))),
+        dec: async t => new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: v }, k, Uint8Array.from(atob(t), c => c.charCodeAt(0))))
+      };
+    }
+    const form = o => Object.entries(o).map(([a, b]) => encodeURIComponent(a) + '=' + encodeURIComponent(b)).join('&');
+    const jsonOf = t => { try { return JSON.parse(t); } catch { return null; } };
+    const sysauth = r => { for (const c of r.cookies || []) { const m = /sysauth=([^;]+)/.exec(c); if (m) return m[1]; } return ''; };
+    const fail = d => { const e = d?.errorcode || d?.data?.errorcode; const left = d?.data?.attemptsAllowed;
+      return new Error(e === 'login failed' || /fail|password/i.test(e || '') ? 'باسورد الراوتر غلط' + (left != null ? ` (باقي ${left} محاولات)` : '') : e === 'user conflict' || /conflict/i.test(e || '') ? 'أحد فاتح صفحة الراوتر هسه، سكّرها وجرّب' : 'الراوتر رفض: ' + (e || 'رد غير مفهوم')); };
+
+    async function login(host, pass, user = 'admin') {
+      let last = new Error('ما يوصل للراوتر');
+      for (const base of ['http://' + host, 'https://' + host]) {
+        const L = base + '/cgi-bin/luci/;stok=/login?form=';
+        const kr = await http(L + 'keys&operation=read', { method: 'POST' }).catch(() => null);
+        const kd = kr && jsonOf(kr.text);
+        if (!kd?.data?.password) { if (kr?.status) last = new Error('هذا الراوتر مو من نوع Archer الجديد، أو صفحته مقفولة'); continue; }
+        const [pn, pe] = kd.data.password, ref = { Referer: base + '/webpages/index.html', Origin: base };
+        if (pn.length >= 512) { // نسخة 1.11+: RSA بس
+          const r = await http(L + 'login', { method: 'POST', headers: { ...ref, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'operation=login&password=' + rsa(pass, pn, pe) });
+          const d = jsonOf(r.text); if (!d?.success || !d.data?.stok) throw fail(d);
+          return { base, ref, stok: d.data.stok, auth: sysauth(r), plain: true };
+        }
+        const ad = jsonOf((await http(L + 'auth&operation=read', { method: 'POST' })).text);
+        if (!ad?.data?.key) throw new Error('رد الراوتر غير مفهوم (auth)');
+        const [nn, ee] = ad.data.key, seq = +ad.data.seq, key = hex16(), iv = hex16(), c = await aes(key, iv), hash = md5(user + pass);
+        const sign = (txt) => { let o = ''; for (let i = 0; i < txt.length; i += 53) o += rsa(txt.slice(i, i + 53), nn, ee); return o; };
+        const data = await c.enc(`operation=login&password=${rsa(pass, pn, pe)}&confirm=true`);
+        const r = await http(L + 'login', { method: 'POST', headers: { ...ref, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ sign: sign(`k=${key}&i=${iv}&h=${hash}&s=${seq + data.length}`), data }) });
+        const raw = jsonOf(r.text), d = raw?.data && typeof raw.data === 'string' ? jsonOf(await c.dec(raw.data)) : raw;
+        if (!d?.success || !d.data?.stok) throw fail(d || raw);
+        return { base, ref, stok: d.data.stok, auth: sysauth(r), c, seq, hash, sign: t => sign(t) };
+      }
+      throw last;
+    }
+    async function req(S, path, params) {
+      const q = Object.entries(params).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join(''), url = `${S.base}/cgi-bin/luci/;stok=${S.stok}/${path}${q}`, body = JSON.stringify(params);
+      const headers = { ...S.ref, 'Content-Type': 'application/json', ...(S.auth && { Cookie: 'sysauth=' + S.auth }) };
+      let d;
+      if (S.plain) d = jsonOf((await http(url, { method: 'POST', headers, body })).text);
+      else {
+        const data = await S.c.enc(body), r = await http(url, { method: 'POST', headers, body: form({ sign: S.sign(`h=${S.hash}&s=${S.seq + data.length}`), data }) });
+        const raw = jsonOf(r.text); d = raw?.data && typeof raw.data === 'string' ? jsonOf(await S.c.dec(raw.data)) : raw;
+      }
+      if (!d?.success) throw fail(d);
+      return d.data || {};
+    }
+    const logout = S => req(S, 'admin/system?form=logout', { operation: 'write' }).catch(() => {});
+    /** يقرا أسماء الشبكات، ويغيّر الباسورد إذا انطى باسورد جديد */
+    async function wifi(ip, cred, next) {
+      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
+      const S = await login(String(ip).trim(), cred.pass, cred.user || 'admin'), out = [];
+      try {
+        for (const band of ['wireless_2g', 'wireless_5g']) {
+          let cur; try { cur = await req(S, 'admin/wireless?form=' + band, { operation: 'read' }); } catch { continue; }
+          const ssid = cur[band + '_ssid'] ?? cur.ssid; if (ssid == null) continue;
+          if (next) await req(S, 'admin/wireless?form=' + band, { operation: 'write', [band + '_psk_key']: next });
+          out.push({ band: band.endsWith('5g') ? '5G' : '2.4G', ssid });
+        }
+      } finally { await logout(S); }
+      if (!out.length) throw new Error('دخلنا للراوتر بس ما لگينا إعدادات الواي فاي');
+      return out;
+    }
+    return { wifi };
+  })();
+
   // ---------- ريبوت: نفس خطوات السيرفر ----------
   const wait = ms => new Promise(r => setTimeout(r, ms));
   async function alive(host) {
@@ -356,5 +460,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { tpWifi: TP.wifi, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();

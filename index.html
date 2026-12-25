@@ -1462,7 +1462,7 @@ const Cloud = (() => {
 
   // ---------- الأسرار: tenants/{uid}/secrets/main يقراها صاحب الشغل وسيرفره بس ----------
   let secHash = null, secLoaded = 0;
-  const secretsOf = d => ({ tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {},
+  const secretsOf = d => ({ tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {}, router: d.routerCreds || {},
     dev: { ...Object.fromEntries(Object.entries(d.nanoCreds || {}).filter(([, x]) => x && (x.user || x.pass))),
       ...Object.fromEntries((d.devices || []).filter(x => x.user || x.pass).map(x => [x.id, { user: x.user || '', pass: x.pass || '' }])) } });
   // باسورد نانو لكل مشترك: بمستند الأسرار ويه باسوردات الأجهزة (المفتاح = معرّف المشترك)
@@ -1490,14 +1490,14 @@ const Cloud = (() => {
     if (s && d.secAt) {
       Object.assign(d, { tgToken: s.tgToken || '', tgRelay: s.tgRelay || '', devCreds: s.devCreds || {} });
       for (const x of d.devices || []) Object.assign(x, { user: s.dev?.[x.id]?.user || '', pass: s.dev?.[x.id]?.pass || '' });
-      d.nanoCreds = nanoCredsFrom(s, d);
+      d.nanoCreds = nanoCredsFrom(s, d); d.routerCreds = s.router || {};
       secLoaded = d.secAt; secHash = H(JSON.stringify(secretsOf(d)));
     } else {
       // أول نقل: تنكتب الأسرار بمكانها الجديد أول، وبعدها pushNow ينظف المكان القديم
       if (s) {
         Object.assign(d, { tgToken: d.tgToken || s.tgToken || '', tgRelay: d.tgRelay || s.tgRelay || '', devCreds: { ...s.devCreds, ...Object.fromEntries(Object.entries(d.devCreds || {}).filter(x => x[1])) } });
         for (const x of d.devices || []) { x.user ||= s.dev?.[x.id]?.user || ''; x.pass ||= s.dev?.[x.id]?.pass || ''; }
-        d.nanoCreds = { ...nanoCredsFrom(s, d), ...d.nanoCreds };
+        d.nanoCreds = { ...nanoCredsFrom(s, d), ...d.nanoCreds }; d.routerCreds = { ...s.router, ...d.routerCreds };
       }
       await writeSecrets(d, Date.now());
     }
@@ -2241,7 +2241,7 @@ const Subscribers = (() => {
         ${ip ? `<a class="pf-ico" href="http://${esc(ip)}" target="_blank" rel="noopener" title="فتح صفحة الراوتر">${icon('gear')}</a>` : ''}</div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${DevPic.img(n.model, 44, 'router')}<div><b>راوتر${n.brand ? ' ' + esc(n.brand) : ''}</b>
         <div class="sub">المشترك متصل براوتر مو نانو، فما تطلع إشارة ولا CCQ</div></div></div>
-      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${n.model && n.model !== n.brand ? ' · ' + esc(n.model) : ''}</div></div>`;
+      <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${n.model && n.model !== n.brand ? ' · ' + esc(n.model) : ''}</div>${routerBtns(s)}</div>`;
     return `<div id="nanobox" class="pf-card">
       <div class="pf-head">${icon('router')}<b class="grow">${n?.router ? 'معلومات النانو' : 'معلومات الجهاز'}</b>
         <span class="pf-pill ${state[1]}">${isLive ? '🔴 ' : ''}${state[0]}</span><small class="sub">${when}</small>
@@ -2255,6 +2255,8 @@ const Subscribers = (() => {
       ${ip ? Reboot.box(s.id, 'sub') : ''}
       ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
   }
+  const routerBtns = s => !Cloud.seesSecrets() || !Store.can('devices') ? '' : `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button data-act="routerWifi" data-id="${s.id}" class="grow">📶 باسورد الواي فاي</button><button data-act="routerPw" data-id="${s.id}">🔑 باسورد الراوتر${(Store.data.routerCreds || {})[s.id] ? ' ✓' : ''}</button></div>`;
   // بطاقة الراوتر لوحدها: IP الجلسة طلع راوتر والنانو مضاف بإيدك
   function routerBox(s) {
     const r = Store.nano(s)?.router; if (!r) return '';
@@ -2262,7 +2264,7 @@ const Subscribers = (() => {
         <span class="pf-pill ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'يستجيب' : 'لا يستجيب'}</span>
         <a class="pf-ico" href="http://${esc(r.ip)}" target="_blank" rel="noopener" title="فتح صفحة الراوتر">${icon('gear')}</a></div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px">${DevPic.img(r.model, 44, 'router')}<div><b>راوتر${r.brand ? ' ' + esc(r.brand) : ''}</b>
-        <div class="sub" dir="ltr">${esc(r.ip)}${r.model && r.model !== r.brand ? ' · ' + esc(r.model) : ''}</div></div></div></div>`;
+        <div class="sub" dir="ltr">${esc(r.ip)}${r.model && r.model !== r.brand ? ' · ' + esc(r.model) : ''}</div></div></div>${routerBtns(s)}</div>`;
   }
   // يشغّل القراءة المباشرة ويحدّث بطاقة النانو كل 4 ثواني ما دام ملف المشترك مفتوح
   function goLive(s) {
@@ -2624,6 +2626,39 @@ const Devices = (() => {
       Store.save(); UI.toast('انحفظ. القراءة الجاية تستعمله'); if (window.PhoneReader?.ready()) PhoneReader.readSub(s).then(() => App.render());
     }, 'حفظ');
   }
+  // راوتر TP-Link: باسورده (يتخزن عند صاحب الشغل بس) وتغيير باسورد الواي فاي
+  const routerIp = s => { const n = Store.nano(s); return n?.router?.ip || (n?.kind === 'router' ? n.ip : '') || ''; };
+  function routerPwForm(id) {
+    if (!Cloud.seesSecrets()) return UI.toast('باسوردات الأجهزة لصاحب الشغل بس');
+    const s = Store.sub(id), c = (Store.data.routerCreds || {})[id] || {};
+    UI.form('باسورد راوتر ' + s.name, `<div class="note">باسورد صفحة الراوتر (مو باسورد الواي فاي). راوترات Archer الجديدة تطلب باسورد بس، فاترك اليوزر فارغ.</div>
+      ${UI.field('user', 'اليوزر (للقديمة بس)', c.user || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off" placeholder="admin"')}
+      ${UI.field('pass', 'الباسورد', c.pass || '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off"')}`, v => {
+      const user = (v.user || '').trim(), pass = (v.pass || '').trim();
+      Store.data.routerCreds ||= {};
+      if (pass) Store.data.routerCreds[id] = { user, pass }; else delete Store.data.routerCreds[id];
+      Store.save(); UI.toast('انحفظ باسورد الراوتر'); App.render();
+    }, 'حفظ');
+  }
+  function routerWifiForm(id) {
+    const s = Store.sub(id), ip = routerIp(s), c = (Store.data.routerCreds || {})[id];
+    if (!ip) return UI.toast('ما لگينا راوتر لهذا المشترك');
+    if (!c?.pass) return routerPwForm(id);
+    if (!window.PhoneReader?.tpWifi) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
+    if (!PhoneReader.vpn()) return UI.toast('شغّل الـ VPN أول');
+    UI.form('باسورد الواي فاي · ' + s.name, `<div class="note">يتغير باسورد الواي فاي بالراوتر نفسه (2.4G و 5G). كل الأجهزة المتصلة بالواي فاي تفصل وترجع تتصل بالباسورد الجديد. لراوترات TP-Link Archer.</div>
+      ${UI.field('pw', 'الباسورد الجديد (8 أحرف أو أكثر)', '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off" minlength="8" maxlength="63"')}`, v => {
+      const pw = (v.pw || '').trim();
+      if (pw.length < 8 || pw.length > 63) return 'الباسورد لازم يكون من 8 لـ 63 حرف';
+      if (/[^\x20-\x7e]/.test(pw)) return 'استعمل حروف إنكليزية وأرقام بس';
+      UI.toast('ديتغيّر باسورد الواي فاي…');
+      PhoneReader.tpWifi(ip, c, pw).then(list => {
+        Store.log?.('edit', `غيّر باسورد الواي فاي لـ ${s.name}`);
+        UI.modal('تغيّر باسورد الواي فاي ✓', `<p>الشبكات اللي تغيّرت:</p><div class="list">${list.map(x => `<div class="row"><span class="grow"><b dir="auto">${esc(x.ssid)}</b><div class="sub">${x.band}</div></span></div>`).join('')}</div>
+          <p class="sub">الباسورد الجديد: <b dir="ltr">${esc(pw)}</b></p>`);
+      }).catch(e => UI.modal('ما تغيّر الباسورد', `<p>${esc(e.message)}</p><p class="sub">تأكد إن الراوتر TP-Link Archer، وإن صفحته تنفتح من زر الترس، وباسوردها صحيح.</p>`));
+    }, 'غيّر الباسورد');
+  }
   function badPwBox(can) {
     const bad = Store.data.subs.filter(s => { const n = Store.nano(s); return n && !n.ok && /باسورد/.test(n.error || ''); });
     if (!bad.length) return '';
@@ -2794,6 +2829,8 @@ const Devices = (() => {
     devTab: k => { tab = k; App.render(); },
     badPwToggle: () => { badOpen = !badOpen; App.render(); },
     nanoPw: id => nanoPwForm(id),
+    routerPw: id => routerPwForm(id),
+    routerWifi: id => routerWifiForm(id),
     devCreds: () => {
       const c = Store.data.devCreds || {};
       form('باسوردات الأجهزة', `<div class="note">القارئ ياخذها من هنا مباشرة، ما تحتاج تفتح Termux. إذا أكثر من باسورد افصلها بفاصلة، مثل: <b dir="ltr">pass1,pass2</b> ويجربها بالترتيب.</div>
