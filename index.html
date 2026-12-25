@@ -1771,6 +1771,9 @@ const Cloud = (() => {
         else if (r.status === 403 && !verified() && !lic.f) { contact = txt(conf.f?.phone); plan = { until: 0, kind: 'verify' }; planAt = Date.now(); return; } // التجربة تبدي بعد تأكيد الإيميل
       }
       else if (mine && acc.f && Date.now() - (ms(acc.f.seen) || 0) > 6 * 3600e3) await put('accounts/' + t, info, { updateMask: { fieldPaths: Object.keys(info) }, ...stamp(['seen']) });
+      // نسخة التطبيق وعدد لوحات إيرثلنك: حتى مدير التطبيق يشوف منو حدّث ومنو ضاف إيرثلنك (كتابة منفصلة، إذا القواعد ما تسمح تنعبر)
+      if (acc.f) { const ex = { apk: +(window.AzoNative?.version?.() || 0), el: (Store.data.panels || []).filter(p => p.type === 'earthlink' && p.enabled !== false).length };
+        if (+(acc.f.apk?.integerValue ?? -1) !== ex.apk || +(acc.f.el?.integerValue ?? -1) !== ex.el) put('accounts/' + t, ex, { updateMask: { fieldPaths: ['apk', 'el'] } }).catch(() => {}); }
       contact = txt(conf.f?.phone); hub = txt(conf.f?.hub).toLowerCase(); elKey = txt(conf.f?.elKey);
       const l = lic.f, a = acc.f;
       plan = l ? { until: ms(l.until), kind: l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid' } : a ? { until: ms(a.created) + TRIAL, kind: 'trial' } : null;
@@ -1805,7 +1808,7 @@ const Cloud = (() => {
         return out; };
       const [acc, lic] = await Promise.all([all('accounts'), all('licenses')]), L = new Map(lic.map(d => [d.name.split('/').pop(), d.fields || {}]));
       return acc.map(d => { const id = d.name.split('/').pop(), f = d.fields || {}, l = L.get(id);
-        return { id, email: txt(f.email), name: txt(f.name), phone: txt(f.phone), subs: +(f.subs?.integerValue || 0), devices: +(f.devices?.integerValue || 0), created: ms(f.created), seen: ms(f.seen),
+        return { id, email: txt(f.email), name: txt(f.name), phone: txt(f.phone), subs: +(f.subs?.integerValue || 0), devices: +(f.devices?.integerValue || 0), apk: f.apk ? +f.apk.integerValue : null, el: f.el ? +f.el.integerValue : null, created: ms(f.created), seen: ms(f.seen),
           until: l ? ms(l.until) : ms(f.created) + TRIAL, kind: l ? (l.admin?.booleanValue ? 'admin' : l.stopped?.booleanValue ? 'stopped' : 'paid') : 'trial', hidden: !!l?.hidden?.booleanValue }; });
     },
     // إشعار لكل الوكلاء: يطلع داخل التطبيق، وبالتليفون للي عنده النسخة الجديدة
@@ -2781,7 +2784,7 @@ const Plan = (() => {
         ${!list && !err ? '<p class="sub">جاري التحميل…</p>' : list && !all.length ? '<p class="sub">ماكو وكلاء بعد. يطلعون هنا لما يسوون حساب ويفتحون التطبيق.</p>' : ''}
         ${(showHidden ? [...all, ...hid] : all).map(a => { const [t, c] = state(a), wa = a.phone && UI.whatsapp(a.phone, ''), live = a.until > Date.now() && a.kind !== 'stopped';
           return `<div class="card ag" data-q="${esc([a.name, a.email, a.phone].join(' ').toLowerCase())}"><div class="row" style="padding:0;border:0"><span class="grow"><b>${esc(a.name || a.email)}</b><div class="sub"><bdi dir="ltr">${esc(a.email)}</bdi></div>${a.phone ? `<div class="sub"><bdi dir="ltr">${esc(a.phone)}</bdi></div>` : ''}</span><span class="chip ${c}">${t}</span></div>
-            <div class="sub" style="margin:8px 0">${live ? `باقي ${days(left(a.until))}، لحد ${date(a.until)}` : `انتهى ${date(a.until)}`}<br>${a.subs} مشترك، ${a.devices} جهاز. آخر دخول ${at(a.seen)}<br>فتح الحساب ${at(a.created)}</div>
+            <div class="sub" style="margin:8px 0">${live ? `باقي ${days(left(a.until))}، لحد ${date(a.until)}` : `انتهى ${date(a.until)}`}<br>${a.subs} مشترك، ${a.devices} جهاز.${a.apk != null ? ` ${a.apk ? 'نسخة التطبيق ' + a.apk : 'من المتصفح'}${a.apk && a.apk < AppVer.code() ? ' (قديمة)' : ''}.` : ''}${a.el ? ` إيرثلنك ✓ (${a.el} لوحة).` : a.el === 0 ? ' بدون إيرثلنك.' : ''} آخر دخول ${at(a.seen)}<br>فتح الحساب ${at(a.created)}</div>
             ${same(a) ? '<div class="note warn">هذا الإيميل مكرر بأكثر من حساب</div>' : ''}
             <div class="actions"><button class="primary" data-act="agMonth" data-id="${esc(a.id)}">تفعيل شهر</button><button data-act="agDays" data-id="${esc(a.id)}">أيام</button>
               ${wa ? `<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}${live ? `<button class="danger" data-act="agStop" data-id="${esc(a.id)}">إيقاف</button>` : ''}<button data-act="agHide" data-id="${esc(a.id)}">${a.hidden ? 'رجّعه للقائمة' : 'إخفاء'}</button></div></div>`; }).join('')}
@@ -4407,7 +4410,7 @@ const AppVer = (() => {
     document.body.appendChild(d);
   };
   setTimeout(gate, 500); setTimeout(maybe, 3000); setInterval(maybe, 3600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) maybe(); });
-  return { banner, info, check, mine };
+  return { banner, info, check, mine, code: () => latest?.code || 0 };
 })();
 </script>
 <script>

@@ -34,7 +34,8 @@ service cloud.firestore {
     match /accounts/{t} {
       function ok() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['email', 'name', 'phone', 'subs', 'devices', 'created', 'seen'])
+        return d.keys().hasOnly(['email', 'name', 'phone', 'subs', 'devices', 'created', 'seen', 'apk', 'el'])
+          && (!('apk' in d) || d.apk is int) && (!('el' in d) || d.el is int)
           && d.email == request.auth.token.email && d.name is string && d.name.size() <= 80
           && d.phone is string && d.phone.size() <= 20 && d.subs is int && d.devices is int;
       }

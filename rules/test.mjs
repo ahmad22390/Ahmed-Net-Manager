@@ -20,6 +20,8 @@ await t('create account', yes(setDoc(doc(a, 'accounts/agA'), acc('a@x.iq'))));
 await t('trial agent writes', yes(w(a, 'agA')));
 await t('trial agent batch of 400', yes((() => { const q = writeBatch(a); for (let i = 0; i < 400; i++) q.set(doc(a, `tenants/agA/docs/x${i}`), row); return q.commit(); })()));
 await t('stats update', yes(updateDoc(doc(a, 'accounts/agA'), { subs: 5, seen: serverTimestamp() })));
+await t('app version update', yes(updateDoc(doc(a, 'accounts/agA'), { apk: 17, el: 1 })));
+await t('bad app version denied', no(updateDoc(doc(a, 'accounts/agA'), { apk: 'x' })));
 await t('cannot move created', no(updateDoc(doc(a, 'accounts/agA'), { created: serverTimestamp() })));
 await t('cannot delete account', no(deleteDoc(doc(a, 'accounts/agA'))));
 await t('agent cannot license self', no(setDoc(doc(a, 'licenses/agA'), { until: D(999), stopped: false, admin: true })));
