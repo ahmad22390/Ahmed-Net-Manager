@@ -88,6 +88,77 @@ public class Watch extends JobService {
         return b.toString("UTF-8");
     }
 
+    // ---------- نسخة محلية من القاعدة: قراءة كاملة مرة باليوم، وبعدها بس اللي تغيّر (حتى ما تخلص حصة Firebase) ----------
+    static final String[] COLS = { "subs", "devices", "stations" };
+    static Map<String, Map<String, JSONObject>> local;
+    static String localTenant = "", localSince = "";
+    /** وقت Firestore بشكل ثابت حتى المقارنة تصح (الكسور بطول 9) */
+    static String norm(String t) {
+        if (t == null || t.isEmpty()) return "";
+        int dot = t.indexOf('.'), z = t.indexOf('Z');
+        if (z < 0) return t;
+        String frac = dot > 0 ? t.substring(dot + 1, z) : "";
+        while (frac.length() < 9) frac += "0";
+        return (dot > 0 ? t.substring(0, dot) : t.substring(0, z)) + "." + frac + "Z";
+    }
+    static String rows(String project, String tenant, String token, String q) throws Exception {
+        return call("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/" + tenant + ":runQuery", "application/json", q, token);
+    }
+    static synchronized Map<String, Map<String, JSONObject>> cache(Context c, String project, String tenant, String token, long now) throws Exception {
+        java.io.File file = new java.io.File(c.getFilesDir(), "watch-cache.json");
+        JSONObject root = null;
+        if (local == null && file.exists()) try (InputStream in = new java.io.FileInputStream(file)) { ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n); root = new JSONObject(b.toString("UTF-8")); } catch (Exception ignored) { }
+        if (root != null && !tenant.equals(root.optString("tenant"))) root = null;
+        if (local != null && !tenant.equals(localTenant)) local = null;
+        String since = root != null ? root.optString("since") : localSince;
+        boolean full = (local == null && root == null) || since.isEmpty() || now - prefs(c).getLong("cacheFull", 0) > DAY;
+        if (local == null && root != null) {
+            local = new HashMap<>();
+            JSONObject cols = root.getJSONObject("cols");
+            for (String n : COLS) { Map<String, JSONObject> m = new HashMap<>(); JSONObject o = cols.optJSONObject(n); if (o != null) for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); m.put(k, o.getJSONObject(k)); } local.put(n, m); }
+        }
+        if (full || local == null) {
+            local = new HashMap<>(); since = "";
+            for (String n : COLS) {
+                Map<String, JSONObject> m = new HashMap<>();
+                JSONArray res = new JSONArray(rows(project, tenant, token, "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"docs\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"collection\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + n + "\"}}}}}"));
+                since = take(res, null, m, since);
+                local.put(n, m);
+            }
+            prefs(c).edit().putLong("cacheFull", now).apply();
+        } else {
+            for (int page = 0; page < 10; page++) {
+                JSONArray res = new JSONArray(rows(project, tenant, token, "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"docs\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"updated_at\"},\"op\":\"GREATER_THAN\",\"value\":{\"timestampValue\":\"" + since + "\"}}},\"orderBy\":[{\"field\":{\"fieldPath\":\"updated_at\"},\"direction\":\"ASCENDING\"}],\"limit\":300}}"));
+                int got = 0; for (int i = 0; i < res.length(); i++) if (res.getJSONObject(i).has("document")) got++;
+                since = take(res, local, null, since);
+                if (got < 300) break;
+            }
+        }
+        JSONObject cols = new JSONObject();
+        for (String n : COLS) { JSONObject o = new JSONObject(); for (Map.Entry<String, JSONObject> e : local.get(n).entrySet()) o.put(e.getKey(), e.getValue()); cols.put(n, o); }
+        try (OutputStream o = new java.io.FileOutputStream(file)) { o.write(new JSONObject().put("tenant", tenant).put("since", since).put("cols", cols).toString().getBytes("UTF-8")); }
+        localTenant = tenant; localSince = since;
+        return local;
+    }
+    /** يدخّل نتايج الاستعلام بالنسخة المحلية، ويرجع أحدث وقت تعديل */
+    static String take(JSONArray res, Map<String, Map<String, JSONObject>> all, Map<String, JSONObject> one, String since) throws Exception {
+        for (int i = 0; i < res.length(); i++) {
+            JSONObject d = res.getJSONObject(i).optJSONObject("document");
+            if (d == null) continue;
+            JSONObject f = d.getJSONObject("fields");
+            String at = f.has("updated_at") ? f.getJSONObject("updated_at").optString("timestampValue") : d.optString("updateTime");
+            at = norm(at);
+            if (at.compareTo(since) > 0) since = at;
+            String col = f.has("collection") ? f.getJSONObject("collection").optString("stringValue") : "", id = f.has("id") ? f.getJSONObject("id").optString("stringValue") : "";
+            Map<String, JSONObject> m = one != null ? one : all.get(col);
+            if (m == null || id.isEmpty()) continue;
+            if (f.has("deleted") && f.getJSONObject("deleted").optBoolean("booleanValue")) { m.remove(id); continue; }
+            try { m.put(id, new JSONObject(f.getJSONObject("data").getString("stringValue"))); } catch (Exception ignored) { }
+        }
+        return since;
+    }
+    static List<JSONObject> cached(String name) { return local == null || local.get(name) == null ? new ArrayList<>() : new ArrayList<>(local.get(name).values()); }
+
     /** يقرا مجموعة كاملة (subs, stations, devices …) */
     static List<JSONObject> collection(String project, String tenant, String token, String name) throws Exception {
         String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"docs\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"collection\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"" + name + "\"}}}}}";
@@ -107,12 +178,12 @@ public class Watch extends JobService {
     static int outages(Context c, SharedPreferences p, String project, String tenant, String token, long now, PendingIntent open) {
         try {
             Map<String, String> names = new HashMap<>();
-            for (JSONObject d : collection(project, tenant, token, "devices")) names.put(d.optString("id"), d.optString("name", d.optString("ip")));
+            for (JSONObject d : cached("devices")) names.put(d.optString("id"), d.optString("name", d.optString("ip")));
             Set<String> wasDown = new HashSet<>(p.getStringSet("down", new HashSet<>())), down = new HashSet<>();
             NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
             if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("net") == null)
                 nm.createNotificationChannel(new NotificationChannel("net", "انقطاع الأجهزة", NotificationManager.IMPORTANCE_HIGH));
-            for (JSONObject st : collection(project, tenant, token, "stations")) {
+            for (JSONObject st : cached("stations")) {
                 String id = st.optString("id");
                 if (!names.containsKey(id) || now - st.optLong("ts", 0) > 15 * 60000) continue; // قراءة قديمة: قارئ السيرفر واكف، ما نحكم
                 boolean off = !st.optBoolean("ok", true) && "ما يوصل".equals(st.optString("error"));
@@ -148,9 +219,9 @@ public class Watch extends JobService {
         String token = t.getString("id_token");
         if (!t.optString("refresh_token", refresh).equals(refresh)) p.edit().putString("refresh", t.getString("refresh_token")).apply();
 
-        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"docs\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"collection\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"subs\"}}}}}";
-        JSONArray res = new JSONArray(call("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/" + tenant + ":runQuery",
-            "application/json", q, token));
+        long now0 = System.currentTimeMillis();
+        cache(c, project, tenant, token, now0);
+        List<JSONObject> subsList = cached("subs");
 
         long now = System.currentTimeMillis();
         notice(c, p, project, token, now);
@@ -160,13 +231,7 @@ public class Watch extends JobService {
         long nextAt = Long.MAX_VALUE; JSONArray upcoming = new JSONArray(); // الأحداث الجاية: حتى المنبّه يصحّي التليفون بوقتها بالضبط
         Calendar mid = Calendar.getInstance(); mid.set(Calendar.HOUR_OF_DAY, 0); mid.set(Calendar.MINUTE, 0); mid.set(Calendar.SECOND, 0);
         long dayStart = mid.getTimeInMillis();
-        for (int i = 0; i < res.length(); i++) {
-            JSONObject d = res.getJSONObject(i).optJSONObject("document");
-            if (d == null) continue;
-            JSONObject f = d.getJSONObject("fields");
-            if (f.has("deleted") && f.getJSONObject("deleted").optBoolean("booleanValue")) continue;
-            JSONObject s;
-            try { s = new JSONObject(f.getJSONObject("data").getString("stringValue")); } catch (Exception e) { continue; }
+        for (JSONObject s : subsList) {
             long exp = s.optLong("expiry", 0);
             if (exp <= 0) continue;
             long left = exp - now;
