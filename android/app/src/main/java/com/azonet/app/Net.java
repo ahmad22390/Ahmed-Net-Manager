@@ -69,11 +69,65 @@ final class Net {
             if (in != null) try (InputStream i = in) {
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
                 byte[] b = new byte[8192];
-                for (int n; (n = i.read(b)) > 0; ) { o.write(b, 0, n); if (o.size() > MAX) throw new IOException("الرد كبير"); }
+                try {
+                    for (int n; (n = i.read(b)) > 0; ) { o.write(b, 0, n); if (o.size() > MAX) throw new IOException("الرد كبير"); }
+                } catch (IOException e) {
+                    // بعض راوترات TP-Link تگول الرد مقطّع (chunked) وهو مو مقطّع: نعيد الطلب بـ HTTP/1.0 ونقرا الرد خام
+                    String m = String.valueOf(e.getMessage());
+                    if (u.getProtocol().equals("http") && (m.contains("Expected leading") || m.contains("chunk"))) return raw(u, method, headers, body);
+                    throw e;
+                }
                 r.text = new String(o.toByteArray(), StandardCharsets.UTF_8);
             }
             return r;
         } finally { c.disconnect(); }
+    }
+
+    /** طلب HTTP/1.0 خام (بدون chunked) للأجهزة اللي ردها مخربط */
+    static Reply raw(URL u, String method, Map<String, String> headers, String body) throws IOException {
+        int port = u.getPort() > 0 ? u.getPort() : 80;
+        String path = (u.getPath() == null || u.getPath().isEmpty() ? "/" : u.getPath()) + (u.getQuery() != null ? "?" + u.getQuery() : "");
+        byte[] d = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        try (Socket so = new Socket(Proxy.NO_PROXY)) {
+            so.connect(new InetSocketAddress(u.getHost(), port), CONNECT);
+            so.setSoTimeout(READ);
+            StringBuilder q = new StringBuilder(method + " " + path + " HTTP/1.0\r\nHost: " + u.getHost() + (u.getPort() > 0 ? ":" + port : "") + "\r\nConnection: close\r\nAccept-Encoding: identity\r\n");
+            for (Map.Entry<String, String> h : headers.entrySet()) q.append(h.getKey()).append(": ").append(h.getValue().replaceAll("[\r\n]", "")).append("\r\n");
+            if (body != null) q.append("Content-Length: ").append(d.length).append("\r\n");
+            q.append("\r\n");
+            OutputStream o = so.getOutputStream(); o.write(q.toString().getBytes(StandardCharsets.UTF_8)); o.write(d); o.flush();
+            ByteArrayOutputStream all = new ByteArrayOutputStream(); InputStream in = so.getInputStream(); byte[] b = new byte[8192];
+            try { for (int n; (n = in.read(b)) > 0; ) { all.write(b, 0, n); if (all.size() > MAX) break; } } catch (SocketTimeoutException ignored) { }
+            String t = new String(all.toByteArray(), StandardCharsets.ISO_8859_1);
+            int cut = t.indexOf("\r\n\r\n"); if (cut < 0) cut = t.indexOf("\n\n");
+            String head = cut < 0 ? t : t.substring(0, cut);
+            byte[] raw = Arrays.copyOfRange(all.toByteArray(), cut < 0 ? all.size() : cut + (t.startsWith("\r\n\r\n", cut) ? 4 : 2), all.size());
+            Reply r = new Reply();
+            String[] lines = head.split("\r?\n");
+            try { r.status = Integer.parseInt(lines[0].split(" ")[1]); } catch (Exception e) { r.status = 200; }
+            boolean chunked = false;
+            for (int i = 1; i < lines.length; i++) {
+                int k = lines[i].indexOf(':'); if (k < 0) continue;
+                String name = lines[i].substring(0, k).trim(), val = lines[i].substring(k + 1).trim();
+                if (name.equalsIgnoreCase("Set-Cookie")) r.cookies.add(val);
+                if (name.equalsIgnoreCase("Transfer-Encoding") && val.toLowerCase().contains("chunked")) chunked = true;
+            }
+            r.text = new String(chunked ? dechunk(raw) : raw, StandardCharsets.UTF_8);
+            return r;
+        }
+    }
+    /** فك chunked بتسامح: إذا الشكل مو صحيح نرجع الرد مثل ما هو */
+    static byte[] dechunk(byte[] b) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); int i = 0;
+        try {
+            while (i < b.length) {
+                int e = i; while (e < b.length - 1 && !(b[e] == '\r' && b[e + 1] == '\n')) e++;
+                String h = new String(b, i, e - i, StandardCharsets.ISO_8859_1).trim(); int sc = h.indexOf(';'); if (sc >= 0) h = h.substring(0, sc);
+                int n = Integer.parseInt(h, 16); if (n == 0) break;
+                o.write(b, e + 2, n); i = e + 2 + n + 2;
+            }
+            return o.toByteArray();
+        } catch (Exception x) { return b; }
     }
 
     /** أجهزة Ubiquiti شهادتها ذاتية وأحياناً TLS قديم. هذا يستعمل للأجهزة الداخلية بس، مو للإنترنت. */
