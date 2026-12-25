@@ -2255,8 +2255,14 @@ const Subscribers = (() => {
       ${ip ? Reboot.box(s.id, 'sub') : ''}
       ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
   }
-  const routerBtns = s => !Cloud.seesSecrets() || !Store.can('devices') ? '' : `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button data-act="routerWifi" data-id="${s.id}" class="grow">📶 باسورد الواي فاي</button><button data-act="routerPw" data-id="${s.id}">🔑 باسورد الراوتر${(Store.data.routerCreds || {})[s.id] ? ' ✓' : ''}</button></div>`;
+  const routerBtns = s => {
+    const fi = (Store.data.routerInfo || {})[s.id];
+    const line = fi ? `<div class="sub" style="margin-top:8px" dir="auto">${esc([fi.model && fi.model + (fi.hw ? ' ' + fi.hw.replace(fi.model, '').trim() : ''), fi.fw && 'الإصدار ' + fi.fw].filter(Boolean).join(' · '))}
+        <span class="chip ${/حديث/.test(fi.gen) ? 'ok' : 'warn'}">${esc(fi.gen)}</span>${fi.note ? `<div>${esc(fi.note)}</div>` : ''}</div>` : '';
+    return line + (!Cloud.seesSecrets() || !Store.can('devices') ? '' : `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button data-act="routerWifi" data-id="${s.id}" class="grow">📶 باسورد الواي فاي</button><button data-act="routerReboot" data-id="${s.id}" class="grow">🔄 ريبوت</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button data-act="routerInfo" data-id="${s.id}" class="grow">ℹ️ الإصدار</button><button data-act="routerPw" data-id="${s.id}" class="grow">🔑 باسورد الراوتر${(Store.data.routerCreds || {})[s.id] ? ' ✓' : ''}</button></div>`);
+  };
   // بطاقة الراوتر لوحدها: IP الجلسة طلع راوتر والنانو مضاف بإيدك
   function routerBox(s) {
     const r = Store.nano(s)?.router; if (!r) return '';
@@ -2659,6 +2665,23 @@ const Devices = (() => {
       }).catch(e => UI.modal('ما تغيّر الباسورد', `<p>${esc(e.message)}</p><p class="sub">تأكد إن الراوتر TP-Link Archer، وإن صفحته تنفتح من زر الترس، وباسوردها صحيح.</p>`));
     }, 'غيّر الباسورد');
   }
+  function routerAct(id, what) {
+    const s = Store.sub(id), ip = routerIp(s), c = (Store.data.routerCreds || {})[id];
+    if (!ip) return UI.toast('ما لگينا راوتر لهذا المشترك');
+    if (!c?.pass) return routerPwForm(id);
+    if (!window.PhoneReader?.tpInfo) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
+    if (!PhoneReader.vpn()) return UI.toast('شغّل الـ VPN أول');
+    if (what === 'info') {
+      UI.toast('نقرا إصدار الراوتر…');
+      return PhoneReader.tpInfo(ip, c).then(x => { (Store.data.routerInfo ||= {})[id] = { ...x, at: Date.now() }; Store.saveLocal(); App.render(); UI.toast('انقرت معلومات الراوتر ✓'); })
+        .catch(e => UI.modal('ما گدرنا نقرا الراوتر', `<p>${esc(e.message)}</p>`));
+    }
+    UI.confirmBox(`ريبوت راوتر ${s.name}؟ الإنترنت يفصل عنده دقيقة أو دقيقتين لحد ما يرجع.`, () => {
+      UI.toast('ديصير ريبوت للراوتر…');
+      PhoneReader.tpReboot(ip, c).then(() => { Store.log?.('reboot', `ريبوت راوتر ${s.name}`, { subId: s.id }); UI.toast('انرسل الريبوت ✓ الراوتر يرجع خلال دقيقتين'); })
+        .catch(e => UI.modal('ما صار الريبوت', `<p>${esc(e.message)}</p>`));
+    });
+  }
   function badPwBox(can) {
     const bad = Store.data.subs.filter(s => { const n = Store.nano(s); return n && !n.ok && /باسورد/.test(n.error || ''); });
     if (!bad.length) return '';
@@ -2831,6 +2854,8 @@ const Devices = (() => {
     nanoPw: id => nanoPwForm(id),
     routerPw: id => routerPwForm(id),
     routerWifi: id => routerWifiForm(id),
+    routerInfo: id => routerAct(id, 'info'),
+    routerReboot: id => routerAct(id, 'reboot'),
     devCreds: () => {
       const c = Store.data.devCreds || {};
       form('باسوردات الأجهزة', `<div class="note">القارئ ياخذها من هنا مباشرة، ما تحتاج تفتح Termux. إذا أكثر من باسورد افصلها بفاصلة، مثل: <b dir="ltr">pass1,pass2</b> ويجربها بالترتيب.</div>

@@ -319,7 +319,24 @@ window.PhoneReader = (() => {
       if (!out.length) throw new Error('دخلنا للراوتر بس ما لگينا إعدادات الواي فاي');
       return out;
     }
-    return { wifi };
+    /** الموديل والإصدار، وإذا الراوتر من الجيل الحديث لو القديم */
+    async function info(ip, cred) {
+      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
+      let S;
+      try { S = await login(String(ip).trim(), cred.pass, cred.user || 'admin'); }
+      catch (e) { if (/مو من نوع Archer/.test(e.message)) return { gen: 'قديم', note: 'راوتر قديم (يوزر وباسورد)، تغيير الواي فاي والريبوت بعدهن ما مدعومات إله' }; throw e; }
+      try {
+        const d = await req(S, 'admin/firmware?form=upgrade', { operation: 'read' }).catch(() => ({}));
+        return { gen: S.plain ? 'حديث (1.11+)' : 'حديث', model: d.model || '', hw: d.hardware_version || '', fw: d.firmware_version || '' };
+      } finally { await logout(S); }
+    }
+    async function reboot(ip, cred) {
+      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
+      const S = await login(String(ip).trim(), cred.pass, cred.user || 'admin');
+      await req(S, 'admin/system?form=reboot', { operation: 'write' }).catch(e => { if (/باسورد|رفض/.test(e.message)) throw e; }); // الراوتر يطفي قبل ما يرد
+      return true;
+    }
+    return { wifi, info, reboot };
   })();
 
   // ---------- ريبوت: نفس خطوات السيرفر ----------
@@ -460,5 +477,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { tpWifi: TP.wifi, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();
