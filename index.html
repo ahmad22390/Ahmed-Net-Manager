@@ -2248,7 +2248,7 @@ const Subscribers = (() => {
         ${ip ? `<a class="pf-ico" href="http://${esc(ip)}" target="_blank" rel="noopener" title="فتح صفحة النانو">${icon('gear')}</a>` : ''}</div>
       ${n?.ok ? `<div class="pf-grid">${tile('Signal', sig != null ? sig + ' dBm' : '--', cls(sig, -65, -75))}${tile('CCQ', q != null ? q + '%' : '--', cls(q, 80, 60))}
           ${tile('LAN', lan != null ? lan + ' Mb' + (n.duplex === false ? ' Half' : '') : '--', lan != null && lan <= 10 ? 'bad' : '')}${tile('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')}</div>
-          ${n.model || n.ap ? `<div class="sub" style="margin-top:8px;display:flex;gap:8px;align-items:center">${DevPic.img(n.model, 34)}<span>${esc([n.model && DevPic.name(n.model) + ' · ' + n.model, n.ap && 'السكتر: ' + n.ap].filter(Boolean).join(' · '))}</span></div>` : ''}`
+          ${n.model || n.ap ? `<div class="sub" style="margin-top:8px;display:flex;gap:8px;align-items:center">${DevPic.img(n.model, 34)}<span>${esc([n.model && DevPic.name(n.model) + ' · ' + n.model, n.ap && 'السكتر: ' + String(n.ap).replace(/&amp;/g, '&')].filter(Boolean).join(' · '))}</span></div>` : ''}`
         : `<div class="pf-empty">${icon('router')}<div><b>${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'شغّل الـ VPN حتى تطلع القراءة' : 'بانتظار قارئ النانو') : 'الجهاز لا يستجيب'}</b>
           <div class="sub">${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'القراءات تطلع بس والـ VPN شغال' : 'تنقرا القراءة خلال دقيقتين') : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
       <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>

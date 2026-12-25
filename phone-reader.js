@@ -191,7 +191,7 @@ window.PhoneReader = (() => {
       r.ts = Date.now(); readings.set(s.id, r); return r;
     }
     try { const { info: i } = await readHost(ip, 'auto', (Store.data.nanoCreds || {})[s.id] || {}, false);
-      r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: i.ssid, hostname: i.hostname, noise: i.noise };
+      r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: String(i.ssid || '').replace(/&amp;/g, '&'), hostname: i.hostname, noise: i.noise };
     } catch (e) {
       const rt = await router(ip).catch(() => null);
       r = rt ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
