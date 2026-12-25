@@ -169,7 +169,7 @@ async function setup() {
 
 async function main() {
   if (process.argv.includes('--setup')) return setup();
-  log('مزامنة ساس — كل 5 دقائق');
+  log(`مزامنة ساس — كل ${EVERY / 60000} دقيقة`);
   for (;;) {
     try { await within(syncOnce(), 4 * 60000); } catch (e) { log('خطأ:', e.message); }
     await new Promise(r => setTimeout(r, EVERY));
