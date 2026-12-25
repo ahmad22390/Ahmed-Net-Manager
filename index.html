@@ -2261,7 +2261,7 @@ const Subscribers = (() => {
   const routerBtns = s => {
     const fi = (Store.data.routerInfo || {})[s.id];
     const line = fi ? `<div class="sub" style="margin-top:8px" dir="auto">${esc([fi.model && fi.model + (fi.hw ? ' ' + fi.hw.replace(fi.model, '').trim() : ''), fi.fw && 'الإصدار ' + fi.fw].filter(Boolean).join(' · '))}
-        <span class="chip ${/حديث/.test(fi.gen) ? 'ok' : 'warn'}">${esc(fi.gen)}</span>${fi.note ? `<div>${esc(fi.note)}</div>` : ''}</div>` : '';
+        <span class="chip ${/حديث|C20/.test(fi.gen) ? 'ok' : 'warn'}">${esc(fi.gen)}</span>${fi.note ? `<div>${esc(fi.note)}</div>` : ''}</div>` : '';
     return line + (!Cloud.seesSecrets() || !Store.can('devices') ? '' : `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
       <button data-act="routerWifi" data-id="${s.id}" class="grow">📶 باسورد الواي فاي</button><button data-act="routerReboot" data-id="${s.id}" class="grow">🔄 ريبوت الراوتر</button></div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button data-act="routerInfo" data-id="${s.id}" class="grow">ℹ️ الإصدار</button><button data-act="routerPw" data-id="${s.id}" class="grow">🔑 باسورد الراوتر${(Store.data.routerCreds || {})[s.id] ? ' ✓' : ''}</button></div>`);
@@ -2660,7 +2660,7 @@ const Devices = (() => {
     if (!c?.pass) return routerPwForm(id);
     if (!window.PhoneReader?.tpWifi) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
     if (!PhoneReader.vpn()) return UI.toast('شغّل الـ VPN أول');
-    UI.form('باسورد الواي فاي · ' + s.name, `<div class="note">يتغير باسورد الواي فاي بالراوتر نفسه (2.4G و 5G). كل الأجهزة المتصلة بالواي فاي تفصل وترجع تتصل بالباسورد الجديد. لراوترات TP-Link Archer.</div>
+    UI.form('باسورد الواي فاي · ' + s.name, `<div class="note">يتغير باسورد الواي فاي بالراوتر نفسه (2.4G و 5G). كل الأجهزة المتصلة بالواي فاي تفصل وترجع تتصل بالباسورد الجديد. لراوترات TP-Link (Archer C6 والأحدث، وC20 وC50 وTL-WR840N/841N الجديدة).</div>
       ${UI.field('pw', 'الباسورد الجديد (8 أحرف أو أكثر)', '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off" minlength="8" maxlength="63"')}`, v => {
       const pw = (v.pw || '').trim();
       if (pw.length < 8 || pw.length > 63) return 'الباسورد لازم يكون من 8 لـ 63 حرف';
@@ -2670,7 +2670,7 @@ const Devices = (() => {
         Store.log?.('edit', `غيّر باسورد الواي فاي لـ ${s.name}`);
         UI.modal('تغيّر باسورد الواي فاي ✓', `<p>الشبكات اللي تغيّرت:</p><div class="list">${list.map(x => `<div class="row"><span class="grow"><b dir="auto">${esc(x.ssid)}</b><div class="sub">${x.band}</div></span></div>`).join('')}</div>
           <p class="sub">الباسورد الجديد: <b dir="ltr">${esc(pw)}</b></p>`);
-      }).catch(e => UI.modal('ما تغيّر الباسورد', `<p>${esc(e.message)}</p><p class="sub">تأكد إن الراوتر TP-Link Archer، وإن صفحته تنفتح من زر الترس، وباسوردها صحيح.</p>`));
+      }).catch(e => UI.modal('ما تغيّر الباسورد', `<p>${esc(e.message)}</p><p class="sub">تأكد إن الراوتر TP-Link، وإن صفحته تنفتح من زر الترس، وباسوردها صحيح.</p>`));
     }, 'غيّر الباسورد');
   }
   function routerAct(id, what) {

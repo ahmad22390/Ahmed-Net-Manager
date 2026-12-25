@@ -309,13 +309,67 @@ window.PhoneReader = (() => {
       if (!d?.success) throw fail(d);
       return d.data || {};
     }
-    const logout = S => req(S, 'admin/system?form=logout', { operation: 'write' }).catch(() => {});
+    const logout = S => S.gdpr ? Promise.resolve() : req(S, 'admin/system?form=logout', { operation: 'write' }).catch(() => {});
+
+    // ---------- الجيل اللي قبله (Archer C20/C50، TL-WR840N/841N الجديدة): /cgi_gdpr ----------
+    const rsaRaw = (text, nn, ee) => { const k = nn.length / 2 | 0, m = [...new TextEncoder().encode(text)]; while (m.length < k) m.push(0);
+      return pow(BigInt('0x' + m.map(x => x.toString(16).padStart(2, '0')).join('')), BigInt('0x' + ee), BigInt('0x' + nn)).toString(16).padStart(k * 2, '0'); };
+    const digits16 = () => (Date.now() + '' + (100000000 + Math.floor(Math.random() * 899999999))).slice(0, 16);
+    const keep = (S, r) => { for (const c of r?.cookies || []) { const kv = String(c).split(';')[0]; const [k] = kv.split('='); if (k) S.jar[k.trim()] = kv.trim(); } };
+    const jar = S => Object.values(S.jar).join('; ');
+    async function gdprLogin(host, pass, user = 'admin') {
+      let last = new Error('ما يوصل للراوتر');
+      for (const base of ['http://' + host, 'https://' + host]) {
+        for (const raw of [false, true]) {
+          const S = { gdpr: true, base, jar: {}, hash: md5(user + pass) }, hd = () => ({ Referer: base + '/', 'Content-Type': 'text/plain', ...(Object.keys(S.jar).length && { Cookie: jar(S) }) });
+          keep(S, await http(base + '/', { headers: { Referer: base + '/' } }).catch(() => null));
+          const kr = await http(base + '/cgi/getParm', { method: 'POST', headers: hd() }).catch(() => null);
+          const t = kr?.text || '', ee = /var ee="([^"]+)"/.exec(t)?.[1], nn = /var nn="([^"]+)"/.exec(t)?.[1], seq = +(/var seq="([^"]+)"/.exec(t)?.[1]);
+          if (!ee || !nn) { if (kr?.status) last = new Error('هذا الراوتر من نوع ما مدعوم بعد'); break; }
+          keep(S, kr);
+          const key = digits16(), iv = digits16(), c = await aes(key, iv), chunk = raw ? nn.length / 2 : 53, enc1 = raw ? rsaRaw : rsa;
+          const sign = txt => { let o = ''; for (let i = 0; i < txt.length; i += chunk) o += enc1(txt.slice(i, i + chunk), nn, ee); return o; };
+          const data = await c.enc(`8\r\n[/cgi/login#0,0,0,0,0,0#0,0,0,0,0,0]0,2\r\nusername=${user}\r\npassword=${pass}\r\n`);
+          const r = await http(base + '/cgi_gdpr', { method: 'POST', headers: hd(), body: `sign=${sign(`key=${key}&iv=${iv}&h=${S.hash}&s=${seq + data.length}`)}\r\ndata=${data}\r\n` }).catch(() => null);
+          keep(S, r);
+          let d = ''; try { d = await c.dec(String(r?.text || '').trim()); } catch { }
+          if (/\$\.ret=71233/.test(d)) throw new Error('باسورد الراوتر غلط');
+          if (!/\$\.ret=0/.test(d)) { last = new Error('الراوتر رفض الدخول' + (d ? ' (' + (/\$\.ret=(\d+)/.exec(d)?.[1] || '?') + ')' : '')); continue; }
+          keep(S, await http(base + '/', { headers: hd() }).catch(() => null));
+          return Object.assign(S, { c, seq, sign: txt => sign(txt), hd });
+        }
+      }
+      throw last;
+    }
+    async function act(S, acts) { // acts: [type, oid, stack, attrs[]]
+      const body = acts.map(a => a[0]).join('&') + '\r\n' + acts.map(([, oid, st = '0,0,0,0,0,0', at = []], i) => `[${oid}#${st}#0,0,0,0,0,0]${i},${at.length}\r\n${at.join('\r\n')}\r\n`).join('');
+      const data = await S.c.enc(body);
+      const r = await http(S.base + '/cgi_gdpr', { method: 'POST', headers: S.hd(), body: `sign=${S.sign(`h=${S.hash}&s=${S.seq + data.length}`)}\r\ndata=${data}\r\n` });
+      if (r.status !== 200) throw new Error('الراوتر رد بخطأ ' + r.status);
+      let d = ''; try { d = await S.c.dec(String(r.text || '').trim()); } catch { d = String(r.text || ''); }
+      const out = {}; let cur = null;
+      for (const line of d.split('\n')) { const m = /^\[\d+,\d+,\d+,\d+,\d+,\d+\](\d+)/.exec(line); if (m) { cur = out[m[1]] = {}; continue; } const i = line.indexOf('='); if (cur && i > 0) cur[line.slice(0, i)] = line.slice(i + 1).trim(); }
+      const ret = /\$\.ret=(\d+)/.exec(d)?.[1]; if (ret && ret !== '0') throw new Error('الراوتر رفض الأمر (' + ret + ')');
+      return out;
+    }
+    const BANDS = [['1,1,0,0,0,0', '2.4G'], ['1,2,0,0,0,0', '5G']];
+    async function anyLogin(host, cred) {
+      try { return await login(host, cred.pass, cred.user || 'admin'); }
+      catch (e) { if (!/مو من نوع Archer/.test(e.message)) throw e; return gdprLogin(host, cred.pass, cred.user || 'admin'); }
+    }
     /** يقرا أسماء الشبكات، ويغيّر الباسورد إذا انطى باسورد جديد */
     async function wifi(ip, cred, next) {
       if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
-      const S = await login(String(ip).trim(), cred.pass, cred.user || 'admin'), out = [];
+      const S = await anyLogin(String(ip).trim(), cred), out = [];
       try {
-        for (const band of ['wireless_2g', 'wireless_5g']) {
+        if (S.gdpr) {
+          for (const [st, band] of BANDS) {
+            let cur; try { cur = (await act(S, [[1, 'LAN_WLAN', st, ['SSID']]]))['0']; } catch { continue; }
+            if (!cur?.SSID) continue;
+            if (next) await act(S, [[2, 'LAN_WLAN', st, ['X_TP_PreSharedKey=' + next]]]);
+            out.push({ band, ssid: cur.SSID });
+          }
+        } else for (const band of ['wireless_2g', 'wireless_5g']) {
           let cur; try { cur = await req(S, 'admin/wireless?form=' + band, { operation: 'read' }); } catch { continue; }
           const ssid = cur[band + '_ssid'] ?? cur.ssid; if (ssid == null) continue;
           if (next) await req(S, 'admin/wireless?form=' + band, { operation: 'write', [band + '_psk_key']: next });
@@ -325,21 +379,22 @@ window.PhoneReader = (() => {
       if (!out.length) throw new Error('دخلنا للراوتر بس ما لگينا إعدادات الواي فاي');
       return out;
     }
-    /** الموديل والإصدار، وإذا الراوتر من الجيل الحديث لو القديم */
+    /** الموديل والإصدار، وجيل الراوتر */
     async function info(ip, cred) {
       if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
-      let S;
-      try { S = await login(String(ip).trim(), cred.pass, cred.user || 'admin'); }
-      catch (e) { if (/مو من نوع Archer/.test(e.message)) return { gen: 'جيل ثاني', note: 'هذا الراوتر مو من جيل Archer C6 والأحدث، فتغيير الواي فاي والريبوت بعدهن ما مدعومات إله' }; throw e; }
+      const S = await anyLogin(String(ip).trim(), cred);
       try {
+        if (S.gdpr) { const d = (await act(S, [[1, 'IGD_DEV_INFO', '0,0,0,0,0,0', ['hardwareVersion', 'modelName', 'softwareVersion']]]).catch(() => ({})))['0'] || {};
+          return { gen: 'جيل C20/C50', model: d.modelName || '', hw: d.hardwareVersion || '', fw: d.softwareVersion || '' }; }
         const d = await req(S, 'admin/firmware?form=upgrade', { operation: 'read' }).catch(() => ({}));
         return { gen: S.plain ? 'حديث (1.11+)' : 'حديث', model: d.model || '', hw: d.hardware_version || '', fw: d.firmware_version || '' };
       } finally { await logout(S); }
     }
     async function reboot(ip, cred) {
       if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
-      const S = await login(String(ip).trim(), cred.pass, cred.user || 'admin');
-      await req(S, 'admin/system?form=reboot', { operation: 'write' }).catch(e => { if (/باسورد|رفض/.test(e.message)) throw e; }); // الراوتر يطفي قبل ما يرد
+      const S = await anyLogin(String(ip).trim(), cred);
+      if (S.gdpr) await act(S, [[7, 'ACT_REBOOT']]).catch(e => { if (/رفض/.test(e.message)) throw e; });
+      else await req(S, 'admin/system?form=reboot', { operation: 'write' }).catch(e => { if (/باسورد|رفض/.test(e.message)) throw e; });
       return true;
     }
     return { wifi, info, reboot };
