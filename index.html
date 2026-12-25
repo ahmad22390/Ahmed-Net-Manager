@@ -3858,7 +3858,19 @@ const AppVer = (() => {
   };
   // يفحص لمن ينفتح التطبيق، ولمن يرجع من الخلفية (مرة كل 10 دقايق على الأكثر)
   let lastCheck = 0; const maybe = () => { if (Date.now() - lastCheck > 10 * 60000) { lastCheck = Date.now(); check(); } };
-  setTimeout(maybe, 3000); setInterval(maybe, 3600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) maybe(); });
+  // تحديث إجباري: النسخ الأقدم من 16 تقرا كل المشتركين كل ربع ساعة وتخلّص حصة Firebase
+  const MIN = 16;
+  const gate = () => {
+    const m = mine(); if (m === null || m >= MIN || document.getElementById('forceUp')) return;
+    const d = document.createElement('div'); d.id = 'forceUp';
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#f3f1fb);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center';
+    d.innerHTML = `<img src="brand/azonet-square.png" alt="" style="width:88px;height:88px;border-radius:22px"><h2 style="margin:0;color:var(--text,inherit)">لازم تحدّث التطبيق</h2>
+      <p class="sub" style="max-width:320px;line-height:1.8">نزّلنا نسخة جديدة أخف وأسرع. نزّلها وثبتها فوگ القديمة، وبياناتك ما تنمسح.</p>
+      <a href="${APK}" style="min-width:220px;font-size:17px;padding:14px 20px;border-radius:16px;background:#7c3aed;color:#fff;font-weight:700;text-decoration:none;display:inline-block">⬇️ حدّث هسه</a>
+      <small class="sub">بعد التثبيت افتح التطبيق من جديد</small>`;
+    document.body.appendChild(d);
+  };
+  setTimeout(gate, 500); setTimeout(maybe, 3000); setInterval(maybe, 3600e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) maybe(); });
   return { banner, info, check, mine };
 })();
 </script>
