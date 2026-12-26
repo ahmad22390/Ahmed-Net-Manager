@@ -1480,7 +1480,7 @@ const Cloud = (() => {
 
   // ---------- الأسرار: tenants/{uid}/secrets/main يقراها صاحب الشغل وسيرفره بس ----------
   let secHash = null, secLoaded = 0;
-  const secretsOf = d => ({ tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {}, router: d.routerCreds || {},
+  const secretsOf = d => ({ tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {}, router: d.routerCreds || {}, pushKey: d.pushKey || '',
     dev: { ...Object.fromEntries(Object.entries(d.nanoCreds || {}).filter(([, x]) => x && (x.user || x.pass))),
       ...Object.fromEntries((d.devices || []).filter(x => x.user || x.pass).map(x => [x.id, { user: x.user || '', pass: x.pass || '' }])) } });
   // باسورد نانو لكل مشترك: بمستند الأسرار ويه باسوردات الأجهزة (المفتاح = معرّف المشترك)
@@ -1508,14 +1508,14 @@ const Cloud = (() => {
     if (s && d.secAt) {
       Object.assign(d, { tgToken: s.tgToken || '', tgRelay: s.tgRelay || '', devCreds: s.devCreds || {} });
       for (const x of d.devices || []) Object.assign(x, { user: s.dev?.[x.id]?.user || '', pass: s.dev?.[x.id]?.pass || '' });
-      d.nanoCreds = nanoCredsFrom(s, d); d.routerCreds = s.router || {};
+      d.nanoCreds = nanoCredsFrom(s, d); d.routerCreds = s.router || {}; d.pushKey = s.pushKey || '';
       secLoaded = d.secAt; secHash = H(JSON.stringify(secretsOf(d)));
     } else {
       // أول نقل: تنكتب الأسرار بمكانها الجديد أول، وبعدها pushNow ينظف المكان القديم
       if (s) {
         Object.assign(d, { tgToken: d.tgToken || s.tgToken || '', tgRelay: d.tgRelay || s.tgRelay || '', devCreds: { ...s.devCreds, ...Object.fromEntries(Object.entries(d.devCreds || {}).filter(x => x[1])) } });
         for (const x of d.devices || []) { x.user ||= s.dev?.[x.id]?.user || ''; x.pass ||= s.dev?.[x.id]?.pass || ''; }
-        d.nanoCreds = { ...nanoCredsFrom(s, d), ...d.nanoCreds }; d.routerCreds = { ...s.router, ...d.routerCreds };
+        d.nanoCreds = { ...nanoCredsFrom(s, d), ...d.nanoCreds }; d.routerCreds = { ...s.router, ...d.routerCreds }; d.pushKey ||= s.pushKey || '';
       }
       await writeSecrets(d, Date.now());
     }
@@ -4051,8 +4051,29 @@ const AppVer = (() => {
     return `<h2>معلومات التطبيق</h2><div class="list">
       <div class="row"><span class="grow">النسخة المثبتة<div class="sub">${m === null ? 'تشتغل من المتصفح، دائماً آخر نسخة' : m ? 'رقم ' + m : 'نسخة قديمة'}</div></span>${old() ? '<span class="chip bad">قديمة</span>' : m ? '<span class="chip ok">آخر نسخة ✓</span>' : ''}</div>
       ${latest ? `<div class="row"><span class="grow">آخر نسخة<div class="sub">رقم ${latest.code}${latest.at ? ' · ' + new Date(latest.at).toLocaleDateString('en-GB') : ''}</div></span>${old() ? `<a class="btn primary" href="${APK}">حدّث</a>` : ''}</div>` : ''}
+      ${Cloud.isAdmin?.() && Cloud.seesSecrets() ? `<div class="row"><span class="grow">🔐 مفتاح إشعارات السيرفر<div class="sub">${Store.data.pushKey ? 'مرفوع ✓ (مقفول، بس السيرفر يفتحه)' : 'ملف Service account من Firebase'}</div></span><button data-act="pushKeyUp">${Store.data.pushKey ? 'بدّله' : 'رفع'}</button></div>` : ''}
       <div class="row"><span class="grow">صفحة التحميل<div class="sub">حتى تدزها للوكلاء</div></span><button data-act="copyText" data-id="https://ahmad22390.github.io/Ahmed-Net-Manager/download.html">نسخ الرابط</button></div>
     </div>`;
+  };
+  // مفتاح إشعارات السيرفر: ينقفل بمفتاح السيرفر العام (AES + RSA)، فما يگدر يفتحه غير السيرفر
+  UI.actions.pushKeyUp = () => {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+    f.onchange = async () => {
+      try {
+        const text = await f.files[0].text(), k = JSON.parse(text);
+        if (!k.private_key || !k.client_email || k.type !== 'service_account') throw new Error('هذا مو ملف Service account');
+        const pem = Cloud.elKey(); if (!pem) throw new Error('السيرفر بعده ما جاهز. حاول بعد دقايق');
+        const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
+        const rsa = await crypto.subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+        const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+        const aes = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+        const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+        const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, new TextEncoder().encode(text));
+        Store.data.pushKey = ['v1', b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsa, raw)), b64(iv), b64(ct)].join(':');
+        Store.save(); App.render(); UI.toast('انرفع المفتاح ✓ هسه الصق أمر التنصيب بالسيرفر');
+      } catch (e) { UI.toast('ما انرفع: ' + e.message); }
+    };
+    f.click();
   };
   // يفحص لمن ينفتح التطبيق، ولمن يرجع من الخلفية (مرة كل 10 دقايق على الأكثر)
   let lastCheck = 0; const maybe = () => { if (Date.now() - lastCheck > 10 * 60000) { lastCheck = Date.now(); check(); } };
