@@ -479,6 +479,18 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .pl-chips b{margin-inline-start:4px}
 [data-look="glass"] .pulse{background:var(--glass);border:1px solid var(--gbd);box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
 @media (prefers-reduced-motion:reduce){.pulse *,.pulse::before{animation:none!important}}
+/* جرس الإشعارات */
+.nb{position:relative}
+.nb-n{position:absolute;top:-5px;inset-inline-end:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font:700 11px/20px system-ui;font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg);animation:nbp 2s ease-in-out infinite}
+@keyframes nbp{50%{transform:scale(1.15)}}
+.nf{display:grid;gap:8px}
+.nf-i{display:flex;align-items:center;gap:12px;text-align:start;width:100%;padding:12px;border-radius:18px;background:var(--soft);border:1px solid var(--line);color:inherit}
+.nf-i:disabled{opacity:1}
+.nf-i.new{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 10%,var(--soft))}
+.nf-i b{display:block;font-size:14px}.nf-i small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.nf-ic{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:14px;font-size:18px;background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.nf-ic.ok{background:color-mix(in srgb,var(--ok) 18%,transparent)}.nf-ic.bad{background:color-mix(in srgb,var(--bad) 18%,transparent)}.nf-ic.warn{background:color-mix(in srgb,var(--warn) 20%,transparent)}
+.nf-t{white-space:nowrap;align-self:flex-start}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -4043,6 +4055,30 @@ const Home = (() => {
   UI.actions.battery = () => { try { AzoNative.battery(); } catch {} setTimeout(() => App.render(), 4000); };
   UI.actions.todayMore = k => { openAll = openAll === k ? '' : k; App.render(); };
   UI.actions.todayRemind = key => { const id = key.split(':')[1]; markDone(key); UI.actions.remind(id); App.render(); };
+  // مركز الإشعارات (الجرس بالرئيسية): يتجمّع من الحالة الحالية والسجل، والرقم الأحمر = الجديد من آخر مرة فتحته
+  function notifs() {
+    const d = Store.data, now = Date.now(), out = [], sub = id => d.subs.find(x => x.id === id);
+    for (const [id, w] of Object.entries(d.weakSig || {})) { const s = sub(id); if (s) out.push({ ts: w.at || now, ic: '📶', c: 'warn', t: 'إشارة ضعيفة', b: `${s.name} · \u2066${w.signal} dBm${w.ccq != null ? ' · CCQ ' + w.ccq + '%' : ''}\u2069`, id }); }
+    for (const id of Object.keys(d.lanBad || {})) { const s = sub(id), dv = d.devices.find(x => x.id === id); if (s || dv) out.push({ ts: now - 6e4, ic: '🔌', c: 'bad', t: 'خلل بالكيبل', b: (s || dv).name, id: s && id }); }
+    for (const s of d.subs) {
+      if (!s.expiry) continue; const left = s.expiry - now;
+      if (left <= 0 && left > -3 * Logic.DAY) out.push({ ts: s.expiry, ic: '⛔', c: 'bad', t: 'انتهى اشتراك', b: s.name, id: s.id });
+      else if (left > 0 && left <= Logic.DAY) out.push({ ts: s.expiry - Logic.DAY, ic: '⏳', c: 'warn', t: 'ينتهي اليوم', b: s.name, id: s.id });
+    }
+    const L = { payment: ['💰', 'ok'], renew: ['✅', 'ok'], debt: ['🧾', 'bad'], add: ['➕', ''], delete: ['🗑️', 'bad'], reboot: ['🔄', ''] };
+    for (const l of d.log) { if (now - l.ts > 2 * Logic.DAY) break; const k = L[l.type]; if (k) out.push({ ts: l.ts, ic: k[0], c: k[1], t: l.text, b: l.userName || '', id: l.subId && sub(l.subId) ? l.subId : '' }); }
+    return out.sort((x, y) => y.ts - x.ts).slice(0, 60);
+  }
+  const unread = () => { const seen = +localStorage.getItem('azNotifSeen') || 0; return notifs().filter(n => n.ts > seen && n.ts <= Date.now()).length; };
+  const bell = () => { const n = unread(); return `<button class="square nb" data-act="notifs" aria-label="الإشعارات">${icon('bell')}${n ? `<i class="nb-n">${n > 99 ? '99+' : n}</i>` : ''}</button>`; };
+  UI.actions.notifs = () => {
+    const list = notifs(), seen = +localStorage.getItem('azNotifSeen') || 0;
+    try { localStorage.setItem('azNotifSeen', String(Date.now())); } catch {}
+    UI.modal('🔔 الإشعارات', list.length ? `<div class="nf">${list.map(n => `<button class="nf-i ${n.ts > seen ? 'new' : ''}" ${n.id ? `data-act="open" data-id="${n.id}"` : 'disabled'}>
+      <span class="nf-ic ${n.c}">${n.ic}</span><span class="grow"><b>${esc(n.t)}</b><small>${esc(n.b)}</small></span><small class="nf-t">${ago(n.ts)}</small></button>`).join('')}</div>`
+      : '<p class="sub" style="text-align:center;padding:30px 0">ماكو إشعارات هسه ✨</p>');
+    App.render();
+  };
   // نبض الشبكة: بدل الرسوم، كارت حي يبين المتصلين وحالة المشتركين بشريط متحرك
   function pulse() {
     const subs = Store.data.subs; if (!subs.length) return '';
@@ -4132,6 +4168,7 @@ const Home = (() => {
       html: `<div class="hm-head">${UI.waves}<div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b>
           <div class="hm-pills">${d.panels.length ? `<span class="hm-pill ${last && Date.now() - last < 3600000 ? 'ok' : ''}">● ${last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة'}</span>` : ''}
           ${Cloud.isActive() ? '<span class="hm-pill ok">☁ متصل بالقاعدة</span>' : ''}</div></div>
+          ${bell()}
           <button class="square" data-act="voice" aria-label="أوامر بالصوت">${icon('mic')}</button>
           ${Store.can('sync') && d.panels.length ? `<button class="square" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
           <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button>
