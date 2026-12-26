@@ -970,7 +970,7 @@ const Store = (() => {
         r = await fetch(base + path, {
           method, signal: AbortSignal.timeout(30000),
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
-          ...(method === 'POST' && { body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) }) })
+          ...(method !== 'GET' && { body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) }) })
         });
       } catch { throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false ? 'ماكو نت هسه. التجديد والإضافة على ساس يحتاجن نت، جرّب لمن يرجع' : 'تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'); }
       const j = await r.json().catch(() => null);
@@ -980,7 +980,7 @@ const Store = (() => {
     const res = await call('login', { username: user, password, language: 'en' });
     if (!res.token) throw new Error('فشل الدخول إلى ساس. تأكد من اليوزر والباسورد');
     token = res.token;
-    return { token, post: (p, d) => call(p, d), get: p => call(p, null, 'GET') };
+    return { token, post: (p, d) => call(p, d), put: (p, d) => call(p, d, 'PUT'), get: p => call(p, null, 'GET') };
   }
   async function findUser(sx, username) {
     const res = await sx.post('index/user', { page: 1, count: 50, sortBy: 'username', direction: 'asc', search: username });
@@ -1154,7 +1154,25 @@ const Store = (() => {
     return toRow(await findUser(sx, username));
   }
 
-  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, newUserData, addUser, cardSeries, activateCard, cardShop, extensions, extend, guid };
+  // تغيير الباقة بساس (فوراً)
+  async function changeProfile(cfg, { username, profileId }) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const res = await sx.post('user/changeProfile', { user_id: u.id, profile_id: +profileId, change_type: 'immediate' });
+    fail(res, 'ما تغيّرت الباقة بساس');
+    return toRow(await findUser(sx, username));
+  }
+  // تغيير الاسم بساس: ياخذ بيانات المشترك مثل ما هي ويبدّل الاسم بس
+  async function rename(cfg, { username, firstname, lastname }) {
+    const sx = await session(cfg), u = await findUser(sx, username);
+    const cur = (await sx.get('user/' + u.id).catch(() => null))?.data || u;
+    const body = { ...cur, firstname, lastname };
+    for (const k of ['password', 'confirm_password', 'profile_details', 'parent_details', 'group_details']) delete body[k];
+    const res = await sx.put('user/' + u.id, body);
+    fail(res, 'ما تغيّر الاسم بساس');
+    return toRow(await findUser(sx, username));
+  }
+
+  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, newUserData, addUser, changeProfile, rename, cardSeries, activateCard, cardShop, extensions, extend, guid };
   if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
 })(globalThis);
 </script>
@@ -2212,6 +2230,50 @@ const Subscribers = (() => {
       }, 'تمديد');
   }
 
+  // تغيير الاسم والباقة: بساس وبالتطبيق سوه (إذا المشترك من لوحة ساس)
+  function renameSub(id) {
+    const s = Store.sub(id), cfg = More.sasCfg(s);
+    if (cfg && !cfg.password) return needPass(cfg, () => renameSub(id));
+    form('تغيير الاسم', field('name', 'الاسم الجديد', s.name) + (cfg ? '<div class="note">يتغيّر بساس وبالتطبيق.</div>' : ''), async v => {
+      const name = v.name.trim().replace(/\s+/g, ' ');
+      if (!name) return 'اكتب الاسم';
+      if (name === s.name) return '';
+      if (cfg) {
+        busy(true, '⏳ يغيّر بساس…');
+        const [first, ...rest] = name.split(' ');
+        try { await Sas.rename(cfg, { username: s.username, firstname: first, lastname: rest.join(' ') }); }
+        catch (e) { busy(false, 'حفظ'); if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return e.message; }
+      }
+      const err = Store.saveSub({ ...s, name }, id); if (err) return err;
+      UI.toast('✓ تغيّر الاسم' + (cfg ? ' بساس وبالتطبيق' : '')); setTimeout(() => profile(id), 0);
+    }, 'حفظ');
+  }
+  async function planSub(id) {
+    const s = Store.sub(id), cfg = More.sasCfg(s);
+    const save = (plan, price) => { const err = Store.saveSub({ ...s, plan, ...(price != null && { price }) }, id); if (err) return err; UI.toast('✓ تغيّرت الباقة' + (cfg ? ' بساس وبالتطبيق' : '')); setTimeout(() => profile(id), 0); };
+    if (!cfg) return form('تغيير الباقة', field('plan', 'الباقة', s.plan) + field('price', 'سعر الشهر (د.ع)', Store.priceOf(s), 'text', 'inputmode="numeric"'), v => {
+      const price = Logic.toNumber(v.price || '0'); if (price === null || price < 0) return 'السعر لازم رقم';
+      return save(v.plan.trim(), price);
+    }, 'حفظ');
+    if (!cfg.password) return needPass(cfg, () => planSub(id));
+    UI.modal('تغيير الباقة', '<p class="sub">⏳ يجيب الباقات من ساس…</p>');
+    let list;
+    try { list = (await Sas.newUserData(cfg)).profiles; } catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return UI.modal('تغيير الباقة', `<p class="bad">${esc(e.message)}</p>`); }
+    if (!list.length) return UI.modal('تغيير الباقة', '<p class="sub">ما لگيت باقات بساس.</p>');
+    const cur = list.find(x => x.name === s.plan);
+    form('تغيير الباقة', `<p class="sub">الباقة هسه: <b>${esc(s.plan || '-')}</b></p>
+      ${UI.select('profile', 'الباقة الجديدة', list.map(x => [String(x.id), x.name]), String((cur || list[0]).id))}
+      ${field('price', 'سعر الشهر بالتطبيق (د.ع)', Store.priceOf(s), 'text', 'inputmode="numeric"')}
+      <div class="note">الباقة تتغيّر بساس فوراً، والسعر ينحفظ بالتطبيق.</div>`, async v => {
+      const p = list.find(x => String(x.id) === v.profile), price = Logic.toNumber(v.price || '0');
+      if (price === null || price < 0) return 'السعر لازم رقم';
+      if (p.name === s.plan) return save(s.plan, price);
+      busy(true, '⏳ يغيّر بساس…');
+      try { const row = Logic.normalize(await Sas.changeProfile(cfg, { username: s.username, profileId: p.id })); return save(row.plan || p.name, price); }
+      catch (e) { busy(false, 'حفظ'); if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return e.message; }
+    }, 'حفظ');
+  }
+
   function profile(id) {
     // يجيب آخر حالة (متصل و IP الجلسة) أول ما ينفتح المشترك، مرة كل 30 ثانية على الأكثر
     if (Date.now() - (window.__profSync || 0) > 30000) { window.__profSync = Date.now(); Cloud.sync?.().then(n => { if (!n) return; App.render(); if (!UI.$('#modal').hidden && UI.$('#modal .pf-card') && window.__profId === id) profile(id); }).catch(() => {}); }
@@ -2468,7 +2530,7 @@ const Subscribers = (() => {
     copyText: t => UI.copy(t),
     sendReminder: id => { const a = Store.queue('reminder', Store.sub(id)); More.send(a.id); profile(id); },
     subMenu: id => UI.modal('خيارات المشترك', `
-      ${Store.can('edit') ? `<button class="wide" data-act="editSub" data-id="${id}">تعديل البيانات</button>` : ''}
+      ${Store.can('edit') ? `<button class="wide" data-act="renameSub" data-id="${id}">✏️ تغيير الاسم</button><button class="wide" data-act="planSub" data-id="${id}">📦 تغيير الباقة</button><button class="wide" data-act="editSub" data-id="${id}">تعديل البيانات</button>` : ''}
       ${Store.can('money') ? `<button class="wide" data-act="extend" data-id="${id}">تمديد بالأيام</button>` : ''}
       ${Store.can('delete') ? `<button class="wide danger" data-act="delSub" data-id="${id}">حذف المشترك</button>` : ''}
       <button class="wide" data-act="open" data-id="${id}">رجوع للملف</button>`),
@@ -2479,6 +2541,8 @@ const Subscribers = (() => {
     }, 'تمديد'),
     sasActivate: id => sasActivate(id),
     sasExtend: id => sasExtend(id),
+    renameSub: id => renameSub(id),
+    planSub: id => planSub(id),
     renew: id => {
       const s = Store.sub(id);
       form('تجديد الاشتراك',
