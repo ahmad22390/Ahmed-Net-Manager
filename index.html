@@ -434,7 +434,6 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 /* ---------- زجاجي: ثلاث ألوان (فاتح، أسود وذهبي، فيروزي) — كروت شفافة فوق ألوان مغبشة تتحرك ---------- */
 [data-look="glass"]{--glass:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.04));--gbd:rgba(255,255,255,.15);--gsh:0 10px 30px rgba(0,0,0,.32)}
 :root[data-look="glass"][data-glass="gold"]{--bg:#0b0a08;--card:#1b1813;--soft:#26221a;--fg:#f6f0e3;--mute:#b9ae98;--line:rgba(231,181,83,.16);--accent:#e7b553;--accent2:#b9822a;--on:#1a1206;--ok:#7fdca4;--warn:#f0c463;--bad:#ff7a6b;--b1:#b8862b;--b2:#4a3c22;--b3:#e0b04f;color-scheme:dark}
-:root[data-look="glass"][data-glass="teal"]{--bg:#03120f;--card:#0b2421;--soft:#113430;--fg:#e8faf6;--mute:#94beb6;--line:rgba(52,211,153,.16);--accent:#14b8a6;--accent2:#34d399;--on:#fff;--ok:#5ee6a8;--warn:#f3c35c;--bad:#ff7d8f;--b1:#0d9488;--b2:#10b981;--b3:#22d3ee;color-scheme:dark}
 :root[data-look="glass"][data-glass="frost"]{--bg:#061a1b;--card:#0e2b2c;--soft:#133536;--fg:#eef7f6;--mute:#9dbab8;--line:rgba(255,255,255,.1);--accent:#8fd9cf;--accent2:#4fb3a9;--on:#062221;--ok:#6ee7b7;--warn:#fcd34d;--bad:#fb7185;--b1:#1f6f6b;--b2:#0f4f4d;--b3:#2b8a84;color-scheme:dark;
   --glass:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04) 55%,rgba(255,255,255,.02));--gbd:rgba(255,255,255,.13);--gsh:0 14px 34px rgba(0,0,0,.45)}
 /* زجاج مطفي «فروستد»: خلفية فيروزية غامقة متدرجة، وكروت وأيقونات زجاج مطفي بإضاءة من فوگ وظل من جوه مثل أيقونات الآيفون */
@@ -3367,8 +3366,8 @@ const More = (() => {
           `<button class="swatch ${App.colorKey() === k ? 'on' : ''}" data-act="setColor" data-id="${k}" style="--c:${p[1]}"><i></i><span>${p[0]}</span></button>`).join('')}
           <label class="swatch ${App.colorKey() === 'custom' ? 'on' : ''}" style="--c:${esc(Store.data.colorCustom || '#2f6b5f')}"><i></i><span>لون خاص</span><input type="color" id="customColor" value="${esc(Store.data.colorCustom || '#2f6b5f')}"></label></div>
         <h2>الوضع</h2><div class="list">
-          ${[['vivid', 'ملون (بطاقات وألوان)'], ['glass-light', 'زجاجي فاتح'], ['glass-gold', 'زجاجي أسود وذهبي'], ['glass-teal', 'زجاجي فيروزي'], ['glass-frost', 'زجاجي مطفي (فروستد)'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
-            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${((Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme) || 'glass-gold') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
+          ${[['vivid', 'ملون (بطاقات وألوان)'], ['glass-light', 'زجاجي فاتح'], ['glass-gold', 'زجاجي أسود وذهبي'], ['glass-frost', 'زجاجي مطفي (فروستد)'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
+            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${(({ classic: 'glass-light', 'glass-teal': 'glass-frost' })[Store.data.theme] || Store.data.theme || 'glass-gold') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
         <h2>حجم الكتابة</h2><div class="list">
           ${Object.entries(App.SIZES).map(([k, [t]]) =>
             `<div class="row tap" tabindex="0" data-act="setSize" data-id="${k}"><span class="grow">${t}</span>${App.sizeKey() === k ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
@@ -4437,12 +4436,12 @@ const App = (() => {
 
   function render() {
     const view = screens[current][1].render();
-    const theme = Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme || 'glass-gold'; // الكلاسيكي صار زجاجي، والافتراضي أسود وذهبي
+    const theme = Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme === 'glass-teal' ? 'glass-frost' : Store.data.theme || 'glass-gold'; // الكلاسيكي صار زجاجي، والافتراضي أسود وذهبي
     const glass = /^glass-/.test(theme || '') ? theme.slice(6) : '', root = document.documentElement;
     root.dataset.theme = theme === 'vivid' || glass === 'light' ? 'light' : glass ? 'dark' : theme || 'dark'; // الداكن الفخم هو الافتراضي
     root.dataset.look = glass ? 'glass' : theme === 'vivid' ? theme : '';
     if (glass) root.dataset.glass = glass; else delete root.dataset.glass;
-    if (glass) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', { light: '#e8ecff', gold: '#0b0a08', teal: '#03120f', frost: '#0a3132' }[glass]);
+    if (glass) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', { light: '#e8ecff', gold: '#0b0a08', frost: '#0a3132' }[glass]);
     const page = current + '|' + (view.title || ''), vw = $('#view');
     if (glass && render._page !== page) { vw.classList.remove('gin'); void vw.offsetWidth; vw.classList.add('gin'); clearTimeout(render._gt); render._gt = setTimeout(() => vw.classList.remove('gin'), 900); }
     render._page = page;
