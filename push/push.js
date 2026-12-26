@@ -52,7 +52,7 @@ async function load(tp) {
     return c;
   }
   for (let page = 0; page < 10; page++) {
-    const res = await query(tp, { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN', value: { timestampValue: c.since } } }, { orderBy: [{ field: { fieldPath: 'updated_at' }, direction: 'ASCENDING' }], limit: 300 });
+    const res = await query(tp, { fieldFilter: { field: { fieldPath: 'updated_at' }, op: 'GREATER_THAN', value: { timestampValue: c.since || '1970-01-01T00:00:00Z' } } }, { orderBy: [{ field: { fieldPath: 'updated_at' }, direction: 'ASCENDING' }], limit: 300 });
     take(res, c);
     if (res.filter(x => x.document).length < 300) break;
   }
