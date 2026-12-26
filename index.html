@@ -451,7 +451,18 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 [data-look="glass"] :is(button,.tap){transition:transform .15s cubic-bezier(.2,.8,.2,1)}
 [data-look="glass"] :is(button,.tap):active{transform:scale(.96)}
 [data-look="glass"] #view.gin>*{animation:none}
-:root[data-look="glass"][data-glass="light"] .hm-head{background:var(--glass);border:1px solid var(--gbd);border-radius:26px;padding:18px;margin-top:8px;box-shadow:var(--gsh)}
+:root[data-look="glass"][data-glass="light"] body::before{opacity:.95;background:radial-gradient(34% 24% at 85% 6%,#8b9cff,transparent 70%),radial-gradient(30% 22% at 8% 38%,#f9a8d4,transparent 70%),radial-gradient(32% 24% at 90% 70%,#67e8f9,transparent 70%),radial-gradient(30% 22% at 15% 95%,#c4b5fd,transparent 70%)}
+:root[data-look="glass"][data-glass="light"] .hm-head{position:relative;overflow:hidden;color:#fff;background:linear-gradient(135deg,#2a3bff,#7c3aed 55%,#db2777)!important;border:1px solid rgba(255,255,255,.5);border-radius:28px;padding:18px;margin-top:8px;box-shadow:0 16px 40px rgba(76,29,149,.35)}
+:root[data-look="glass"][data-glass="light"] .hm-head::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.28) 45%,transparent 60%);transform:translateX(130%);animation:lshine 6s ease-in-out infinite;pointer-events:none}
+@keyframes lshine{0%,60%{transform:translateX(130%)}100%{transform:translateX(-130%)}}
+:root[data-look="glass"][data-glass="light"] .hm-head :is(small,b,p,span){color:#fff}
+:root[data-look="glass"][data-glass="light"] .hm-head small{opacity:.85}
+:root[data-look="glass"][data-glass="light"] .hm-head .square{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.35);color:#fff}
+:root[data-look="glass"][data-glass="light"] .hm-head .hm-pill{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.3)}
+:root[data-look="glass"][data-glass="light"] .hm-head .hm-ring circle{stroke:rgba(255,255,255,.25)}
+:root[data-look="glass"][data-glass="light"] .hm-head .hm-ring circle.v{stroke:#fff}
+:root[data-look="glass"][data-glass="light"] #nav button.on{background:linear-gradient(135deg,#2a3bff,#7c3aed,#db2777)}
+:root[data-look="glass"][data-glass="light"] .pulse{background:linear-gradient(145deg,rgba(255,255,255,.85),rgba(255,255,255,.55))}
 @keyframes gin{from{transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){[data-look="glass"] body::before,[data-look="glass"] #view.gin>*{animation:none}}
 /* نبض الشبكة بالرئيسية */
