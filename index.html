@@ -956,8 +956,8 @@ const Store = (() => {
     expiry: u.expiration || '',
     manager: u.parent_username || '',
     ip: u.static_ip || '',
-    online: Boolean(Number(u.online_status)),
-    debt: Number.isFinite(Number(u.loan_balance)) ? Math.abs(Number(u.loan_balance)) : ''
+    online: Boolean(Number(u.online_status))
+    // الدين ما ينسحب من ساس: ينكتب بالتطبيق بس
   });
 
   // جلسة دخول لساس: post مشفر و get عادي، بنفس التوكن
