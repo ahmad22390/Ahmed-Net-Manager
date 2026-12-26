@@ -441,7 +441,8 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 @keyframes gfloat{0%{transform:translate(0,0) scale(1)}50%{transform:translate(4%,3%) scale(1.08)}100%{transform:translate(-3%,2%) scale(.95)}}
 [data-look="glass"] .sheet{background:var(--bg)!important}
 [data-look="glass"] #top{background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-[data-look="glass"] :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.td,.stats div,.pf-act){background:var(--glass)!important;border:1px solid var(--gbd)!important;box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16)!important;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+/* بدون blur على الكروت: كل ما تنرسم الصفحة الـ blur كان يسوي رمشة بالتليفون، فصار لون شفاف ثابت فوق الخلفية الناعمة */
+[data-look="glass"] :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.td,.stats div,.pf-act){background:var(--glass),color-mix(in srgb,var(--card) 72%,transparent)!important;border:1px solid var(--gbd)!important;box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16)!important}
 [data-look="glass"] :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc) :is(.card,.list,.kpi,.hm-card,.dv,.sc){backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none!important}
 [data-look="glass"] #nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));border-radius:26px;padding:7px;border:1px solid var(--gbd);background:color-mix(in srgb,var(--card) 62%,transparent);box-shadow:var(--gsh);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
 [data-look="glass"] #nav button{border-radius:20px;padding:7px 0;transition:background .3s,color .3s,transform .2s}
@@ -450,7 +451,7 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 [data-look="glass"] :is(button,.tap){transition:transform .15s cubic-bezier(.2,.8,.2,1)}
 [data-look="glass"] :is(button,.tap):active{transform:scale(.96)}
 [data-look="glass"] #view.gin>*{animation:none}
-:root[data-look="glass"][data-glass="light"] .hm-head{background:var(--glass);border:1px solid var(--gbd);border-radius:26px;padding:18px;margin-top:8px;box-shadow:var(--gsh);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+:root[data-look="glass"][data-glass="light"] .hm-head{background:var(--glass);border:1px solid var(--gbd);border-radius:26px;padding:18px;margin-top:8px;box-shadow:var(--gsh)}
 @keyframes gin{from{transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){[data-look="glass"] body::before,[data-look="glass"] #view.gin>*{animation:none}}
 /* نبض الشبكة بالرئيسية */
@@ -476,7 +477,7 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .pl-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .pl-chips span{font-size:12px;padding:7px 12px;border-radius:99px;background:var(--soft);border:1px solid var(--line)}
 .pl-chips b{margin-inline-start:4px}
-[data-look="glass"] .pulse{background:var(--glass);border:1px solid var(--gbd);box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+[data-look="glass"] .pulse{background:var(--glass),color-mix(in srgb,var(--card) 72%,transparent);border:1px solid var(--gbd);box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16)}
 @media (prefers-reduced-motion:reduce){.pulse *,.pulse::before{animation:none!important}}
 /* جرس الإشعارات */
 .nb{position:relative}
