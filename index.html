@@ -3991,7 +3991,7 @@ const Home = (() => {
         </div>
         <button class="lv-debt" data-act="homeFilter" data-id="debt"><i>${icon('money')}</i><span><small>الديون المستحقة</small><b>${debtors.length} مشترك · ${Store.iqd(debt)}</b></span></button>
         ${AppVer.banner()}
-        ${window.AzoNative?.batteryOk && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
+        ${window.AzoNative?.batteryOk && !window.AzoNative.pushToken && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
         ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}` };
     }
@@ -4026,7 +4026,7 @@ const Home = (() => {
           <button class="hm-card" data-act="nav" data-id="finance"><small>${icon('money')} تحصيل اليوم</small><b class="ok">${Store.iqd(paid)}</b><small>اضغط للمالية</small></button>
         </div>`}
         ${AppVer.banner()}
-        ${window.AzoNative?.batteryOk && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
+        ${window.AzoNative?.batteryOk && !window.AzoNative.pushToken && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
         ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}`
     };
