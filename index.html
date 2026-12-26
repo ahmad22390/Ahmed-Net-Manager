@@ -431,6 +431,29 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .choice span{display:block;text-align:center;padding:10px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
 .choice input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
 .choice input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+/* ---------- زجاجي: ثلاث ألوان (فاتح، أسود وذهبي، فيروزي) — كروت شفافة فوق ألوان مغبشة تتحرك ---------- */
+[data-look="glass"]{--glass:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.04));--gbd:rgba(255,255,255,.15);--gsh:0 10px 30px rgba(0,0,0,.32)}
+:root[data-look="glass"][data-glass="gold"]{--bg:#0b0a08;--card:#1b1813;--soft:#26221a;--fg:#f6f0e3;--mute:#b9ae98;--line:rgba(231,181,83,.16);--accent:#e7b553;--accent2:#b9822a;--on:#1a1206;--ok:#7fdca4;--warn:#f0c463;--bad:#ff7a6b;--b1:#b8862b;--b2:#4a3c22;--b3:#e0b04f;color-scheme:dark}
+:root[data-look="glass"][data-glass="teal"]{--bg:#03120f;--card:#0b2421;--soft:#113430;--fg:#e8faf6;--mute:#94beb6;--line:rgba(52,211,153,.16);--accent:#14b8a6;--accent2:#34d399;--on:#fff;--ok:#5ee6a8;--warn:#f3c35c;--bad:#ff7d8f;--b1:#0d9488;--b2:#10b981;--b3:#22d3ee;color-scheme:dark}
+:root[data-look="glass"][data-glass="light"]{--bg:#e8ecff;--card:#fff;--soft:#f1f3ff;--fg:#111633;--mute:#5d6385;--line:rgba(42,59,255,.12);--accent:#2a3bff;--accent2:#4f8bff;--on:#fff;--ok:#0f9d68;--warn:#c97a00;--bad:#e0335a;--b1:#a5b4fc;--b2:#93c5fd;--b3:#c4b5fd;--glass:linear-gradient(145deg,rgba(255,255,255,.8),rgba(255,255,255,.46));--gbd:rgba(255,255,255,.95);--gsh:0 10px 30px rgba(42,59,255,.12)}
+[data-look="glass"] body{background:var(--bg)}
+[data-look="glass"] body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;opacity:.6;background:radial-gradient(30% 24% at 82% 10%,var(--b1),transparent 70%),radial-gradient(28% 24% at 10% 48%,var(--b2),transparent 70%),radial-gradient(30% 24% at 86% 88%,var(--b3),transparent 70%);animation:gfloat 24s ease-in-out infinite alternate;will-change:transform}
+@keyframes gfloat{0%{transform:translate(0,0) scale(1)}50%{transform:translate(4%,3%) scale(1.08)}100%{transform:translate(-3%,2%) scale(.95)}}
+[data-look="glass"] .sheet{background:var(--bg)!important}
+[data-look="glass"] #top{background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+[data-look="glass"] :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.td,.stats div,.pf-act){background:var(--glass)!important;border:1px solid var(--gbd)!important;box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16)!important;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+[data-look="glass"] :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc) :is(.card,.list,.kpi,.hm-card,.dv,.sc){backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none!important}
+[data-look="glass"] #nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));border-radius:26px;padding:7px;border:1px solid var(--gbd);background:color-mix(in srgb,var(--card) 62%,transparent);box-shadow:var(--gsh);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
+[data-look="glass"] #nav button{border-radius:20px;padding:7px 0;transition:background .3s,color .3s,transform .2s}
+[data-look="glass"] #nav button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on);box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 45%,transparent)}
+[data-look="glass"] #view{padding-bottom:96px}
+[data-look="glass"] :is(button,.tap){transition:transform .15s cubic-bezier(.2,.8,.2,1)}
+[data-look="glass"] :is(button,.tap):active{transform:scale(.96)}
+[data-look="glass"] #view.gin>*{animation:gin .55s cubic-bezier(.2,.8,.2,1) both}
+[data-look="glass"] #view.gin>*:nth-child(2){animation-delay:.06s}[data-look="glass"] #view.gin>*:nth-child(3){animation-delay:.12s}[data-look="glass"] #view.gin>*:nth-child(4){animation-delay:.18s}[data-look="glass"] #view.gin>*:nth-child(n+5){animation-delay:.24s}
+:root[data-look="glass"][data-glass="light"] .hm-head{background:var(--glass);border:1px solid var(--gbd);border-radius:26px;padding:18px;margin-top:8px;box-shadow:var(--gsh);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+@keyframes gin{from{opacity:0;transform:translateY(14px) scale(.985)}}
+@media (prefers-reduced-motion:reduce){[data-look="glass"] body::before,[data-look="glass"] #view.gin>*{animation:none}}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -3222,8 +3245,8 @@ const More = (() => {
           `<button class="swatch ${App.colorKey() === k ? 'on' : ''}" data-act="setColor" data-id="${k}" style="--c:${p[1]}"><i></i><span>${p[0]}</span></button>`).join('')}
           <label class="swatch ${App.colorKey() === 'custom' ? 'on' : ''}" style="--c:${esc(Store.data.colorCustom || '#2f6b5f')}"><i></i><span>لون خاص</span><input type="color" id="customColor" value="${esc(Store.data.colorCustom || '#2f6b5f')}"></label></div>
         <h2>الوضع</h2><div class="list">
-          ${[['vivid', 'ملون (بطاقات وألوان)'], ['classic', 'كلاسيكي (بسيط ومرتب)'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
-            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${(Store.data.theme || 'dark') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
+          ${[['vivid', 'ملون (بطاقات وألوان)'], ['glass-light', 'زجاجي فاتح'], ['glass-gold', 'زجاجي أسود وذهبي'], ['glass-teal', 'زجاجي فيروزي'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
+            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${((Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme) || 'dark') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
         <h2>حجم الكتابة</h2><div class="list">
           ${Object.entries(App.SIZES).map(([k, [t]]) =>
             `<div class="row tap" tabindex="0" data-act="setSize" data-id="${k}"><span class="grow">${t}</span>${App.sizeKey() === k ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
@@ -4247,9 +4270,15 @@ const App = (() => {
 
   function render() {
     const view = screens[current][1].render();
-    const theme = Store.data.theme;
-    document.documentElement.dataset.theme = theme === 'vivid' || theme === 'classic' ? 'light' : theme || 'dark'; // الداكن الفخم هو الافتراضي
-    document.documentElement.dataset.look = theme === 'vivid' || theme === 'classic' ? theme : '';
+    const theme = Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme; // الكلاسيكي صار زجاجي
+    const glass = /^glass-/.test(theme || '') ? theme.slice(6) : '', root = document.documentElement;
+    root.dataset.theme = theme === 'vivid' || glass === 'light' ? 'light' : glass ? 'dark' : theme || 'dark'; // الداكن الفخم هو الافتراضي
+    root.dataset.look = glass ? 'glass' : theme === 'vivid' ? theme : '';
+    if (glass) root.dataset.glass = glass; else delete root.dataset.glass;
+    if (glass) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', { light: '#e8ecff', gold: '#0b0a08', teal: '#03120f' }[glass]);
+    const page = current + '|' + (view.title || ''), vw = $('#view');
+    if (glass && render._page !== page) { vw.classList.remove('gin'); void vw.offsetWidth; vw.classList.add('gin'); clearTimeout(render._gt); render._gt = setTimeout(() => vw.classList.remove('gin'), 900); }
+    render._page = page;
     $('#top').innerHTML = view.title || view.top ? `<h1>${view.title}</h1>${view.top}` : '';
     $('#top').hidden = !(view.title || view.top);
     $('#view').innerHTML =
