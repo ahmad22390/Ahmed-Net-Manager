@@ -123,7 +123,9 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("!!(window.__azoBack&&window.__azoBack())", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
     }
 
-    @Override protected void onResume() { super.onResume(); current = this; if (pendingGoogle != null) deliverGoogle(); }
+    @Override protected void onResume() { super.onResume(); current = this; if (web != null) { web.onResume(); web.resumeTimers(); } if (pendingGoogle != null) deliverGoogle(); }
+    /** التطبيق بالخلفية: نوقف الصفحة ومؤقتاتها (المزامنة والقراءات) حتى ما تستهلك البطارية. الإشعارات يطلعها الفحص الخفيف بالخلفية */
+    @Override protected void onPause() { super.onPause(); if (web != null) { web.onPause(); web.pauseTimers(); } }
     @Override protected void onDestroy() { if (current == this) current = null; pool.shutdownNow(); web.destroy(); super.onDestroy(); }
 
     private interface Job { JSONObject run(JSONObject in) throws Exception; }
