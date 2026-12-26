@@ -3246,7 +3246,7 @@ const More = (() => {
           <label class="swatch ${App.colorKey() === 'custom' ? 'on' : ''}" style="--c:${esc(Store.data.colorCustom || '#2f6b5f')}"><i></i><span>لون خاص</span><input type="color" id="customColor" value="${esc(Store.data.colorCustom || '#2f6b5f')}"></label></div>
         <h2>الوضع</h2><div class="list">
           ${[['vivid', 'ملون (بطاقات وألوان)'], ['glass-light', 'زجاجي فاتح'], ['glass-gold', 'زجاجي أسود وذهبي'], ['glass-teal', 'زجاجي فيروزي'], ['dark', 'داكن فخم'], ['light', 'نهاري']].map(([v, t]) =>
-            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${((Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme) || 'dark') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
+            `<div class="row tap" tabindex="0" data-act="setMode" data-id="${v}"><span class="grow">${t}</span>${((Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme) || 'glass-gold') === v ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
         <h2>حجم الكتابة</h2><div class="list">
           ${Object.entries(App.SIZES).map(([k, [t]]) =>
             `<div class="row tap" tabindex="0" data-act="setSize" data-id="${k}"><span class="grow">${t}</span>${App.sizeKey() === k ? `<b style="color:var(--accent)">✓</b>` : ''}</div>`).join('')}</div>
@@ -4270,7 +4270,7 @@ const App = (() => {
 
   function render() {
     const view = screens[current][1].render();
-    const theme = Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme; // الكلاسيكي صار زجاجي
+    const theme = Store.data.theme === 'classic' ? 'glass-light' : Store.data.theme || 'glass-gold'; // الكلاسيكي صار زجاجي، والافتراضي أسود وذهبي
     const glass = /^glass-/.test(theme || '') ? theme.slice(6) : '', root = document.documentElement;
     root.dataset.theme = theme === 'vivid' || glass === 'light' ? 'light' : glass ? 'dark' : theme || 'dark'; // الداكن الفخم هو الافتراضي
     root.dataset.look = glass ? 'glass' : theme === 'vivid' ? theme : '';
@@ -4330,8 +4330,8 @@ const App = (() => {
   UI.actions.setColor = k => { Store.data.color = k; Store.save(); applyColor(); render(); };
   UI.actions.setMode = v => { Store.data.theme = v === 'auto' ? '' : v; if ((v === 'vivid' || v === 'classic') && !Store.data.color) { Store.data.color = 'purple'; applyColor(); } Store.save(); render(); };
   UI.actions.theme = () => {
-    const dark = (Store.data.theme || 'dark') === 'dark';
-    Store.data.theme = dark ? 'light' : 'dark'; Store.save(); render();
+    const t = Store.data.theme || 'glass-gold';
+    Store.data.theme = /^glass-/.test(t) ? (t === 'glass-light' ? 'glass-gold' : 'glass-light') : t === 'dark' ? 'light' : 'dark'; Store.save(); render();
   };
 
   const open = k => { current = k; mark(k); render(); enter(); scrollTo(0, 0); };

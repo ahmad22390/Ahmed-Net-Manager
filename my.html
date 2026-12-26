@@ -4,32 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0B1633">
+<meta name="theme-color" content="#0b0a08">
 <title>اشتراكي</title>
 <link rel="icon" href="brand/azonet-square.png">
 <style>
 *{box-sizing:border-box}
-html{background:#0b1633;touch-action:pan-x pan-y}
-body{margin:0;font:17px/1.7 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#eaf0ff;background:radial-gradient(circle at 50% -10%,#1d3d8a 0,#0b1633 60%) no-repeat;min-height:100vh}
+html{background:#0b0a08;touch-action:pan-x pan-y}
+body{margin:0;font:17px/1.7 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#f6f0e3;background:#0b0a08;min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;opacity:.6;background:radial-gradient(30% 24% at 82% 8%,#b8862b,transparent 70%),radial-gradient(28% 24% at 10% 50%,#4a3c22,transparent 70%),radial-gradient(30% 24% at 86% 92%,#e0b04f,transparent 70%);animation:gf 24s ease-in-out infinite alternate}
+@keyframes gf{50%{transform:translate(4%,3%) scale(1.08)}100%{transform:translate(-3%,2%) scale(.95)}}
+@keyframes in{from{opacity:0;transform:translateY(14px)}}
 main{max-width:480px;margin:0 auto;padding:22px 16px 40px}
-.brand{text-align:center;font-weight:800;font-size:20px;margin:4px 0 16px;color:#cfe0ff}
-.card{background:#ffffff12;border:1px solid #ffffff22;border-radius:22px;padding:18px;margin-bottom:14px}
-.hi{font-size:15px;color:#b7c6ea}.name{font-size:22px;font-weight:800;margin:0 0 2px}
-.user{font-size:13px;color:#9fb0d8;direction:ltr;text-align:right}
+.brand{text-align:center;font-weight:800;font-size:20px;margin:4px 0 16px;background:linear-gradient(90deg,#f3d58a,#e7b553,#b9822a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card{background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035));border:1px solid rgba(231,181,83,.22);border-radius:24px;padding:18px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.14);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);animation:in .6s cubic-bezier(.2,.8,.2,1) both}
+.card+.card{animation-delay:.1s}
+.hi{font-size:15px;color:#b9ae98}.name{font-size:22px;font-weight:800;margin:0 0 2px}
+.user{font-size:13px;color:#a89d86;direction:ltr;text-align:right}
 .ring{position:relative;width:170px;height:170px;margin:14px auto 6px}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:11}
-.ring .bg{stroke:#ffffff1a}.ring .v{stroke-linecap:round;transition:stroke-dasharray .8s}
+.ring .bg{stroke:rgba(231,181,83,.14)}.ring svg{filter:drop-shadow(0 0 10px rgba(231,181,83,.35))}.ring .v{stroke-linecap:round;transition:stroke-dasharray .8s}
 .ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.ring b{font-size:44px;line-height:1}.ring small{font-size:14px;color:#b7c6ea}
+.ring b{font-size:44px;line-height:1}.ring small{font-size:14px;color:#b9ae98}
 .state{text-align:center;font-weight:700;margin-bottom:6px}
-.rows div{display:flex;justify-content:space-between;padding:9px 2px;border-top:1px solid #ffffff1a}
-.rows div:first-child{border-top:0}.rows span{color:#b7c6ea}.rows b{font-weight:700}
-.bad{color:#ff8f8f}.ok{color:#6ff0b8}.warn{color:#ffc56b}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border-radius:16px;font-size:18px;font-weight:700;text-decoration:none;color:#fff;margin-top:10px}
-.wa{background:linear-gradient(135deg,#1fb26b,#14935a)}.call{background:#ffffff1a;border:1px solid #ffffff2a}
-.msg{text-align:center;padding:40px 10px;color:#b7c6ea}
-footer{text-align:center;font-size:12px;color:#7385b0;margin-top:20px}
+.rows div{display:flex;justify-content:space-between;padding:9px 2px;border-top:1px solid rgba(231,181,83,.12)}
+.rows div:first-child{border-top:0}.rows span{color:#b9ae98}.rows b{font-weight:700}
+.bad{color:#ff7a6b}.ok{color:#7fdca4}.warn{color:#f0c463}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border-radius:16px;font-size:18px;font-weight:700;text-decoration:none;color:#fff;margin-top:10px;transition:transform .15s}.btn:active{transform:scale(.96)}
+.wa{background:linear-gradient(135deg,#1fb26b,#14935a)}.call{background:linear-gradient(135deg,#e7b553,#b9822a);color:#1a1206;border:0;box-shadow:0 8px 22px rgba(231,181,83,.3)}
+.msg{text-align:center;padding:40px 10px;color:#b9ae98}
+footer{text-align:center;font-size:12px;color:#8a7f69;margin-top:20px}
 </style>
 </head>
 <body>
@@ -55,7 +59,7 @@ footer{text-align:center;font-size:12px;color:#7385b0;margin-top:20px}
   const D = 864e5, left = c.expiry - Date.now(), days = Math.max(0, Math.ceil(left / D));
   const expired = c.expiry && left <= 0, soon = !expired && left < 3 * D;
   const pct = c.expiry ? Math.max(0, Math.min(1, left / (30 * D))) : 0, C = 2 * Math.PI * 70;
-  const color = expired ? '#ff6b6b' : soon ? '#ffb347' : '#3fe0a0';
+  const color = expired ? '#ff7a6b' : soon ? '#f0c463' : '#e7b553';
   const date = c.expiry ? new Date(c.expiry).toLocaleDateString('en-GB', { timeZone: 'Asia/Baghdad' }) : '-';
   const time = c.expiry ? new Date(c.expiry).toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit' }) : '';
   let n = c.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
