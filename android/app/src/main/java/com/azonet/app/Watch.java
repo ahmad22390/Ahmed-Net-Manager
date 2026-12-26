@@ -54,6 +54,7 @@ public class Watch extends JobService {
 
     static void schedule(Context c) {
         if (prefs(c).getString("refresh", "").isEmpty()) return;
+        if (Push.active(c)) return; // إشعارات السيرفر شغالة: ما نحتاج فحص بالخلفية
         JobScheduler js = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
         JobInfo old = js.getPendingJob(JOB);
         if (old != null && old.getIntervalMillis() == 15 * 60000L) return;
@@ -211,6 +212,7 @@ public class Watch extends JobService {
     }
 
     static void check(Context c) throws Exception {
+        if (Push.active(c)) return; // السيرفر يدز الإشعارات
         SharedPreferences p = prefs(c);
         String key = p.getString("key", ""), project = p.getString("project", ""), refresh = p.getString("refresh", ""), tenant = p.getString("tenant", "");
         if (key.isEmpty() || refresh.isEmpty() || tenant.isEmpty()) return;

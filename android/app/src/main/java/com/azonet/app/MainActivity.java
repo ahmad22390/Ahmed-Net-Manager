@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 2);
         Watch.schedule(this);
+        Push.init(this);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -217,6 +218,8 @@ public class MainActivity extends Activity {
                 nm.notify(("js" + key).hashCode(), b.build());
             } catch (Exception ignored) { }
         }
+        /** رقم إشعارات گوگل لهذا التليفون (حتى السيرفر يدزله) */
+        @JavascriptInterface public String pushToken() { return Watch.prefs(getApplicationContext()).getString("pushToken", ""); }
         /** التطبيق يرسل ملخص اليوم لمربع الشاشة */
         @JavascriptInterface public void widget(String json) {
             try { JSONObject o = new JSONObject(json); o.put("at", System.currentTimeMillis()); Widget.save(getApplicationContext(), o); } catch (Exception ignored) { }

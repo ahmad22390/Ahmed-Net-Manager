@@ -621,7 +621,7 @@ const Store = (() => {
     };
   }
 
-  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [], nano: [] });
+  const empty = () => ({ ...seed(), demo: false, subs: [], devices: [], alerts: [], log: [], panels: [], sent: {}, expenses: [], nano: [], push: [] });
   let data;
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
   if (!data || !data.subs) data = seed();
@@ -1271,7 +1271,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots', 'push'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -3947,6 +3947,18 @@ const Home = (() => {
     const tile = (k, label, n, ic, c, cls = '', hint = '') => `<button class="${cls}" style="--c:${c}" data-act="${k === 'finance' ? 'nav' : 'homeFilter'}" data-id="${k}"><span>${label}<b>${n}</b>${hint ? `<small>${hint}</small>` : ''}</span><i>${icon(ic)}</i></button>`;
     const stats = Stats.render().html;
     const todo = Store.can('edit') || Store.can('money') ? todayBox() : '';
+    // إشعارات السيرفر (مثل واتساب): كل تليفون يسجّل رقمه حتى السيرفر يدزله
+    try {
+      const tok = window.AzoNative?.pushToken?.();
+      if (tok && !d.demo && Cloud.uid?.()) {
+        const pid = 'p' + tok.replace(/[^A-Za-z0-9]/g, '').slice(-28), list = (d.push ||= []), cur = list.find(x => x.id === pid);
+        if (!cur || cur.token !== tok || Date.now() - (cur.at || 0) > 7 * Logic.DAY) {
+          const row = { id: pid, token: tok, at: Date.now(), apk: +(AzoNative.version?.() || 0), who: Cloud.email?.() || '' };
+          if (cur) Object.assign(cur, row); else list.push(row);
+          setTimeout(() => Store.save(), 0);
+        }
+      }
+    } catch {}
     // مربع الشاشة بالأندرويد: نفس أرقام الرئيسية
     try {
       if (window.AzoNative?.widget && !d.demo) {
