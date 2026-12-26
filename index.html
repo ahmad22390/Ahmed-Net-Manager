@@ -454,6 +454,31 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 :root[data-look="glass"][data-glass="light"] .hm-head{background:var(--glass);border:1px solid var(--gbd);border-radius:26px;padding:18px;margin-top:8px;box-shadow:var(--gsh);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
 @keyframes gin{from{opacity:0;transform:translateY(14px) scale(.985)}}
 @media (prefers-reduced-motion:reduce){[data-look="glass"] body::before,[data-look="glass"] #view.gin>*{animation:none}}
+/* نبض الشبكة بالرئيسية */
+.pulse{position:relative;margin:16px 0 8px;padding:18px;border-radius:26px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.pulse::before{content:"";position:absolute;inset:-40% -20% auto auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--ok) 28%,transparent),transparent 70%);animation:plg 4s ease-in-out infinite}
+@keyframes plg{50%{transform:scale(1.25);opacity:.6}}
+.pl-h{display:flex;align-items:center;justify-content:space-between;position:relative}
+.pl-live{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--ok);padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.pl-live i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:pld 1.6s infinite}
+@keyframes pld{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.pl-big{display:flex;align-items:center;gap:12px;margin:14px 0 12px;position:relative}
+.pl-big>b{font-size:54px;line-height:1;color:var(--ok);text-shadow:0 0 24px color-mix(in srgb,var(--ok) 45%,transparent)}
+.pl-big>span{flex:1;font-weight:700}.pl-big small{display:block;font-weight:400;color:var(--mute);font-size:12px;margin-top:3px}
+.pl-ring{width:64px;height:64px;transform:rotate(-90deg)}
+.pl-ring circle{fill:none;stroke-width:10;stroke:color-mix(in srgb,var(--fg) 10%,transparent);stroke-linecap:round}
+.pl-ring circle+circle{stroke:var(--ok);animation:plr 1.4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes plr{from{stroke-dasharray:0 264}}
+.pl-bar{display:flex;gap:3px;height:12px;border-radius:99px;overflow:hidden;position:relative}
+.pl-bar i{border-radius:99px;transform-origin:right;animation:plb 1.1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes plb{from{transform:scaleX(0)}}
+.pl-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:var(--mute)}
+.pl-leg span{display:inline-flex;align-items:center;gap:6px}.pl-leg i{width:9px;height:9px;border-radius:3px}.pl-leg b{color:var(--fg)}
+.pl-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pl-chips span{font-size:12px;padding:7px 12px;border-radius:99px;background:var(--soft);border:1px solid var(--line)}
+.pl-chips b{margin-inline-start:4px}
+[data-look="glass"] .pulse{background:var(--glass);border:1px solid var(--gbd);box-shadow:var(--gsh),inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+@media (prefers-reduced-motion:reduce){.pulse *,.pulse::before{animation:none!important}}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -4018,6 +4043,27 @@ const Home = (() => {
   UI.actions.battery = () => { try { AzoNative.battery(); } catch {} setTimeout(() => App.render(), 4000); };
   UI.actions.todayMore = k => { openAll = openAll === k ? '' : k; App.render(); };
   UI.actions.todayRemind = key => { const id = key.split(':')[1]; markDone(key); UI.actions.remind(id); App.render(); };
+  // نبض الشبكة: بدل الرسوم، كارت حي يبين المتصلين وحالة المشتركين بشريط متحرك
+  function pulse() {
+    const subs = Store.data.subs; if (!subs.length) return '';
+    const st = s => Logic.remaining(s.expiry).state;
+    const on = subs.filter(s => s.online && st(s) !== 'expired').length, exp = subs.filter(s => st(s) === 'expired').length;
+    const soon = subs.filter(s => !s.online && st(s) === 'soon').length, off = subs.length - on - exp - soon;
+    const act = subs.length - exp, pct = act ? Math.round(on / act * 100) : 0;
+    const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+    const got = Store.data.log.filter(l => l.type === 'payment' && l.ts >= month).reduce((t, l) => t + (l.amount || 0), 0);
+    const plans = {}; subs.forEach(s => s.plan && (plans[s.plan] = (plans[s.plan] || 0) + 1));
+    const top = Object.entries(plans).sort((a, b) => b[1] - a[1])[0];
+    const seg = [[on, 'var(--ok)', 'متصل'], [off, 'var(--accent)', 'فعّال غير متصل'], [soon, 'var(--warn)', 'ينتهي قريب'], [exp, 'var(--bad)', 'منتهي']].filter(x => x[0]);
+    return `<div class="pulse">
+      <div class="pl-h"><b>🌐 نبض الشبكة</b><span class="pl-live"><i></i>مباشر</span></div>
+      <div class="pl-big"><b class="num">${on}</b><span>متصل هسه<small>${pct}% من المشتركين الفعّالين</small></span>
+        <svg viewBox="0 0 100 100" class="pl-ring"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" style="stroke-dasharray:${pct * 2.639} 264"/></svg></div>
+      <div class="pl-bar">${seg.map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('')}</div>
+      <div class="pl-leg">${seg.map(([n, c, t]) => `<span><i style="background:${c}"></i>${t} <b class="num">${n}</b></span>`).join('')}</div>
+      <div class="pl-chips">${Store.can('money') ? `<span>💰 تحصيل الشهر <b>${Store.iqd(got)}</b></span>` : ''}${top ? `<span>🏆 أكثر باقة <b>${UI.esc(top[0])} · ${top[1]}</b></span>` : ''}</div>
+    </div>`;
+  }
   function render() {
     const d = Store.data, subs = d.subs, me = Store.user();
     const st = s => Logic.remaining(s.expiry).state;
@@ -4032,7 +4078,6 @@ const Home = (() => {
     const last = Math.max(0, ...d.panels.map(p => p.lastSync || 0));
     const row = (k, label, n, ic, c) => `<button class="hm-row" style="--c:${c}" data-act="homeFilter" data-id="${k}"><i class="ic">${icon(ic)}</i><span>${label}</span><b>${n}</b>${icon('back')}</button>`;
     const tile = (k, label, n, ic, c, cls = '', hint = '') => `<button class="${cls}" style="--c:${c}" data-act="${k === 'finance' ? 'nav' : 'homeFilter'}" data-id="${k}"><span>${label}<b>${n}</b>${hint ? `<small>${hint}</small>` : ''}</span><i>${icon(ic)}</i></button>`;
-    const stats = Stats.render().html;
     const todo = Store.can('edit') || Store.can('money') ? todayBox() : '';
     // إشعارات السيرفر (مثل واتساب): كل تليفون يسجّل رقمه حتى السيرفر يدزله
     try {
@@ -4080,7 +4125,7 @@ const Home = (() => {
         ${AppVer.banner()}
         ${window.AzoNative?.batteryOk && !window.AzoNative.pushToken && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
-        ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}` };
+        ${pulse()}` };
     }
     return {
       title: '', top: '',
@@ -4115,7 +4160,7 @@ const Home = (() => {
         ${AppVer.banner()}
         ${window.AzoNative?.batteryOk && !window.AzoNative.pushToken && !AzoNative.batteryOk() ? `<div class="note" style="display:flex;gap:10px;align-items:center"><span class="grow">🔔 حتى توصلك إشعارات الانتهاء بوقتها والتطبيق مسكّر، اسمح له يشتغل بالخلفية</span><button class="primary" data-act="battery">اسمح</button></div>` : ''}
         ${todo}
-        ${stats.replace(/<div class="kpis">[\s\S]*?<\/div>\s*<h2>/, '<h2>')}`
+        ${pulse()}`
     };
   }
   return { render };
