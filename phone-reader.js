@@ -382,7 +382,6 @@ window.PhoneReader = (() => {
     }
     /** يقرا أسماء الشبكات، ويغيّر الباسورد إذا انطى باسورد جديد */
     async function wifi(ip, cred, next) {
-      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
       const S = await anyLogin(String(ip).trim(), cred), out = [];
       try {
         if (S.gdpr) {
@@ -404,7 +403,6 @@ window.PhoneReader = (() => {
     }
     /** الموديل والإصدار، وجيل الراوتر */
     async function info(ip, cred) {
-      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
       const S = await anyLogin(String(ip).trim(), cred);
       try {
         if (S.gdpr) { const d = (await act(S, [[1, 'IGD_DEV_INFO', '0,0,0,0,0,0', ['hardwareVersion', 'modelName', 'softwareVersion']]]).catch(() => ({})))['0']?.[0] || {};
@@ -414,7 +412,6 @@ window.PhoneReader = (() => {
       } finally { await logout(S); }
     }
     async function reboot(ip, cred) {
-      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
       const S = await anyLogin(String(ip).trim(), cred);
       if (S.gdpr) await act(S, [[7, 'ACT_REBOOT']]).catch(e => { if (/رفض/.test(e.message)) throw e; });
       else await req(S, 'admin/system?form=reboot', { operation: 'write' }).catch(e => { if (/باسورد|رفض/.test(e.message)) throw e; });
@@ -422,7 +419,6 @@ window.PhoneReader = (() => {
     }
     /** الأجهزة المربوطة على الراوتر هسه (واي فاي وكيبل) */
     async function devices(ip, cred) {
-      if (!vpnOn()) throw new Error('شغّل الـ VPN أول');
       const S = await anyLogin(String(ip).trim(), cred), out = [];
       let extra = {};
       try {
@@ -445,7 +441,7 @@ window.PhoneReader = (() => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   async function alive(host) {
     try { return !!(await native('ping', { host })).alive; }
-    catch { if (!vpnOn()) throw new Error('انطفى الـ VPN قبل ما نتأكد، شوف حالة الجهاز'); return false; }
+    catch { return false; }
   }
   async function reboot(kind, id, set) {
     const c = creds(), d = kind === 'device' && Store.data.devices.find(x => x.id === id), s = kind === 'sub' && Store.sub(id);
@@ -489,8 +485,10 @@ window.PhoneReader = (() => {
   const newer = (a, b) => b && (!a || b.ts > a.ts) ? b : a || null;
   // الـ VPN مطفي: ما نبيّن قراءات قديمة، بس اللي ينقرا هسه
   const nanoSaved = id => (Store.data.nano || []).find(x => x.id === id);
-  const nano = (id, saved) => vpnOn() ? newer(saved, readings.get(id)) : null;
-  const station = id => vpnOn() ? newer((Store.data.stations || []).find(x => x.id === id), stations.get(id)) : null;
+  // وبدون VPN: الأجهزة اللي تنفتح على الشبكة مباشرة (راوترات ونانوات راوتر) تطلع قراءتها إذا انقرت هسه
+  const fresh = r => r && r.ok && Date.now() - r.ts < 300000 ? r : null;
+  const nano = (id, saved) => vpnOn() ? newer(saved, readings.get(id)) : fresh(readings.get(id));
+  const station = id => vpnOn() ? newer((Store.data.stations || []).find(x => x.id === id), stations.get(id)) : fresh(stations.get(id));
 
   // نحفظ بالقاعدة بس إذا تغيّر شي مهم أو مرّت ساعة، حتى ما تخلص حصة Firebase
   const far = (a, b, n) => (a == null) !== (b == null) || a != null && Math.abs(a - b) >= n;
@@ -514,6 +512,8 @@ window.PhoneReader = (() => {
   // ---------- الدورات ----------
   let vpn = vpnOn(), running = false, done = 0, total = 0, lastSweep = 0, watchId = '', until = 0, liveBusy = false;
   const ready = () => vpn && !Store.data.demo && Cloud.isActive() && Cloud.seesSecrets() && hasCreds();
+  // القراءة المباشرة لجهاز واحد (من تفتح ملفه): نجربها حتى بدون VPN، إذا الجهاز ينفتح على الشبكة توصل
+  const liveReady = () => !Store.data.demo && Cloud.isActive() && Cloud.seesSecrets();
   const redraw = () => { if (UI.$('#modal').hidden && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) App.render(); };
   async function sweep() {
     if (running || !ready() || document.hidden) return;
@@ -527,7 +527,7 @@ window.PhoneReader = (() => {
   }
   async function liveTick() {
     if (!watchId || liveBusy || document.hidden) return;
-    if (Date.now() > until || !ready()) { watchId = ''; return; }
+    if (Date.now() > until || !liveReady()) { watchId = ''; return; }
     liveBusy = true;
     try { const id = watchId, d = Store.data.devices.find(x => x.id === id), s = !d && Store.sub(id); if (d) { await readDevice(d); redraw(); } else if (s && targetOf(s)) await readSub(s); } finally { liveBusy = false; }
   }
@@ -579,5 +579,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();

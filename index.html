@@ -1977,7 +1977,8 @@ const Cloud = (() => {
   let liveId = '', liveAt = 0, fastTimer = null;
   async function live(id) {
     if (!active || !id) return false;
-    if (window.PhoneReader?.ready()) { liveId = id; liveAt = 0; PhoneReader.watch(id); return true; } // الـ VPN شغال: القراءة من التليفون مباشرة
+    if (window.PhoneReader?.ready()) { liveId = id; liveAt = 0; PhoneReader.watch(id); return true; }
+    if (window.PhoneReader?.liveReady?.()) PhoneReader.watch(id); // بدون VPN: نجرب الجهاز مباشرة، ويا السيرفر // الـ VPN شغال: القراءة من التليفون مباشرة
     if (id === liveId && Date.now() - liveAt < 120000) return true;
     liveId = id; liveAt = Date.now();
     const data = JSON.stringify({ id, until: Date.now() + 180000 });
@@ -2412,8 +2413,8 @@ const Subscribers = (() => {
       ${n?.ok ? `<div class="pf-grid">${tile('Signal', sig != null ? sig + ' dBm' : '--', cls(sig, -65, -75))}${tile('CCQ', q != null ? q + '%' : '--', cls(q, 80, 60))}
           ${tile('LAN', lan != null ? lan + ' Mb' + (n.duplex === false ? ' Half' : '') : '--', lan != null && lan <= 10 ? 'bad' : '')}${tile('الكيبل', cable, cable === 'سليم' ? 'ok' : 'bad')}</div>
           ${n.model || n.ap ? `<div class="sub" style="margin-top:8px;display:flex;gap:8px;align-items:center">${DevPic.img(n.model, 34)}<span>${esc([n.model && DevPic.name(n.model) + ' · ' + n.model, n.ap && 'السكتر: ' + String(n.ap).replace(/&amp;/g, '&')].filter(Boolean).join(' · '))}</span></div>` : ''}`
-        : `<div class="pf-empty">${icon('router')}<div><b>${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'شغّل الـ VPN حتى تطلع القراءة' : 'بانتظار قارئ النانو') : 'الجهاز لا يستجيب'}</b>
-          <div class="sub">${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'القراءات تطلع بس والـ VPN شغال' : 'تنقرا القراءة خلال دقيقتين') : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
+        : `<div class="pf-empty">${icon('router')}<div><b>${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'نجرب نوصل للجهاز بدون VPN…' : 'بانتظار قارئ النانو') : 'الجهاز لا يستجيب'}</b>
+          <div class="sub">${!n ? (window.PhoneReader && !PhoneReader.vpn() ? 'إذا الجهاز ما ينفتح على الشبكة مباشرة، شغّل الـ VPN' : 'تنقرا القراءة خلال دقيقتين') : esc(n.error || 'ما رد على الاتصال، تأكد إنه شغال وعلى نفس الشبكة')}</div></div></div>`}
       <div class="sub" style="margin-top:8px" dir="ltr">${esc(ip || '-')}${(Store.data.nanoCreds || {})[s.id] ? ' · 🔑 باسورد خاص' : ''}</div>
       ${ip ? Reboot.box(s.id, 'sub') : ''}
       ${Cloud.seesSecrets() && Store.can('devices') ? `<button data-act="nanoPw" data-id="${s.id}" style="margin-top:8px">🔑 باسورد النانو</button>` : ''}</div>`;
@@ -2824,7 +2825,6 @@ const Devices = (() => {
     if (!ip) return UI.toast('ما لگينا راوتر لهذا المشترك');
     if (!c?.pass) return routerPwForm(id);
     if (!window.PhoneReader?.tpWifi) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
-    if (!PhoneReader.vpn()) return UI.toast('شغّل الـ VPN أول');
     UI.form('باسورد الواي فاي · ' + s.name, `<div class="note">يتغير باسورد الواي فاي بالراوتر نفسه (2.4G و 5G). كل الأجهزة المتصلة بالواي فاي تفصل وترجع تتصل بالباسورد الجديد. لراوترات TP-Link (Archer C6 والأحدث، وC20 وC50 وTL-WR840N/841N الجديدة).</div>
       ${UI.field('pw', 'الباسورد الجديد (8 أحرف أو أكثر)', '', 'text', 'dir="ltr" autocomplete="off" autocapitalize="off" minlength="8" maxlength="63"')}`, v => {
       const pw = (v.pw || '').trim();
@@ -2843,7 +2843,6 @@ const Devices = (() => {
     if (!ip) return UI.toast('ما لگينا راوتر لهذا المشترك');
     if (!c?.pass) return routerPwForm(id);
     if (!window.PhoneReader?.tpInfo) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
-    if (!PhoneReader.vpn()) return UI.toast('شغّل الـ VPN أول');
     if (what === 'devs') {
       UI.toast('نقرا الأجهزة المربوطة…');
       return PhoneReader.tpDevices(ip, c).then(r => {
@@ -2883,8 +2882,8 @@ const Devices = (() => {
   // القراءة التلقائية من قارئ النانو تتقدم على المكتوب يدوياً
   const reading = d => Store.nano(d);
   const vpnOff = () => !!window.PhoneReader && !PhoneReader.vpn();
-  const val = (d, k) => { if (vpnOff()) return ''; const n = reading(d); return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
-  const up = d => { if (vpnOff()) return null; const n = reading(d); return n ? n.ok : d.status; };
+  const val = (d, k) => { const n = reading(d); if (vpnOff() && !n) return ''; return n?.ok && n[k] != null && n[k] !== '' ? n[k] : d[k]; };
+  const up = d => { const n = reading(d); if (vpnOff() && !n) return null; return n ? n.ok : d.status; };
   // المتصلين على السكتر: يجيبهم قارئ السكترات بالسيرفر، ونربط كل واحد بالمشترك حسب الـ IP أو اسم النانو
   const stationsOf = d => window.PhoneReader ? PhoneReader.station(d.id) : (Store.data.stations || []).find(x => x.id === d.id) || null;
   const sigClass = v => v == null ? '' : v >= -65 ? 'ok' : v >= -75 ? 'warn' : 'bad';
@@ -2945,7 +2944,7 @@ const Devices = (() => {
   // سرعة مشترك على السكتر: رسم يتحدث كل 3 ثواني ما دام مفتوح
   function cliThru(arg) {
     const [devId, mac, ...nm] = String(arg).split('|'), name = nm.join('|');
-    if (!window.PhoneReader?.ready?.()) return UI.toast('شغّل الـ VPN أول');
+    if (!window.PhoneReader?.liveReady?.()) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
     PhoneReader.watch(devId);
     const draw = () => {
       const pts = PhoneReader.thru(devId, mac), W = 320, H = 150, now = Date.now(), T = 180000;
