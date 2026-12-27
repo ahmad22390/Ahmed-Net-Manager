@@ -511,6 +511,16 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .nf-ic{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:14px;font-size:18px;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .nf-ic.ok{background:color-mix(in srgb,var(--ok) 18%,transparent)}.nf-ic.bad{background:color-mix(in srgb,var(--bad) 18%,transparent)}.nf-ic.warn{background:color-mix(in srgb,var(--warn) 20%,transparent)}
 .nf-t{white-space:nowrap;align-self:flex-start}
+/* رأس الرئيسية المختصر: سطر واحد */
+.hm-head.hm-slim{flex-wrap:nowrap;align-items:center;gap:6px;padding:9px 12px!important;border-radius:20px!important;margin:6px 0 10px!important}
+.hm-slim::after{display:none!important}
+.hm-slim .grow{min-width:0;flex:1;line-height:1.3}
+.hm-slim .grow b{font-size:max(10px,calc(16px*var(--fs)))!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-slim .grow small{display:block;font-size:max(10px,calc(11.5px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root .hm-slim .grow small.old{color:var(--warn)}:root .hm-slim .grow small.ok{color:var(--ok)}
+:root[data-theme="dark"] .hm-slim .grow small.old{color:#fde68a}:root[data-theme="dark"] .hm-slim .grow small.ok{color:#a7f3d0}
+:root:is([data-look="vivid"],[data-glass="light"],[data-glass="gold"]) .hm-slim .grow small:is(.old,.ok){color:#fff;opacity:1}
+.hm-slim button.square{width:42px;height:42px;border-radius:13px!important;flex:none}.hm-slim .square .i{width:20px;height:20px}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -4193,15 +4203,12 @@ const Home = (() => {
     }
     return {
       title: '', top: '',
-      html: `<div class="hm-head">${UI.waves}<div class="grow"><small>${greet()}</small><b dir="auto">${esc(me?.name || me?.login || '')}</b>
-          <div class="hm-pills">${d.panels.length ? `<span class="hm-pill ${last && Date.now() - last < 3600000 ? 'ok' : ''}">● ${last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة'}</span>` : ''}
-          ${Cloud.isActive() ? '<span class="hm-pill ok">☁ متصل بالقاعدة</span>' : ''}</div></div>
+      html: `<div class="hm-head hm-slim"><div class="grow"><b dir="auto">${esc(me?.name || me?.login || '')}</b>
+          <small class="${last && Date.now() - last < 3600000 ? 'ok' : 'old'}">${d.panels.length ? '● ' + (last ? 'آخر مزامنة ' + ago(last) : 'ما صارت مزامنة') : ''}${Cloud.isActive() ? ' ☁' : ''}</small></div>
           ${bell()}
           <button class="square" data-act="voice" aria-label="أوامر بالصوت">${icon('mic')}</button>
           ${Store.can('sync') && d.panels.length ? `<button class="square" data-act="syncAll" aria-label="مزامنة">${icon('refresh')}</button>` : ''}
-          <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button>
-          ${subs.length ? `<div class="hm-live"><div class="hm-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42"/>${online ? `<circle class="v" cx="50" cy="50" r="42" stroke-dasharray="${online / subs.length * 263.9} 264"/>` : ''}</svg><span dir="ltr">${Math.round(online / subs.length * 100)}%</span></div>
-            <p><b>${online}</b> متصل هسه<small>من أصل ${subs.length} مشترك</small></p></div>` : ''}</div>
+          <button class="square" data-act="nav" data-id="more" aria-label="الإعدادات">${icon('gear')}</button></div>
         ${d.theme === 'vivid' ? `<div class="vt">
           ${tile('finance', 'تحصيل اليوم', Store.iqd(paid), 'money', '#1d7f53', 'w', `الديون: ${Store.iqd(debt)} على ${debtors.length} مشترك`)}
           ${Store.can('money') ? `<button class="w" data-act="quickAct" style="--c:var(--accent)"><span><b style="font-size:max(10px,calc(17px*var(--fs)))">تفعيل سريع</b><small>ابحث عن المشترك وجدد اشتراكه</small></span><i>${icon('bolt')}</i></button>` : ''}
