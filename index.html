@@ -1039,9 +1039,9 @@ const Store = (() => {
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
           ...(method !== 'GET' && { body: JSON.stringify({ payload: await encrypt(data, aesKey || DEFAULT_KEY) }) })
         });
-      } catch { throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false ? 'ماكو نت هسه. التجديد والإضافة على ساس يحتاجن نت، جرّب لمن يرجع' : 'تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'); }
+      } catch { throw Object.assign(new Error(typeof navigator !== 'undefined' && navigator.onLine === false ? 'ماكو نت هسه. التجديد والإضافة على ساس يحتاجن نت، جرّب لمن يرجع' : 'تعذر الاتصال بساس: الرابط لا يفتح، أو المتصفح منع الاتصال المباشر'), { lost: true }); }
       const j = await r.json().catch(() => null);
-      if (!r.ok || !j) throw new Error(`ساس رفض الطلب (رمز ${r.status}). تأكد من اليوزر والباسورد والرابط`);
+      if (!r.ok || !j) throw Object.assign(new Error(`ساس رفض الطلب (رمز ${r.status}). تأكد من اليوزر والباسورد والرابط`), { lost: r.ok || r.status >= 500 });
       return j;
     };
     const res = await call('login', { username: user, password, language: 'en' });
@@ -1090,14 +1090,33 @@ const Store = (() => {
     }
     throw Object.assign(new Error('ماكو كارت غير مستخدم بهذي السلسلة'), { noCard: true });
   }
-  // تفعيل ببطاقة: يا PIN مكتوب، يا أول كارت غير مستخدم من السلسلة المختارة
-  async function activateCard(cfg, { username, series, pin, moneyCollected, userPrice, comment, tid }) {
+  // عملية تصرف فلوس: تنرسل مرة وحدة. إذا انقطع النت، نسأل ساس عن تاريخ الانتهاء: تغيّر = العملية صارت
+  async function once(sx, username, before, what, send) {
+    let lost = false;
+    try { fail(await send(), what); } catch (e) { if (!e.lost) throw e; lost = true; }
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise(f => setTimeout(f, 2500));
+      const u = await findUser(sx, username).catch(() => null);
+      if (u && (!lost || u.expiration !== before)) return toRow(u);
+    }
+    if (!lost) return { username }; // ساس گال تم، بس ما گدرنا نقرا التاريخ الجديد: يجي بالمزامنة
+    throw Object.assign(new Error('انقطع الاتصال وما تأكدنا إذا العملية صارت. جرّب مرة ثانية لمن يرجع النت: التطبيق يتأكد من ساس أول'), { unsure: true });
+  }
+  // تفعيل ببطاقة: يا PIN مكتوب، يا أول كارت غير مستخدم من السلسلة المختارة. prev: محاولة سابقة ما تأكدت، نكمل بنفس كارتها
+  async function activateCard(cfg, { username, series, pin, moneyCollected, userPrice, comment, tid, prev, onSend }) {
     const sx = await session(cfg), u = await findUser(sx, username);
-    const card = pin ? { pin } : await freeCard(sx, series);
-    const res = await sx.post('user/activate', { method: 'card', pin: String(card.pin).trim(), user_id: u.id, units: 1, money_collected: !!moneyCollected,
-      comments: comment || '', user_price: userPrice, issue_invoice: false, transaction_id: tid || guid(), activation_units: 1 });
-    fail(res, 'فشل التفعيل بالكارت');
-    return { row: toRow(await findUser(sx, username)), pin: card.pin, serial: card.serialnumber || '' };
+    const done = (row, c) => ({ row, pin: c.pin, serial: c.serial || '' });
+    if (prev && u.expiration !== prev.before) return { ...done(toRow(u), prev), already: true };
+    const f = pin ? { pin } : prev ? prev : await freeCard(sx, series), card = { pin: String(f.pin).trim(), serial: f.serialnumber || f.serial || '', before: u.expiration };
+    onSend?.(card);
+    try {
+      return done(await once(sx, username, u.expiration, 'فشل التفعيل بالكارت', () => sx.post('user/activate', { method: 'card', pin: card.pin, user_id: u.id, units: 1, money_collected: !!moneyCollected,
+        comments: comment || '', user_price: userPrice, issue_invoice: false, transaction_id: tid || guid(), activation_units: 1 })), card);
+    } catch (e) {
+      const now = prev && !e.unsure && await findUser(sx, username).catch(() => null); // رفض الكارت لأن المحاولة السابقة استخدمته
+      if (now && now.expiration !== prev.before) return { ...done(toRow(now), prev), already: true };
+      throw e;
+    }
   }
   // متجر الكروت (إضافة vouchers بساس): نفس طلبات صفحة Purchase Cards. null إذا اللوحة ما بيها هذي الصفحة
   async function cardShop(cfg) {
@@ -1148,11 +1167,11 @@ const Store = (() => {
     const res = await sx.get('allowedExtensions/' + u.profile_id);
     return { user: toRow(u), list: Array.isArray(res?.data) ? res.data : [] };
   }
-  async function extend(cfg, { username, profileId, tid }) {
+  async function extend(cfg, { username, profileId, tid, prev, onSend }) {
     const sx = await session(cfg), u = await findUser(sx, username);
-    const res = await sx.post('user/extend', { user_id: u.id, profile_id: profileId, method: 'credit', transaction_id: tid || guid() });
-    fail(res, 'فشل التمديد');
-    return toRow(await findUser(sx, username));
+    if (prev && u.expiration !== prev.before) return toRow(u);
+    onSend?.({ before: u.expiration });
+    return once(sx, username, u.expiration, 'فشل التمديد', () => sx.post('user/extend', { user_id: u.id, profile_id: profileId, method: 'credit', transaction_id: tid || guid() }));
   }
 
   // وقت بداية الجلسة من صف المتصلين: تاريخ البداية، وإلا مدة الجلسة بالثواني
@@ -2181,6 +2200,13 @@ const Subscribers = (() => {
     const k = `isp-buy-${cfg.panel.id}-${value}`;
     try { if (on) localStorage.setItem(k, Date.now()); else if (on === false) localStorage.removeItem(k); return Date.now() - (+localStorage.getItem(k) || 0) < 600000; } catch { return false; }
   };
+  // عملية انرسلت وما تأكدت: نحفظها يوم على هذا الجهاز حتى المحاولة الجاية ما تصرف مرة ثانية
+  const unsure = (kind, cfg, s, v) => {
+    const k = `isp-op-${kind}-${cfg.panel.id}-${s.username}`;
+    try { if (v) localStorage.setItem(k, JSON.stringify({ ...v, at: Date.now() })); else if (v === null) localStorage.removeItem(k);
+      const o = JSON.parse(localStorage.getItem(k)); return o && Date.now() - o.at < 864e5 ? o : null; } catch { return null; }
+  };
+  const UNSURE = '<div class="note bad">المحاولة السابقة انقطع بيها النت. إذا صارت بساس، التطبيق يسجلها وما يصرف مرة ثانية.</div>';
   async function sasActivate(id) {
     const s = Store.sub(id), cfg = More.sasCfg(s);
     if (!cfg) return UI.toast('هذا المشترك مو من لوحة ساس مربوطة');
@@ -2196,7 +2222,7 @@ const Subscribers = (() => {
     const left = mine.reduce((n, x) => n + x.left, 0);
     const tid = Sas.guid(), price = Store.priceOf(s) || mine[0]?.value || 0;
     const opts = [['', mine.length ? 'تلقائي حسب الباقة' : 'اختار الكارت'], ...info.list.map(x => [x.series, `\u2068${x.profile || 'أي باقة'}\u2069 · ${Store.iqd(x.value)} · باقي ${x.left}`])];
-    form('تفعيل ' + s.name + ' بكارت', `
+    form('تفعيل ' + s.name + ' بكارت', `${unsure('act', cfg, s) ? UNSURE : ''}
       <div class="list">
         <div class="row"><span class="grow sub">اليوزر</span><span dir="ltr">${esc(s.username)}</span></div>
         <div class="row"><span class="grow sub">الباقة</span><b><bdi>${esc(plan)}</bdi></b></div>
@@ -2213,19 +2239,21 @@ const Subscribers = (() => {
       ${field('comment', 'ملاحظة (اختياري)', '')}`,
       async v => {
         const userPrice = num(v.price), paid = !!v.paid, pin = String(v.pin || '').replace(/\s+/g, '');
-        const from = pin ? [''] : v.series ? [v.series] : mine.map(x => x.series);
+        let prev = unsure('act', cfg, s);
+        const from = pin || prev ? [''] : v.series ? [v.series] : mine.map(x => x.series);
         if (!from.length) return 'ماكو كارت لهذي الباقة. اختار كارت ثاني أو الصق رقم PIN';
-        busy(true, '⏳ يفعّل…');
+        busy(true, '⏳ يفعّل…'); $('#err').textContent = 'لا تسد التطبيق لحد ما يخلص.'; UI.lock(true);
         try {
           let r;
           for (const [i, series] of from.entries()) {
-            try { r = await Sas.activateCard(cfg, { username: s.username, series, pin, moneyCollected: paid, userPrice, comment: v.comment, tid }); break; }
+            try { r = await Sas.activateCard(cfg, { username: s.username, series, pin, moneyCollected: paid, userPrice, comment: v.comment, tid, prev, onSend: c => unsure('act', cfg, s, c) }); break; }
             catch (e) { if (!e.noCard || i === from.length - 1) throw e; } // السلسلة خلصت قبل لا ينرسل أي تفعيل: جرّب اللي بعدها
           }
           const row = Logic.normalize(r.row);
           Store.sasDone(id, 'activate', { expiry: row.expiry, plan: row.plan, price: userPrice, paid: paid ? userPrice : 0, note: 'كارت ' + (r.serial ? 'تسلسل ' + r.serial : '****' + String(r.pin).slice(-4)) });
-          UI.toast('✓ تم التفعيل بالكارت');
-        } catch (e) { busy(false, 'تفعيل'); return e.message; }
+          unsure('act', cfg, s, null);
+          UI.toast(r.already ? '✓ التفعيل السابق كان ناجح وانسجل، وما انصرف كارت ثاني' : '✓ تم التفعيل بالكارت');
+        } catch (e) { if (!e.unsure && !e.lost) unsure('act', cfg, s, null); busy(false, 'تفعيل'); return e.message; } finally { UI.lock(false); }
       }, 'تفعيل');
   }
   // شراء كروت من ساس برصيد صاحب الحساب. خطوة وحدها، والتفعيل بعدين بيده. subId: جاي من صفحة تفعيل مشترك
@@ -2296,14 +2324,15 @@ const Subscribers = (() => {
     const tid = Sas.guid();
     form('تمديد ' + s.name, `<p class="sub">الانتهاء الحالي: <span dir="ltr">${esc(info.user.expiry || '-')}</span></p>
       ${UI.select('profile', 'باقة التمديد', info.list.map(x => [String(x.id), (x.name || x.profile_name || ('#' + x.id)) + (x.price != null ? ' · ' + Store.iqd(num(x.price)) : '')]), String(info.list[0].id))}
-      <div class="note">التمديد ينخصم من رصيدك بساس.</div>`,
+      <div class="note">التمديد ينخصم من رصيدك بساس.</div>${unsure('ext', cfg, s) ? UNSURE : ''}`,
       async v => {
-        busy(true, '⏳ يمدد…');
+        busy(true, '⏳ يمدد…'); $('#err').textContent = 'لا تسد التطبيق لحد ما يخلص.'; UI.lock(true);
         try {
-          const row = Logic.normalize(await Sas.extend(cfg, { username: s.username, profileId: +v.profile, tid }));
+          const row = Logic.normalize(await Sas.extend(cfg, { username: s.username, profileId: +v.profile, tid, prev: unsure('ext', cfg, s), onSend: c => unsure('ext', cfg, s, c) }));
+          unsure('ext', cfg, s, null);
           const ext = info.list.find(x => String(x.id) === v.profile);
           Store.sasDone(id, 'extend', { expiry: row.expiry, plan: '' , price: 0 }); UI.toast('✓ تم التمديد بساس' + (ext?.name ? ' · ' + ext.name : ''));
-        } catch (e) { busy(false, 'تمديد'); return e.message; }
+        } catch (e) { if (!e.unsure && !e.lost) unsure('ext', cfg, s, null); busy(false, 'تمديد'); return e.message; } finally { UI.lock(false); }
       }, 'تمديد');
   }
 
