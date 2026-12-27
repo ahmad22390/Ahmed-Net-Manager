@@ -133,11 +133,13 @@ public class MainActivity extends Activity {
 
     /** الجسر: يشتغل بس لما صفحة التطبيق نفسها مفتوحة، وبس لعناوين داخلية (Net.local). */
     final class Bridge {
-        private void go(int id, String arg, Job job) {
+        /** أجهزة الشبكة (نانو، راوتر، سكتر): تشتغل حتى بدون VPN، لأن بعض الراوترات تنفتح على الشبكة مباشرة. العناوين تبقى داخلية بس (Net.local) */
+        private void go(int id, String arg, Job job) { go(id, arg, job, false); }
+        private void go(int id, String arg, Job job, boolean needVpn) {
             if (!trusted) return;
             pool.execute(() -> {
                 JSONObject r;
-                try { if (!vpnActive()) throw new Exception("الـ VPN مطفي"); r = job.run(new JSONObject(arg)); }
+                try { if (needVpn && !vpnActive()) throw new Exception("الـ VPN مطفي"); r = job.run(new JSONObject(arg)); }
                 catch (Exception e) { r = new JSONObject(); try { r.put("error", Net.explain(e)); } catch (Exception ignored) { } }
                 String js = "window.__azo&&window.__azo(" + id + "," + JSONObject.quote(r.toString()) + ")";
                 runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
@@ -173,7 +175,7 @@ public class MainActivity extends Activity {
         }
         /** لوحة إيرثلنك من تليفون الوكيل (الـ VPN مالته) */
         @JavascriptInterface public void earthlink(int id, String arg) {
-            go(id, arg, in -> Earthlink.fetch(in.getString("user"), in.getString("pass")));
+            go(id, arg, in -> Earthlink.fetch(in.getString("user"), in.getString("pass")), true);
         }
         @JavascriptInterface public void ping(int id, String arg) {
             go(id, arg, in -> { long ms = Net.ping(in.getString("host")); return new JSONObject().put("alive", ms >= 0).put("ms", ms); });
