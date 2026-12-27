@@ -1277,13 +1277,22 @@ const UI = (() => {
     const t = $('#toast'); t.textContent = msg; t.hidden = false;
     clearTimeout(timer); timer = setTimeout(() => (t.hidden = true), 3500);
   }
+  // نافذة فوگ ملف المشترك (تمديد، تعديل، خيارات…): من تخلص أو تسدها نرجع لملف المشترك، مو للقائمة
+  let retTo = null;
+  const isProfile = () => !!$('#modal .pf-card');
   function modal(title, body, head) {
     const m = $('#modal');
+    if (/pf-card/.test(body)) retTo = null; else if (!m.hidden && isProfile()) retTo = window.__profId || null;
     m.innerHTML = `<div class="sheet"><div class="head">${head || `<h2>${esc(title)}</h2><button data-act="close">إغلاق</button>`}</div>${body}</div>`;
     m.hidden = false; m.scrollTop = 0;
   }
   let locked = false;
-  const close = () => { if (locked) return; $('#modal').hidden = true; $('#modal').innerHTML = ''; typeof Cloud !== 'undefined' && Cloud.fast(false); };
+  const close = () => {
+    if (locked) return;
+    const back = !isProfile() && retTo; retTo = null;
+    $('#modal').hidden = true; $('#modal').innerHTML = ''; typeof Cloud !== 'undefined' && Cloud.fast(false);
+    if (back) setTimeout(() => { if ($('#modal').hidden && Store.sub(back)) actions.open?.(back); }, 0);
+  };
 
   // خانات الهاتف: زر يختار الرقم من جهات اتصال الموبايل (Chrome على أندرويد)
   const canPick = () => window.AzoNative ? !!AzoNative.contact : 'contacts' in navigator && 'ContactsManager' in window; // تطبيق الأندرويد: من النسخة الجديدة
