@@ -174,7 +174,11 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   const show = (h, btn) => { if (standalone || dismissed()) return; box.innerHTML = `<div class="inst"><div><b>📲 ثبّت «اشتراكي» على شاشتك</b><small>${h}</small></div>${btn || ''}<button class="x" data-instx>✕</button></div>`; };
   let prompt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; show('تفتحه بضغطة مثل التطبيق، بدون رابط', '<button data-inst>تثبيت</button>'); });
-  if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) show('اضغط زر المشاركة ⬆️ تحت، وبعدين «إضافة إلى الشاشة الرئيسية»');
+  const UA = navigator.userAgent, ios = /iphone|ipad|ipod/i.test(UA), inApp = /FBAN|FBAV|Instagram|Line\/|; wv\)|WhatsApp/i.test(UA);
+  if (ios && !standalone) show(/CriOS|FxiOS/.test(UA) ? 'افتح الرابط بـ Safari، وبعدين زر المشاركة ⬆️ ← «إضافة إلى الشاشة الرئيسية»' : 'اضغط زر المشاركة ⬆️ تحت، وبعدين «إضافة إلى الشاشة الرئيسية»');
+  // أندرويد: إذا كروم ما طلّع زر التثبيت (أو الرابط منفتح داخل واتساب/انستا)، نشرح الطريقة باليد
+  else if (!standalone) setTimeout(() => { if (prompt || box.innerHTML) return;
+    show(inApp ? 'افتح الرابط بكروم: اضغط ⋮ فوگ ← «فتح في Chrome»، وبعدين يطلعلك زر التثبيت' : 'من قائمة كروم ⋮ فوگ اختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق»'); }, 2500);
   addEventListener('appinstalled', () => { box.innerHTML = ''; });
   box.addEventListener('click', async e => {
     if (e.target.closest('[data-instx]')) { try { localStorage.setItem('azoMyInstX', String(Date.now())); } catch { } box.innerHTML = ''; }
