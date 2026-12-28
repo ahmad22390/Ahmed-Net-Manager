@@ -521,6 +521,15 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 :root[data-theme="dark"] .hm-slim .grow small.old{color:#fde68a}:root[data-theme="dark"] .hm-slim .grow small.ok{color:#a7f3d0}
 :root:is([data-look="vivid"],[data-glass="light"],[data-glass="gold"]) .hm-slim .grow small:is(.old,.ok){color:#fff;opacity:1}
 .hm-slim button.square{width:42px;height:42px;border-radius:13px!important;flex:none}.hm-slim .square .i{width:20px;height:20px}
+/* الحد الملون المضيء حول الكروت (مثل نوافذ الكود المضيئة): حد متدرج بلون الثيم وتوهج خفيف حوله */
+:root[data-look="glass"] body :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.pulse,.pf-act,.hm-head,.td){border:1.5px solid transparent!important;
+  background:linear-gradient(var(--bg),var(--bg)) padding-box,var(--glass) padding-box,linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 15%,transparent) 35%,color-mix(in srgb,var(--neon2,var(--accent2)) 15%,transparent) 65%,var(--neon2,var(--accent2))) border-box!important;
+  box-shadow:0 0 26px color-mix(in srgb,var(--accent) 28%,transparent),0 12px 30px rgba(0,0,0,.35)!important}
+:root[data-look="glass"] body :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.pulse) :is(.card,.list,.kpi,.hm-card,.dv,.sc){box-shadow:none!important;background:color-mix(in srgb,var(--fg) 4%,transparent)!important;border:1px solid var(--line)!important}
+:root[data-look="glass"][data-glass="gold"]{--neon2:#fff0c2}
+:root[data-look="glass"][data-glass="frost"]{--neon2:#22d3ee;--accent:#5eead4}
+:root[data-look="glass"][data-glass="light"] body :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.pulse,.pf-act,.td){background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#2a3bff,transparent 40%,transparent 60%,#db2777) border-box!important;box-shadow:0 0 20px rgba(124,58,237,.18),0 10px 26px rgba(42,59,255,.1)!important}
+:root[data-look="glass"][data-glass="light"] body .hm-head{background:linear-gradient(135deg,#2a3bff,#7c3aed 55%,#db2777)!important;border-color:rgba(255,255,255,.5)!important}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
