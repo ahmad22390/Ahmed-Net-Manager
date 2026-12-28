@@ -63,6 +63,10 @@ nav a i{display:block;font-style:normal;font-size:18px}
 .devg small{display:block;color:#9dbab8;font-size:12px}.devg b{display:flex;align-items:center;gap:6px;font-size:15px;margin-top:2px}.devg em{font-style:normal;font-size:11px;color:#9dbab8}
 .bars{direction:ltr;display:inline-flex;align-items:flex-end;gap:2px;height:14px}.bars i{width:4px;border-radius:2px;background:rgba(255,255,255,.15)}.bars i:nth-child(1){height:5px}.bars i:nth-child(2){height:8px}.bars i:nth-child(3){height:11px}.bars i:nth-child(4){height:14px}.bars i.on{background:currentColor}
 .use{display:flex;gap:10px;margin-top:12px}.use div{flex:1;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.05);font-size:12px;color:#9dbab8}.use b{display:block;font-size:18px;color:#eef7f6;margin-top:2px}.use div:first-child b{color:#6ee7b7}
+.apps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.app{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px;border-radius:18px;text-decoration:none;color:#eef7f6;font-size:13px;text-align:center;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.app i{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:20px;color:#062221;background:linear-gradient(160deg,#a7e8df,#4fb3a9);box-shadow:0 6px 16px rgba(94,234,212,.3)}
+.app:active{transform:scale(.96)}
 .msg{text-align:center;padding:60px 10px;color:#9dbab8}
 .zoom{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:20px}.zoom img{max-width:100%;max-height:80vh;border-radius:16px;background:#fff}
 footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
@@ -94,7 +98,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     online: f.online ? +v('online') : null, since: +v('since') || 0, ip: v('ip'), tx: json(v('tx'), []), dev: json(v('dev'), null), dl: +v('dl') || 0, ul: +v('ul') || 0, uat: +v('uat') || 0 };
   // إعدادات بوابة الوكيل (إذا ما مسويها، تبقى الصفحة بسيطة)
   let P = {};
-  try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
+  try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), links: json(pv('links'), []), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
   const sh = P.show || {}, on = (k, d = true) => sh[k] ?? d;
   const brand = P.brand || c.brand || 'اشتراك الإنترنت', phone = P.phone || c.phone;
   document.title = 'اشتراك ' + c.name;
@@ -116,6 +120,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   const pay = on('pay') && (P.zain || P.mc || P.zainQr || P.mcQr);
   const TX = { payment: ['واصل', 'ok'], renew: ['تجديد', ''], debt: ['دين', 'bad'] };
   const plans = on('plans') ? (P.plans || []) : [];
+  const links = (P.links || []).filter(([n, u]) => n && /^https?:\/\//i.test(u || ''));
   const services = String(P.services || '').split('\n').map(x => x.trim()).filter(Boolean);
 
   // جهاز المشترك وإشارته، والخلل إذا أكو بلغة بسيطة
@@ -162,10 +167,11 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
       ${paid ? `<a class="btn g" style="margin-top:10px" href="${esc(paid)}">✅ حوّلت، بلّغ الوكيل</a>` : ''}</section>` : ''}
     ${plans.length ? `<section id="plans" class="card"><h3>📦 الباقات</h3><div class="plans">${plans.map(([p, pr]) => `<div class="plan ${p === c.plan ? 'me' : ''}"><b>${esc(p)}</b>${iqd(pr)}</div>`).join('')}</div></section>` : ''}
     ${on('tx') && c.tx.length ? `<section class="card tx"><h3>🧾 آخر الحركات</h3>${c.tx.map(([t, k, a]) => `<div><span>${fmt(t, { day: '2-digit', month: '2-digit' })} · ${(TX[k] || [k])[0]}</span><b class="${(TX[k] || [])[1] || ''}">${a ? iqd(a) : '-'}</b></div>`).join('')}</section>` : ''}
+    ${links.length ? `<section id="fun" class="card"><h3>🎬 أفلام وتطبيقات</h3><p class="hi" style="margin:-4px 0 10px">اضغط على أي واحد وتفرّج</p><div class="apps">${links.map(([nm, u]) => `<a class="app" href="${esc(u)}" target="_blank" rel="noopener"><i>${esc([...nm][0])}</i><span>${esc(nm)}</span></a>`).join('')}</div></section>` : ''}
     ${services.length ? `<section id="services" class="card"><h3>🛠️ خدماتنا</h3><ul class="list">${services.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     <section id="contact">${n ? `<div class="btns"><a class="btn g" href="https://wa.me/${esc(n)}">💬 واتساب</a><a class="btn g" href="tel:+${esc(n)}">📞 اتصال</a></div>` : ''}</section>
     <footer>تتحدث وحدها ويه كل تجديد أو تسديد · أزو نت · تصميم وتطوير احمد داود</footer>
-    <nav><a href="#me" class="on"><i>🏠</i>اشتراكي</a>${plans.length ? '<a href="#plans"><i>📦</i>الباقات</a>' : ''}${pay ? '<a href="#pay"><i>💳</i>الدفع</a>' : ''}${on('dev') && c.dev ? '<a href="#dev"><i>📡</i>جهازي</a>' : ''}${services.length ? '<a href="#services"><i>🛠️</i>خدماتنا</a>' : ''}${n ? '<a href="#contact"><i>📞</i>تواصل</a>' : ''}</nav>`;
+    <nav><a href="#me" class="on"><i>🏠</i>اشتراكي</a>${plans.length ? '<a href="#plans"><i>📦</i>الباقات</a>' : ''}${pay ? '<a href="#pay"><i>💳</i>الدفع</a>' : ''}${on('dev') && c.dev ? '<a href="#dev"><i>📡</i>جهازي</a>' : ''}${links.length ? '<a href="#fun"><i>🎬</i>أفلام</a>' : ''}${services.length ? '<a href="#services"><i>🛠️</i>خدماتنا</a>' : ''}${n ? '<a href="#contact"><i>📞</i>تواصل</a>' : ''}</nav>`;
 
   // ثبّت البوابة مثل التطبيق: أندرويد زر تثبيت، والآيفون شرح بخطوتين
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
