@@ -1877,7 +1877,7 @@ const Cloud = (() => {
       if (sh.online !== false) { c.online = s.online ? 1 : 0; if (s.online && s.since) c.since = Math.round(s.since); if (s.online && sh.ip && s.ip) c.ip = s.ip; }
       // جهاز المشترك: إشارة مقرّبة (حتى ما تنكتب كل ما تتحرك درجة) والخلل إذا أكو
       if (sh.dev !== false) { const n = (d.nano || []).find(x => x.id === s.id), r5 = v => v == null || v === '' ? null : Math.round(+v / 3) * 3, r10 = v => v == null ? null : Math.round(+v / 10) * 10;
-        if (n) { const fresh = Date.now() - (n.ts || 0) < 3 * 864e5;
+        if (n && Date.now() - (n.ts || 0) < 3 * 864e5 && (n.ok === false || n.kind === 'router' || n.signal != null || n.ccq != null || n.lan != null || n.model)) { const fresh = true;
           const issue = !fresh ? '' : !n.ok && s.online === false ? 'down' : n.plugged === false || d.lanBad?.[s.id] ? 'cable' : d.weakSig?.[s.id] ? 'weak' : '';
           c.dev = JSON.stringify({ k: n.kind === 'router' ? 'router' : 'nano', m: String(n.model || '').slice(0, 40), s: n.kind === 'router' ? null : r5(n.signal), q: r10(n.ccq), l: n.lan ?? null, i: issue }); } }
       if (sh.tx !== false) c.tx = JSON.stringify(d.log.filter(l => l.subId === s.id && /^(payment|renew|debt)$/.test(l.type)).slice(0, 5).map(l => [Math.round(l.ts), l.type, Math.round(l.amount || 0)]));
