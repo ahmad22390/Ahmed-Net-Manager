@@ -1213,7 +1213,7 @@ const Store = (() => {
     }
     // IP الجلسة للمتصلين الآن (المشتركون بدون IP ثابت). لو فشل لا يوقف المزامنة
     try {
-      const ips = new Map(), starts = new Map();
+      const ips = new Map(), starts = new Map(), use = new Map(); rows.usage = use;
       for (let page = 1, last = 1; page <= last && page <= 100; page++) {
         const res = await post('index/online', { page, count: 500, sortBy: 'username', direction: 'asc', search: '' }, token);
         if (!Array.isArray(res.data)) break;
@@ -1222,6 +1222,10 @@ const Store = (() => {
           const ip = o.framedipaddress || o.framed_ip_address || o.framedip || o.ip_address || o.ipaddress || '';
           if (o.username && ip) ips.set(String(o.username).toLowerCase(), ip);
           const from = o.username && startOf(o); if (from) starts.set(String(o.username).toLowerCase(), from);
+          // التحميل والرفع خلال هالاتصال (لبوابة المشترك؛ ما ينحفظ ويه المشترك حتى ما يكتب كل دقيقتين)
+          const n = (...k) => { for (const x of k) { const v = Number(o[x]); if (Number.isFinite(v) && v > 0) return v; } return 0; }, G = 4294967296;
+          const dl = n('acctoutputoctets', 'acct_output_octets', 'download', 'output_octets') + n('acctoutputgigawords') * G, ul = n('acctinputoctets', 'acct_input_octets', 'upload', 'input_octets') + n('acctinputgigawords') * G;
+          if (o.username && (dl || ul)) use.set(String(o.username).toLowerCase(), { dl, ul });
         }
       }
       for (const r of rows) {
@@ -1846,6 +1850,20 @@ const Cloud = (() => {
   // ---------- صفحة المشترك: cards/{مفتاح} تنقرا بدون دخول (المفتاح سري بالرابط)، ويكتبها صاحب الشغل وموظفينه بس ----------
   const newCardKey = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
   const cardUrl = k => 'https://ahmad22390.github.io/Ahmed-Net-Manager/my.html#' + k;
+  const CARD_FIELDS = ['tenant', 'name', 'user', 'plan', 'expiry', 'debt', 'price', 'brand', 'phone', 'at', 'online', 'since', 'ip', 'tx', 'dev'];
+  // التحميل والرفع لبوابة المشترك: مرة كل ساعة لكل متصل على الأكثر، حتى ما تخلص حصة الكتابات
+  const useAt = new Map();
+  async function cardUsage(usage) {
+    if (!active || expired() || !usage?.size || (Store.data.portal?.show || {}).usage === false) return;
+    const writes = [];
+    for (const s of Store.data.subs) {
+      const u = s.card && s.card.length >= 20 && usage.get(String(s.username || '').toLowerCase());
+      if (!u || Date.now() - (useAt.get(s.card) || 0) < 3600e3) continue;
+      useAt.set(s.card, Date.now());
+      writes.push({ update: { name: ref('cards/' + s.card), fields: { dl: { integerValue: String(Math.round(u.dl)) }, ul: { integerValue: String(Math.round(u.ul)) }, uat: { integerValue: String(Date.now()) } } }, updateMask: { fieldPaths: ['dl', 'ul', 'uat'] }, currentDocument: { exists: true } });
+    }
+    for (let i = 0; i < writes.length; i += 300) await req(DB() + ':commit', { writes: writes.slice(i, i + 300) }).catch(() => {});
+  }
   let cardHash = null;
   async function syncCards(force) {
     if (!active || expired()) return;
@@ -1866,7 +1884,7 @@ const Cloud = (() => {
       const h = H(JSON.stringify({ ...c, at: 0 }));
       next[s.card] = h;
       if (cardHash[s.card] === h && !(force && force === s.card)) continue;
-      writes.push({ update: { name: ref('cards/' + s.card), fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'number' ? num(v) : { stringValue: v }])) } });
+      writes.push({ update: { name: ref('cards/' + s.card), fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'number' ? num(v) : { stringValue: v }])) }, updateMask: { fieldPaths: CARD_FIELDS } }); // التحميل والرفع (dl/ul) تبقى مثل ما هي
     }
     // إعدادات البوابة (اسم الشغل، الدفع، الباقات، الإعلان): ملف واحد لكل وكيل، صفحة المشترك تقراه
     { const P = d.portal || {}, plans = Object.entries(d.prices || {}).filter(([k, v]) => k && v > 0).slice(0, 12);
@@ -2121,7 +2139,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { deleteAccount, newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { cardUsage, deleteAccount, newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, offline, pending, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -3532,7 +3550,7 @@ const More = (() => {
           <button class="primary">حفظ</button></div></form>
         <h2>شنو يشوف المشترك</h2><div class="list">
           ${tg('online', 'حالة الاتصال', 'متصل أو لا، ومن متى')}${tg('ip', 'الآي بي', 'آي بي جلسته', false)}
-          ${tg('dev', 'جهازه وإشارته', 'نوع الجهاز، والإشارة، والكيبل، وإذا أكو خلل يطلعله تنبيه')}${tg('tx', 'الحركات المالية', 'آخر التجديدات والتسديدات والديون')}${tg('plans', 'الباقات', 'باقاتك وأسعارها (من الإعدادات ← الأسعار)')}
+          ${tg('dev', 'جهازه وإشارته', 'نوع الجهاز، والإشارة، والكيبل، وإذا أكو خلل يطلعله تنبيه')}${tg('usage', 'التحميل والرفع', 'شكد حمّل ورفع خلال اتصاله، يتحدث كل ساعة')}${tg('tx', 'الحركات المالية', 'آخر التجديدات والتسديدات والديون')}${tg('plans', 'الباقات', 'باقاتك وأسعارها (من الإعدادات ← الأسعار)')}
           ${tg('pay', 'التحويل والدفع', 'أرقام زين كاش والماستر والباركود')}${tg('renew', 'زر طلب التجديد', 'يدزلك رسالة واتساب جاهزة')}</div>
         <p class="sub" style="text-align:center">التغييرات توصل لمشتركينك خلال دقيقة</p>`,
         after: () => {
@@ -3824,7 +3842,7 @@ const More = (() => {
     try {
       const rows = p.type === 'earthlink' ? await phoneEarthlink(p) : p.type === 'demo' ? demoRows()
         : p.via === 'cloud' ? (await Cloud.fn('sas-sync', { action: 'sync', panelId: p.id, url: p.url, user: p.user })).rows.map(Logic.normalize)
-        : (p.via === 'direct' ? await Sas.fetchUsers({ url: p.url, user: p.user, password: secrets.get(p.id) })
+        : (p.via === 'direct' ? await Sas.fetchUsers({ url: p.url, user: p.user, password: secrets.get(p.id) }).then(r => { Cloud.cardUsage(r.usage).catch(() => {}); return r; })
           : (await UI.server.call('sync', { panel: p.name })).rows).map(Logic.normalize);
       const r = Store.applySync(rows, p.name, p.useDebt, p.name);
       p.lastSync = Date.now(); Store.save();

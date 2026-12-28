@@ -62,6 +62,7 @@ nav a i{display:block;font-style:normal;font-size:18px}
 .devg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.devg div{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05)}
 .devg small{display:block;color:#9dbab8;font-size:12px}.devg b{display:flex;align-items:center;gap:6px;font-size:15px;margin-top:2px}.devg em{font-style:normal;font-size:11px;color:#9dbab8}
 .bars{direction:ltr;display:inline-flex;align-items:flex-end;gap:2px;height:14px}.bars i{width:4px;border-radius:2px;background:rgba(255,255,255,.15)}.bars i:nth-child(1){height:5px}.bars i:nth-child(2){height:8px}.bars i:nth-child(3){height:11px}.bars i:nth-child(4){height:14px}.bars i.on{background:currentColor}
+.use{display:flex;gap:10px;margin-top:12px}.use div{flex:1;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.05);font-size:12px;color:#9dbab8}.use b{display:block;font-size:18px;color:#eef7f6;margin-top:2px}.use div:first-child b{color:#6ee7b7}
 .msg{text-align:center;padding:60px 10px;color:#9dbab8}
 .zoom{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:20px}.zoom img{max-width:100%;max-height:80vh;border-radius:16px;background:#fff}
 footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
@@ -90,7 +91,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   catch (e) { return fail(e === 404 || e === 403 ? 'هذا الرابط ما يشتغل بعد. اطلب رابط جديد من وكيل الإنترنت مالك.' : 'ماكو اتصال بالإنترنت. حاول مرة ثانية.'); }
   const v = val(f), tenant = String(v('tenant') || '');
   const c = { name: v('name'), user: v('user'), plan: v('plan'), expiry: +v('expiry') || 0, debt: +v('debt') || 0, price: +v('price') || 0, brand: v('brand'), phone: String(v('phone')),
-    online: f.online ? +v('online') : null, since: +v('since') || 0, ip: v('ip'), tx: json(v('tx'), []), dev: json(v('dev'), null) };
+    online: f.online ? +v('online') : null, since: +v('since') || 0, ip: v('ip'), tx: json(v('tx'), []), dev: json(v('dev'), null), dl: +v('dl') || 0, ul: +v('ul') || 0, uat: +v('uat') || 0 };
   // إعدادات بوابة الوكيل (إذا ما مسويها، تبقى الصفحة بسيطة)
   let P = {};
   try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
@@ -109,6 +110,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   const who = `\nالاسم: ${c.name}${c.user ? '\nاليوزر: ' + c.user : ''}${c.plan ? '\nالباقة: ' + c.plan : ''}`;
   const wa = t => /^\d{11,15}$/.test(n) ? `https://wa.me/${n}?text=${encodeURIComponent(t + who)}` : '';
   const renew = wa('مرحبا، أريد أجدد اشتراكي 🌹'), paid = wa('مرحبا، حوّلتلك المبلغ 💰 (رح أدزلك صورة الوصل)');
+  const fb = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB';
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${Math.max(1, m)} دقيقة` : m < 1440 ? `${Math.round(m / 60)} ساعة` : `${Math.round(m / 1440)} يوم`; };
   const hour = +fmt(Date.now(), { hour: '2-digit', hour12: false });
   const pay = on('pay') && (P.zain || P.mc || P.zainQr || P.mcQr);
@@ -147,6 +149,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
           <div><span>${c.debt < 0 ? 'رصيدك' : 'الدين'}</span><b class="${c.debt > 0 ? 'bad' : 'ok'}">${c.debt > 0 ? iqd(c.debt) : c.debt < 0 ? iqd(-c.debt) : 'ماكو ✓'}</b></div>
         </div>
       </div>
+      ${on('usage') && c.online && (c.dl || c.ul) && Date.now() - c.uat < 3 * 3600e3 ? `<div class="use"><div>⬇️ محمّل<b dir="ltr">${fb(c.dl)}</b></div><div>⬆️ رافع<b dir="ltr">${fb(c.ul)}</b></div></div><p class="hi" style="text-align:center;margin-top:6px">خلال هالاتصال · آخر تحديث قبل ${ago(c.uat)}</p>` : ''}
       ${on('online') && c.online && c.since ? `<div class="state mute">متصل من ${ago(c.since)}${c.ip && on('ip', false) ? ` · <bdi dir="ltr">${esc(c.ip)}</bdi>` : ''}</div>` : `<div class="state ${expired ? 'bad' : soon ? 'warn' : 'ok'}">${expired ? 'اشتراكك منتهي، جدده حتى يرجع النت' : soon ? 'اشتراكك قرب يخلص' : 'اشتراكك فعّال ✓'}</div>`}
     </section>
     ${devCard()}

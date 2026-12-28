@@ -96,7 +96,24 @@ async function earthlinkPanels() {
   return all.filter(p => p.enabled !== false).map(p => { try { return { p, c: credsOf(p, c) }; } catch (e) { log('✗', p.name, '— الباسورد ما ينفتح'); return null; } }).filter(x => x && x.c);
 }
 let agentsAt = 0;
+// التحميل والرفع لبوابة المشترك: بصفحته (cards) مرة بالساعة لكل متصل، مو ويه المشترك نفسه حتى ما تنكتب القاعدة كل دقيقتين
+const usage = new Map(), useAt = new Map();
+async function cardUsage(subs) {
+  const writes = [];
+  for (const s of subs) {
+    const u = s.card && s.card.length >= 20 && usage.get(String(s.username || '').toLowerCase());
+    if (!u || Date.now() - (useAt.get(s.card) || 0) < 3600e3) continue;
+    useAt.set(s.card, Date.now());
+    writes.push({ update: { name: `projects/${APP.projectId}/databases/(default)/documents/cards/${s.card}`, fields: { dl: { integerValue: String(Math.round(u.dl)) }, ul: { integerValue: String(Math.round(u.ul)) }, uat: { integerValue: String(Date.now()) } } },
+      updateMask: { fieldPaths: ['dl', 'ul', 'uat'] }, currentDocument: { exists: true } });
+  }
+  for (let i = 0; i < writes.length; i += 300) {
+    const r = await get(`${ROOT}:commit`, { method: 'POST', headers: await auth(), body: JSON.stringify({ writes: writes.slice(i, i + 300) }) });
+    if (!r.ok) { log('✗ استهلاك البوابة —', r.status); break; }
+  }
+}
 async function syncOnce() {
+  usage.clear();
   await loadCode();
   const secrets = readSecrets(), panels = await sasPanels(), els = await earthlinkPanels().catch(e => { log('✗ إيرثلنك —', e.message); return []; });
   // إيرثلنك للوكلاء (مساحاتهم) — ما يوقف مزامنة صاحب التطبيق إذا فشل
@@ -114,8 +131,9 @@ async function syncOnce() {
     const sec = secrets[p.id];
     if (!sec?.password) { log('✗', p.name, '— ماكو باسورد. شغّل: azo-sas-setup'); continue; }
     try {
-      got.push({ p, rows: (await Sas.fetchUsers({ url: p.url, user: p.user, password: sec.password, aesKey: sec.aesKey }))
-        .map(Logic.normalize).map(r => ({ ...r, panel: p.name })) });
+      const raw = await Sas.fetchUsers({ url: p.url, user: p.user, password: sec.password, aesKey: sec.aesKey });
+      if (raw.usage) for (const [k, v] of raw.usage) usage.set(k, v);
+      got.push({ p, rows: raw.map(Logic.normalize).map(r => ({ ...r, panel: p.name })) });
     } catch (e) { log('✗', p.name, '—', e.message); }
   }
   if (!got.length) return;
@@ -139,6 +157,7 @@ async function syncOnce() {
   cache = null; // إذا فشل الحفظ نقرا من جديد بالدورة الجاية
   if (res.changed.length) await writeDocs('subs', res.changed);
   cache = res.subs;
+  await cardUsage(res.subs).catch(e => log('✗ استهلاك البوابة —', e.message));
   for (const [n, all, a, u] of res.info) log('✓', n, `— ${all} مشترك، ${a} جديد، ${u} محدّث`);
   const stamp = got.map(g => g.p).filter(p => Date.now() - (p.lastSync || 0) > STAMP);
   if (stamp.length) await writeDocs('panels', stamp.map(p => ({ ...p, lastSync: Date.now() })));
