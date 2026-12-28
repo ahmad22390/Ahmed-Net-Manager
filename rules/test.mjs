@@ -23,7 +23,7 @@ await t('stats update', yes(updateDoc(doc(a, 'accounts/agA'), { subs: 5, seen: s
 await t('app version update', yes(updateDoc(doc(a, 'accounts/agA'), { apk: 17, el: 1 })));
 await t('bad app version denied', no(updateDoc(doc(a, 'accounts/agA'), { apk: 'x' })));
 await t('cannot move created', no(updateDoc(doc(a, 'accounts/agA'), { created: serverTimestamp() })));
-await t('cannot delete account', no(deleteDoc(doc(a, 'accounts/agA'))));
+await t('other agent cannot delete account', no(deleteDoc(doc(b, 'accounts/agA'))));
 await t('agent cannot license self', no(setDoc(doc(a, 'licenses/agA'), { until: D(999), stopped: false, admin: true })));
 await t('agent cannot list accounts', no(getDocs(collection(a, 'accounts'))));
 await t('agent cannot list licenses', no(getDocs(collection(a, 'licenses'))));
@@ -75,4 +75,5 @@ await t('anon cannot write card', no(setDoc(doc(anon, 'cards/' + K), card('agA')
 await t('nobody lists cards', no(getDocs(collection(anon, 'cards'))));
 await t('card for other tenant denied', no(setDoc(doc(a, 'cards/' + 'j'.repeat(24)), card('agB'))));
 await t('owner deletes card', yes(deleteDoc(doc(a, 'cards/' + K))));
+await t('owner deletes own account', yes(deleteDoc(doc(a, 'accounts/agA'))));
 console.log(n, 'passed'); await env.cleanup(); process.exit();

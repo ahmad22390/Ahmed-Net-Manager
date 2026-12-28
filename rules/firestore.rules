@@ -43,6 +43,7 @@ service cloud.firestore {
       allow list: if admin();
       allow create: if owner(t) && confirmed() && ok() && request.resource.data.created == request.time;
       allow update: if owner(t) && ok() && request.resource.data.created == resource.data.created;
+      allow delete: if owner(t) || admin(); // حذف الحساب من التطبيق (شرط گوگل بلي)
     }
     match /licenses/{t} {
       allow get: if admin() || owner(t) || member(t);
