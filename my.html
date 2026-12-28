@@ -4,36 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0b0a08">
+<meta name="theme-color" content="#0a3132">
 <title>اشتراكي</title>
 <link rel="icon" href="brand/azonet-square.png">
 <style>
-*{box-sizing:border-box}
-html{background:#0b0a08;touch-action:pan-x pan-y}
-body{margin:0;font:17px/1.7 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#f6f0e3;background:#0b0a08;min-height:100vh;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;opacity:.6;background:radial-gradient(30% 24% at 82% 8%,#b8862b,transparent 70%),radial-gradient(28% 24% at 10% 50%,#4a3c22,transparent 70%),radial-gradient(30% 24% at 86% 92%,#e0b04f,transparent 70%);animation:gf 24s ease-in-out infinite alternate}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{background:#030c0d}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#eef7f6;background:linear-gradient(165deg,#155756 0%,#0a3132 35%,#061a1b 70%,#030c0d 100%) no-repeat;min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;opacity:.5;background:radial-gradient(30% 24% at 82% 8%,#1f6f6b,transparent 70%),radial-gradient(28% 24% at 10% 50%,#0f4f4d,transparent 70%),radial-gradient(30% 24% at 86% 92%,#2b8a84,transparent 70%);animation:gf 24s ease-in-out infinite alternate}
 @keyframes gf{50%{transform:translate(4%,3%) scale(1.08)}100%{transform:translate(-3%,2%) scale(.95)}}
-@keyframes in{from{opacity:0;transform:translateY(14px)}}
-main{max-width:480px;margin:0 auto;padding:22px 16px 40px}
-.brand{text-align:center;font-weight:800;font-size:20px;margin:4px 0 16px;background:linear-gradient(90deg,#f3d58a,#e7b553,#b9822a);-webkit-background-clip:text;background-clip:text;color:transparent}
-.card{background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035));border:1px solid rgba(231,181,83,.22);border-radius:24px;padding:18px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.14);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);animation:in .6s cubic-bezier(.2,.8,.2,1) both}
-.card+.card{animation-delay:.1s}
-.hi{font-size:15px;color:#b9ae98}.name{font-size:22px;font-weight:800;margin:0 0 2px}
-.user{font-size:13px;color:#a89d86;direction:ltr;text-align:right}
-.ring{position:relative;width:170px;height:170px;margin:14px auto 6px}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring circle{fill:none;stroke-width:11}
-.ring .bg{stroke:rgba(231,181,83,.14)}.ring svg{filter:drop-shadow(0 0 10px rgba(231,181,83,.35))}.ring .v{stroke-linecap:round;transition:stroke-dasharray .8s}
-.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.ring b{font-size:44px;line-height:1}.ring small{font-size:14px;color:#b9ae98}
-.state{text-align:center;font-weight:700;margin-bottom:6px}
-.rows div{display:flex;justify-content:space-between;padding:9px 2px;border-top:1px solid rgba(231,181,83,.12)}
-.rows div:first-child{border-top:0}.rows span{color:#b9ae98}.rows b{font-weight:700}
-.bad{color:#ff7a6b}.ok{color:#7fdca4}.warn{color:#f0c463}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border-radius:16px;font-size:18px;font-weight:700;text-decoration:none;color:#fff;margin-top:10px;transition:transform .15s}.btn:active{transform:scale(.96)}
-.wa{background:linear-gradient(135deg,#1fb26b,#14935a)}.call{background:linear-gradient(135deg,#e7b553,#b9822a);color:#1a1206;border:0;box-shadow:0 8px 22px rgba(231,181,83,.3)}
-.msg{text-align:center;padding:40px 10px;color:#b9ae98}
-footer{text-align:center;font-size:12px;color:#8a7f69;margin-top:20px}
+@media (prefers-reduced-motion:reduce){body::before{animation:none}}
+main{max-width:440px;margin:auto;padding:16px 14px 100px}
+.card{border-radius:24px;padding:16px;margin-bottom:12px;border:1.5px solid transparent;background:linear-gradient(160deg,rgba(18,58,58,.94),rgba(8,30,31,.94)) padding-box,linear-gradient(135deg,#5eead4,rgba(94,234,212,.12) 35%,rgba(34,211,238,.12) 65%,#22d3ee) border-box;box-shadow:0 0 24px rgba(94,234,212,.2),0 14px 34px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.18)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.logo{width:48px;height:48px;flex:none;border-radius:16px;display:grid;place-items:center;font-weight:900;font-size:20px;color:#062221;background:linear-gradient(160deg,#a7e8df,#4fb3a9);box-shadow:0 6px 20px rgba(94,234,212,.35)}
+.brand b{display:block;font-size:18px}.brand small{color:#9dbab8;font-size:12px}
+.mute{color:#9dbab8}.hi{font-size:13px;color:#9dbab8}.name{font-size:20px;font-weight:800;margin:2px 0}.user{font-size:13px;color:#9dbab8;direction:ltr;text-align:right;margin-bottom:10px}
+.ringrow{display:flex;align-items:center;gap:16px}
+.ring{position:relative;width:120px;flex:none}.ring svg{width:100%;transform:rotate(-90deg);filter:drop-shadow(0 0 10px rgba(94,234,212,.45))}
+.ring circle{fill:none;stroke-width:11;stroke-linecap:round}.ring .bg{stroke:rgba(255,255,255,.1)}
+.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}.ring b{font-size:32px;line-height:1}.ring small{font-size:12px;color:#9dbab8}
+.kv{flex:1;display:grid;gap:9px;min-width:0}.kv div{display:flex;justify-content:space-between;gap:8px;font-size:13px}.kv span{color:#9dbab8}
+.ok{color:#6ee7b7}.bad{color:#fb7185}.warn{color:#fcd34d}
+.state{margin-top:12px;text-align:center;font-size:14px;font-weight:700;padding:8px;border-radius:14px;background:rgba(255,255,255,.05)}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 10px;border-radius:99px;background:rgba(110,231,183,.14);color:#6ee7b7}
+.live i{width:8px;height:8px;border-radius:50%;background:currentColor;animation:p 1.6s infinite}@keyframes p{50%{opacity:.3}}
+.live.off{background:rgba(255,255,255,.07);color:#9dbab8}.live.off i{animation:none}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.btns.one{grid-template-columns:1fr}
+.btn{display:block;text-align:center;text-decoration:none;border:0;font:inherit;font-weight:800;font-size:15px;padding:15px;border-radius:18px;color:#062221;background:linear-gradient(160deg,#a7e8df,#5fbfb4);box-shadow:0 10px 24px rgba(94,234,212,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.g{color:#eef7f6;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);box-shadow:none}
+h3{font-size:15px;margin-bottom:10px}
+.pay{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:rgba(255,255,255,.05);margin-bottom:8px}
+.pay img{width:56px;height:56px;border-radius:10px;object-fit:contain;background:#fff;flex:none;cursor:zoom-in}
+.pay b{display:block}.pay small{color:#9dbab8;font-size:13px;direction:ltr;display:block;text-align:right}
+.cp{margin-inline-start:auto;flex:none;font:inherit;font-size:12px;padding:6px 12px;border-radius:99px;border:1px solid rgba(94,234,212,.4);color:#5eead4;background:none}
+.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.plan{text-align:center;padding:12px 6px;border-radius:16px;background:rgba(255,255,255,.05);font-size:12px;color:#9dbab8}
+.plan.me{outline:1.5px solid #5eead4;background:rgba(94,234,212,.14)}.plan b{display:block;color:#eef7f6;font-size:14px;margin-bottom:4px}
+.tx div{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13px}.tx div:first-of-type{border:0}
+.list li{list-style:none;padding:9px 0;border-top:1px solid rgba(255,255,255,.08);font-size:14px}.list li:first-child{border:0}
+.ad{padding:14px;border-radius:18px;margin-bottom:12px;background:linear-gradient(135deg,rgba(94,234,212,.22),rgba(255,255,255,.04));border:1px solid rgba(94,234,212,.25);font-size:14px}
+nav{position:fixed;left:12px;right:12px;bottom:12px;max-width:416px;margin:auto;display:flex;padding:7px;border-radius:24px;background:rgba(10,40,41,.82);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+nav a{flex:1;text-align:center;font-size:11px;color:#9dbab8;padding:7px 0;border-radius:18px;text-decoration:none}
+nav a.on{color:#fff;background:linear-gradient(160deg,rgba(255,255,255,.28),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+nav a i{display:block;font-style:normal;font-size:18px}
+.msg{text-align:center;padding:60px 10px;color:#9dbab8}
+.zoom{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:20px}.zoom img{max-width:100%;max-height:80vh;border-radius:16px;background:#fff}
+footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
 </style>
 </head>
 <body>
@@ -41,50 +58,84 @@ footer{text-align:center;font-size:12px;color:#8a7f69;margin-top:20px}
 <script>
 (async () => {
   const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
-  const $ = document.getElementById('app'), key = location.hash.slice(1).replace(/[^\w]/g, '');
+  const $ = document.getElementById('app'), key = location.hash.slice(1).replace(/[^\w-]/g, '');
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const iqd = n => Number(n || 0).toLocaleString('en-US') + ' د.ع';
   const fail = t => { $.innerHTML = `<div class="msg">${t}</div>`; };
-  if (key.length < 20) return fail('الرابط ناقص. اطلب رابط جديد من وكيل الإنترنت مالك.');
+  if (key.length < 20 || key.startsWith('portal-')) return fail('الرابط ناقص. اطلب رابط جديد من وكيل الإنترنت مالك.');
+  const get = async k => { const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents/cards/${k}?key=${APP.apiKey}`); if (!r.ok) throw r.status; return (await r.json()).fields || {}; };
+  const val = f => k => { const x = f[k] || {}; return x.stringValue ?? (x.integerValue != null ? +x.integerValue : x.doubleValue ?? ''); };
+  const json = (t, d) => { try { return JSON.parse(t || '') ?? d; } catch { return d; } };
   let f;
-  try {
-    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents/cards/${key}?key=${APP.apiKey}`);
-    if (r.status === 404 || r.status === 403) return fail('هذا الرابط ما يشتغل بعد. اطلب رابط جديد من وكيل الإنترنت مالك.');
-    if (!r.ok) throw 0;
-    f = (await r.json()).fields || {};
-  } catch { return fail('ماكو اتصال بالإنترنت. حاول مرة ثانية.'); }
-  const v = k => { const x = f[k] || {}; return x.stringValue ?? (x.integerValue != null ? +x.integerValue : x.doubleValue ?? ''); };
-  const c = { name: v('name'), user: v('user'), plan: v('plan'), expiry: +v('expiry') || 0, debt: +v('debt') || 0, price: +v('price') || 0, brand: v('brand'), phone: String(v('phone')) };
+  try { f = await get(key); }
+  catch (e) { return fail(e === 404 || e === 403 ? 'هذا الرابط ما يشتغل بعد. اطلب رابط جديد من وكيل الإنترنت مالك.' : 'ماكو اتصال بالإنترنت. حاول مرة ثانية.'); }
+  const v = val(f), tenant = String(v('tenant') || '');
+  const c = { name: v('name'), user: v('user'), plan: v('plan'), expiry: +v('expiry') || 0, debt: +v('debt') || 0, price: +v('price') || 0, brand: v('brand'), phone: String(v('phone')),
+    online: f.online ? +v('online') : null, since: +v('since') || 0, ip: v('ip'), tx: json(v('tx'), []) };
+  // إعدادات بوابة الوكيل (إذا ما مسويها، تبقى الصفحة بسيطة)
+  let P = {};
+  try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
+  const sh = P.show || {}, on = (k, d = true) => sh[k] ?? d;
+  const brand = P.brand || c.brand || 'اشتراك الإنترنت', phone = P.phone || c.phone;
   document.title = 'اشتراك ' + c.name;
+
   const D = 864e5, left = c.expiry - Date.now(), days = Math.max(0, Math.ceil(left / D));
   const expired = c.expiry && left <= 0, soon = !expired && left < 3 * D;
-  const pct = c.expiry ? Math.max(0, Math.min(1, left / (30 * D))) : 0, C = 2 * Math.PI * 70;
-  const color = expired ? '#ff7a6b' : soon ? '#f0c463' : '#e7b553';
-  const date = c.expiry ? new Date(c.expiry).toLocaleDateString('en-GB', { timeZone: 'Asia/Baghdad' }) : '-';
-  const time = c.expiry ? new Date(c.expiry).toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit' }) : '';
-  let n = c.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
+  const pct = c.expiry ? Math.max(0, Math.min(1, left / (30 * D))) : 0, C = 2 * Math.PI * 50;
+  const color = expired ? '#fb7185' : soon ? '#fcd34d' : '#5eead4';
+  const fmt = (t, o) => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Baghdad', ...o });
+  const date = c.expiry ? fmt(c.expiry, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
+  let n = phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
   if (/^07\d{9}$/.test(n)) n = '964' + n.slice(1); else if (/^7\d{9}$/.test(n)) n = '964' + n;
-  const ask = `مرحبا، أريد أجدد اشتراكي 🌹\nالاسم: ${c.name}${c.user ? '\nاليوزر: ' + c.user : ''}${c.plan ? '\nالباقة: ' + c.plan : ''}`;
-  const wa = /^\d{11,15}$/.test(n) ? `https://wa.me/${n}?text=${encodeURIComponent(ask)}` : '';
-  const hour = new Date().getHours();
+  const who = `\nالاسم: ${c.name}${c.user ? '\nاليوزر: ' + c.user : ''}${c.plan ? '\nالباقة: ' + c.plan : ''}`;
+  const wa = t => /^\d{11,15}$/.test(n) ? `https://wa.me/${n}?text=${encodeURIComponent(t + who)}` : '';
+  const renew = wa('مرحبا، أريد أجدد اشتراكي 🌹'), paid = wa('مرحبا، حوّلتلك المبلغ 💰 (رح أدزلك صورة الوصل)');
+  const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${Math.max(1, m)} دقيقة` : m < 1440 ? `${Math.round(m / 60)} ساعة` : `${Math.round(m / 1440)} يوم`; };
+  const hour = +fmt(Date.now(), { hour: '2-digit', hour12: false });
+  const pay = on('pay') && (P.zain || P.mc || P.zainQr || P.mcQr);
+  const TX = { payment: ['واصل', 'ok'], renew: ['تجديد', ''], debt: ['دين', 'bad'] };
+  const plans = on('plans') ? (P.plans || []) : [];
+  const services = String(P.services || '').split('\n').map(x => x.trim()).filter(Boolean);
+
   $.innerHTML = `
-    <div class="brand">${esc(c.brand || 'اشتراك الإنترنت')}</div>
-    <div class="card">
-      <div class="hi">${hour < 12 ? 'صباح الخير' : 'مساء الخير'} 🌹</div>
-      <p class="name">${esc(c.name)}</p>${c.user ? `<div class="user">${esc(c.user)}</div>` : ''}
-      <div class="ring"><svg viewBox="0 0 160 160"><circle class="bg" cx="80" cy="80" r="70"/><circle class="v" cx="80" cy="80" r="70" stroke="${color}" stroke-dasharray="${pct * C} ${C}"/></svg>
-        <div>${expired ? '<b class="bad" style="font-size:30px">منتهي</b>' : left < D && c.expiry ? `<b>${Math.max(1, Math.ceil(left / 36e5))}</b><small>ساعة باقية</small>` : `<b>${days}</b><small>يوم باقي</small>`}</div></div>
-      <div class="state ${expired ? 'bad' : soon ? 'warn' : 'ok'}">${expired ? 'اشتراكك منتهي، جدده حتى يرجع النت' : soon ? 'اشتراكك قرب يخلص' : 'اشتراكك فعّال ✓'}</div>
-    </div>
-    <div class="card rows">
-      ${c.plan ? `<div><span>الباقة</span><b>${esc(c.plan)}</b></div>` : ''}
-      <div><span>${expired ? 'انتهى' : 'ينتهي'}</span><b dir="ltr">${date} ${time}</b></div>
-      ${c.price ? `<div><span>سعر الشهر</span><b>${iqd(c.price)}</b></div>` : ''}
-      <div><span>${c.debt < 0 ? 'رصيدك' : 'الدين'}</span><b class="${c.debt > 0 ? 'bad' : 'ok'}">${c.debt > 0 ? iqd(c.debt) : c.debt < 0 ? iqd(-c.debt) : 'ماكو دين ✓'}</b></div>
-    </div>
-    ${wa ? `<a class="btn wa" href="${esc(wa)}">💬 أريد أجدد</a>` : ''}
-    ${n ? `<a class="btn call" href="tel:+${esc(n)}">📞 اتصل بالوكيل</a>` : ''}
-    <footer>تتحدث وحدها ويه كل تجديد أو تسديد · أزو نت</footer>`;
+    <div class="brand"><div class="logo">${esc([...brand][0] || 'ن')}</div><div><b>${esc(brand)}</b><small>وكيلك · مشغّل بـ أزو نت</small></div></div>
+    <section id="me" class="card">
+      <div class="hi">${hour < 12 ? 'صباح الخير' : 'مساء الخير'} 🌹</div><p class="name">${esc(c.name)}</p>${c.user ? `<div class="user">${esc(c.user)}</div>` : ''}
+      <div class="ringrow">
+        <div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="50"/><circle cx="60" cy="60" r="50" stroke="${color}" stroke-dasharray="${pct * C} ${C}"/></svg>
+          <div>${expired ? '<b class="bad" style="font-size:24px">منتهي</b>' : left < D && c.expiry ? `<b style="color:${color}">${Math.max(1, Math.ceil(left / 36e5))}</b><small>ساعة باقية</small>` : `<b style="color:${color}">${days}</b><small>يوم باقي</small>`}</div></div>
+        <div class="kv">
+          ${on('online') && c.online != null ? `<div><span>الحالة</span><span class="live ${c.online ? '' : 'off'}"><i></i>${c.online ? 'متصل' : 'غير متصل'}</span></div>` : ''}
+          ${c.plan ? `<div><span>الباقة</span><b>${esc(c.plan)}</b></div>` : ''}
+          <div><span>${expired ? 'انتهى' : 'ينتهي'}</span><b dir="ltr">${date}</b></div>
+          <div><span>${c.debt < 0 ? 'رصيدك' : 'الدين'}</span><b class="${c.debt > 0 ? 'bad' : 'ok'}">${c.debt > 0 ? iqd(c.debt) : c.debt < 0 ? iqd(-c.debt) : 'ماكو ✓'}</b></div>
+        </div>
+      </div>
+      ${on('online') && c.online && c.since ? `<div class="state mute">متصل من ${ago(c.since)}${c.ip && on('ip', false) ? ` · <bdi dir="ltr">${esc(c.ip)}</bdi>` : ''}</div>` : `<div class="state ${expired ? 'bad' : soon ? 'warn' : 'ok'}">${expired ? 'اشتراكك منتهي، جدده حتى يرجع النت' : soon ? 'اشتراكك قرب يخلص' : 'اشتراكك فعّال ✓'}</div>`}
+    </section>
+    ${on('renew') && renew ? `<div class="btns ${c.debt > 0 && paid ? '' : 'one'}"><a class="btn" href="${esc(renew)}">🔄 طلب تجديد</a>${c.debt > 0 && paid ? `<a class="btn g" href="#pay">💰 سدد دينك</a>` : ''}</div>` : ''}
+    ${P.ad ? `<div class="ad">🎉 ${esc(P.ad)}</div>` : ''}
+    ${pay ? `<section id="pay" class="card"><h3>💳 حوّل على</h3>
+      ${P.zain || P.zainQr ? `<div class="pay">${P.zainQr ? `<img src="${esc(P.zainQr)}" alt="باركود زين كاش">` : ''}<div><b>زين كاش</b>${P.zain ? `<small>${esc(P.zain)}</small>` : ''}</div>${P.zain ? `<button class="cp" data-cp="${esc(P.zain)}">نسخ</button>` : ''}</div>` : ''}
+      ${P.mc || P.mcQr ? `<div class="pay">${P.mcQr ? `<img src="${esc(P.mcQr)}" alt="باركود البطاقة">` : ''}<div><b>ماستر / كي كارد</b>${P.mc ? `<small>${esc(P.mc)}</small>` : ''}</div>${P.mc ? `<button class="cp" data-cp="${esc(P.mc)}">نسخ</button>` : ''}</div>` : ''}
+      ${P.note ? `<p class="hi">📝 ${esc(P.note)}</p>` : ''}
+      ${paid ? `<a class="btn g" style="margin-top:10px" href="${esc(paid)}">✅ حوّلت، بلّغ الوكيل</a>` : ''}</section>` : ''}
+    ${plans.length ? `<section id="plans" class="card"><h3>📦 الباقات</h3><div class="plans">${plans.map(([p, pr]) => `<div class="plan ${p === c.plan ? 'me' : ''}"><b>${esc(p)}</b>${iqd(pr)}</div>`).join('')}</div></section>` : ''}
+    ${on('tx') && c.tx.length ? `<section class="card tx"><h3>🧾 آخر الحركات</h3>${c.tx.map(([t, k, a]) => `<div><span>${fmt(t, { day: '2-digit', month: '2-digit' })} · ${(TX[k] || [k])[0]}</span><b class="${(TX[k] || [])[1] || ''}">${a ? iqd(a) : '-'}</b></div>`).join('')}</section>` : ''}
+    ${services.length ? `<section id="services" class="card"><h3>🛠️ خدماتنا</h3><ul class="list">${services.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+    <section id="contact">${n ? `<div class="btns"><a class="btn g" href="https://wa.me/${esc(n)}">💬 واتساب</a><a class="btn g" href="tel:+${esc(n)}">📞 اتصال</a></div>` : ''}</section>
+    <footer>تتحدث وحدها ويه كل تجديد أو تسديد · أزو نت · تصميم وتطوير احمد داود</footer>
+    <nav><a href="#me" class="on"><i>🏠</i>اشتراكي</a>${plans.length ? '<a href="#plans"><i>📦</i>الباقات</a>' : ''}${pay ? '<a href="#pay"><i>💳</i>الدفع</a>' : ''}${services.length ? '<a href="#services"><i>🛠️</i>خدماتنا</a>' : ''}${n ? '<a href="#contact"><i>📞</i>تواصل</a>' : ''}</nav>`;
+
+  // الروابط الداخلية: تنزل للقسم بدون ما تبدّل رابط الصفحة (الرابط بيه مفتاح المشترك)
+  $.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if (a) { e.preventDefault(); document.getElementById(a.getAttribute('href').slice(1))?.scrollIntoView({ behavior: 'smooth' }); $.querySelectorAll('nav a').forEach(x => x.classList.toggle('on', x === a)); return; }
+    const cp = e.target.closest('[data-cp]');
+    if (cp) { navigator.clipboard?.writeText(cp.dataset.cp).then(() => { cp.textContent = '✓ انسخ'; setTimeout(() => cp.textContent = 'نسخ', 1500); }).catch(() => {}); return; }
+    const im = e.target.closest('.pay img');
+    if (im) { const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = `<img src="${im.src}" alt="">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
+  });
 })();
 </script>
 </body>
