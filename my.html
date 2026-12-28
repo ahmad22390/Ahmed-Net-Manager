@@ -122,7 +122,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   const TX = { payment: ['واصل', 'ok'], renew: ['تجديد', ''], debt: ['دين', 'bad'] };
   const plans = on('plans') ? (P.plans || []) : [];
   // أيقونة التطبيق: اللي كتبها الوكيل، وإلا أيقونة موقعه نفسه. روابط المتاجر تبقى بالحرف الأول
-  const iconOf = (u, ic) => { if (ic && /^https:\/\//i.test(ic)) return ic; try { const h = new URL(u).hostname; return /(^|\.)(play\.google|apps\.apple|google)\.com$/.test(h) ? '' : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128`; } catch { return ''; } };
+  const iconOf = (u, ic) => { if (ic && /^(https:\/\/|data:image\/)/i.test(ic)) return ic; try { const h = new URL(u).hostname; return /(^|\.)(play\.google|apps\.apple|google)\.com$/.test(h) ? '' : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128`; } catch { return ''; } };
   const links = (P.links || []).filter(([n, u]) => n && /^https?:\/\//i.test(u || ''));
   const services = String(P.services || '').split('\n').map(x => x.trim()).filter(Boolean);
 
