@@ -1890,7 +1890,7 @@ const Cloud = (() => {
     }
     // إعدادات البوابة (اسم الشغل، الدفع، الباقات، الإعلان): ملف واحد لكل وكيل، صفحة المشترك تقراه
     { const P = d.portal || {}, plans = Object.entries(d.prices || {}).filter(([k, v]) => k && v > 0).slice(0, 12);
-      const pc = { tenant: t, brand: d.cardBrand || '', phone: d.cardPhone || '', zain: P.zain || '', zainQr: P.zainQr || '', mc: P.mc || '', mcQr: P.mcQr || '', note: P.note || '', ad: P.ad || '', services: P.services || '', links: JSON.stringify(String(P.links || defLinks || '').split('\n').map(l => l.split('|').map(x => x.trim())).filter(([n, u]) => n && /^https?:\/\//i.test(u || '')).slice(0, 20)), plans: JSON.stringify(plans), show: JSON.stringify(P.show || {}) };
+      const pc = { tenant: t, brand: d.cardBrand || '', phone: d.cardPhone || '', zain: P.zain || '', zainQr: P.zainQr || '', mc: P.mc || '', mcQr: P.mcQr || '', note: P.note || '', ad: P.ad || '', services: P.services || '', links: JSON.stringify(String(P.links || defLinks || '').split('\n').map(l => l.split('|').map(x => x.trim()).slice(0, 3)).filter(([n, u, ic]) => n && /^https?:\/\//i.test(u || '') && (!ic || /^https:\/\//i.test(ic))).slice(0, 20)), plans: JSON.stringify(plans), show: JSON.stringify(P.show || {}) };
       const k = 'portal-' + t, h = H(JSON.stringify(pc)); next[k] = h;
       if (cardHash[k] !== h) writes.push({ update: { name: ref('cards/' + k), fields: Object.fromEntries(Object.entries(pc).map(([x, v]) => [x, { stringValue: String(v) }])) } }); }
     for (const k of Object.keys(cardHash)) if (!next[k]) writes.push({ delete: ref('cards/' + k) }); // المشترك انمسح: صفحته تنمسح وياه
@@ -3545,7 +3545,7 @@ const More = (() => {
         <h2>معلومات شغلك</h2><div class="card">
           ${UI.field('cardBrand', 'اسم شغلك', d.cardBrand || '')}${UI.field('cardPhone', 'رقم الواتساب (للتجديد والتواصل)', d.cardPhone || '', 'tel', 'inputmode="tel"')}
           <label>خدماتك (كل وحدة بسطر)<textarea name="services" rows="3" placeholder="نصب راوتر&#10;تمديد كيبل">${esc(P.services || '')}</textarea></label>
-          <label>أفلام وتطبيقات (كل سطر: الاسم | الرابط)${Cloud.isAdmin() ? '<div class="sub">اللي تكتبه هنا يطلع ببوابة كل الوكلاء اللي ما حاطين روابطهم</div>' : !P.links && Cloud.defLinks() ? '<div class="sub">فارغة؟ تطلع لمشتركينك روابط أزو نت الثابتة</div>' : ''}<textarea name="links" rows="4" dir="auto" placeholder="سينمانا | https://cinemana.earthlink.iq&#10;سينما بوكس | https://...">${esc(P.links || '')}</textarea></label>${UI.field('ad', 'إعلان أو عرض (اختياري)', P.ad || '')}</div>
+          <label>أفلام وتطبيقات (كل سطر: الاسم | الرابط | رابط الأيقونة إذا تريد)${Cloud.isAdmin() ? '<div class="sub">اللي تكتبه هنا يطلع ببوابة كل الوكلاء اللي ما حاطين روابطهم</div>' : !P.links && Cloud.defLinks() ? '<div class="sub">فارغة؟ تطلع لمشتركينك روابط أزو نت الثابتة</div>' : ''}<textarea name="links" rows="4" dir="auto" placeholder="سينمانا | https://cinemana.earthlink.iq&#10;سينما بوكس | https://...">${esc(P.links || '')}</textarea></label>${UI.field('ad', 'إعلان أو عرض (اختياري)', P.ad || '')}</div>
         <h2>الدفع</h2><div class="card">
           ${UI.field('zain', 'رقم زين كاش', P.zain || '', 'tel', 'inputmode="tel" placeholder="07XXXXXXXXX"')}${qr('zainQr')}
           ${UI.field('mc', 'رقم الماستر / كي كارد', P.mc || '', 'text', 'inputmode="numeric"')}${qr('mcQr')}
