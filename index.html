@@ -530,6 +530,10 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 :root[data-look="glass"][data-glass="frost"]{--neon2:#22d3ee;--accent:#5eead4}
 :root[data-look="glass"][data-glass="light"] body :is(.card,.list,.kpi,.hm-card,.pf-card,.dv,.sc,.pulse,.pf-act,.td){background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#2a3bff,transparent 40%,transparent 60%,#db2777) border-box!important;box-shadow:0 0 20px rgba(124,58,237,.18),0 10px 26px rgba(42,59,255,.1)!important}
 :root[data-look="glass"][data-glass="light"] body .hm-head{background:linear-gradient(135deg,#2a3bff,#7c3aed 55%,#db2777)!important;border-color:rgba(255,255,255,.5)!important}
+.pf-use{display:flex;gap:10px;margin-top:6px}
+.pf-use span{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--fg) 5%,transparent);font-size:12px;color:var(--mute)}
+.pf-use i{font-style:normal}.pf-use b{font-size:18px;color:var(--fg)}
+.pf-use span:first-child b{color:var(--ok)}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -1249,6 +1253,18 @@ const Store = (() => {
     return toRow(await findUser(sx, username));
   }
 
+  // استهلاك الجلسة الحالية لمشترك واحد (من صفحة المتصلين): شكد حمّل وشكد رفع من بداية الاتصال
+  async function usage(cfg, username) {
+    const sx = await session(cfg), u = String(username || '').toLowerCase();
+    const res = await sx.post('index/online', { page: 1, count: 20, sortBy: 'username', direction: 'asc', search: username });
+    const o = (Array.isArray(res.data) ? res.data : []).find(x => String(x.username || '').toLowerCase() === u);
+    if (!o) return null;
+    const n = (...k) => { for (const x of k) { const v = Number(o[x]); if (Number.isFinite(v) && v > 0) return v; } return 0; };
+    const G = 4294967296;
+    return { dl: n('acctoutputoctets', 'acct_output_octets', 'download', 'output_octets') + n('acctoutputgigawords') * G,
+      ul: n('acctinputoctets', 'acct_input_octets', 'upload', 'input_octets') + n('acctinputgigawords') * G, since: startOf(o) };
+  }
+
   // تغيير الباقة بساس (فوراً)
   async function changeProfile(cfg, { username, profileId }) {
     const sx = await session(cfg), u = await findUser(sx, username);
@@ -1267,7 +1283,7 @@ const Store = (() => {
     return toRow(await findUser(sx, username));
   }
 
-  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, newUserData, addUser, changeProfile, rename, cardSeries, activateCard, cardShop, extensions, extend, guid };
+  const api = { md5, encrypt, address, fetchUsers, activationInfo, activate, newUserData, addUser, changeProfile, rename, usage, cardSeries, activateCard, cardShop, extensions, extend, guid };
   if (typeof module !== 'undefined') module.exports = api; else g.Sas = api;
 })(globalThis);
 </script>
@@ -2048,6 +2064,33 @@ const Cloud = (() => {
     if (on && active && !window.PhoneReader?.ready()) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
     if (!on) liveId = '';
   }
+  // حذف الحساب نهائياً (شرط گوگل بلي): يمسح بيانات صاحب الحساب كلها، وبعدين حسابه من Firebase، ويطلع
+  async function deleteAccount(progress = () => {}) {
+    if (!session) throw new Error('سجّل دخول أول');
+    const uid = session.uid, own = !session.tenant || session.tenant === uid, del = names => names.length ? (async () => {
+      for (let i = 0; i < names.length; i += 300) { const r = await req(DB() + ':commit', { writes: names.slice(i, i + 300).map(n => ({ delete: n })) }); if (!r.ok) throw new Error('ما انمسحت البيانات (' + r.status + ')'); }
+    })() : null;
+    if (own) {
+      progress('يمسح صفحات المشتركين…');
+      await del(Store.data.subs.filter(x => x.card && x.card.length >= 20).map(x => ref('cards/' + x.card)));
+      progress('يمسح الموظفين والدعوات…');
+      const mem = await getJSON(`${DB()}/tenants/${uid}/access/members`).catch(() => null);
+      const emails = (mem?.fields?.emails?.arrayValue?.values || []).map(v => v.stringValue).filter(Boolean);
+      await del(emails.map(e => ref('invites/' + e.toLowerCase()))).catch(() => {});
+      progress('يمسح المشتركين والأجهزة والسجل…');
+      const r = await req(`${DB()}/tenants/${uid}:runQuery`, { structuredQuery: { from: [{ allDescendants: true }], select: { fields: [] } } });
+      const rows = r.ok ? await r.json() : [];
+      await del(rows.filter(x => x.document).map(x => x.document.name));
+      await del([ref('accounts/' + uid)]).catch(() => {}); // الكرت بصفحة الوكلاء: إذا القواعد ما تسمح، السيرفر يمسحه بعدين
+    }
+    progress('يمسح الحساب…');
+    const a = await net(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${cfg.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: session.idToken }) });
+    if (!a.ok) {
+      const m = (await a.json().catch(() => ({})))?.error?.message || '';
+      throw new Error(/CREDENTIAL_TOO_OLD|LOGIN_AGAIN/.test(m) ? 'بياناتك انمسحت. حتى ينمسح الحساب نفسه، سجّل خروج وادخل مرة ثانية وعيد الحذف' : 'ما انمسح الحساب (' + (m || a.status) + ')');
+    }
+    logout();
+  }
   function logout() { try { window.AzoNative?.watch?.(''); } catch {} clearInterval(timer); active = false; Store.dropSave(); write('isp-fb-session', null); write('isp-manager-v1', null); write('isp-fb-sync', null); location.reload(); }
   // يقبل لصق كود firebaseConfig كما هو من Firebase
   const parseConfig = text => {
@@ -2057,7 +2100,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { deleteAccount, newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, offline, pending, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2389,10 +2432,28 @@ const Subscribers = (() => {
     }, 'حفظ');
   }
 
+  const fmtB = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB';
+  const usageCache = new Map();
+  async function usageTile(id) {
+    const s = Store.sub(id), cfg = s && More.sasCfg(s);
+    if (!s?.online || !cfg) return;
+    const box = () => UI.$('#pf-usage'), put = h => { const b = box(); if (b) b.innerHTML = '<small>الاستهلاك خلال هذا الاتصال</small>' + h; };
+    if (!cfg.password) return put(`<button class="pf-link" data-act="usageLogin" data-id="${id}">🔐 ادخل لساس حتى يطلع</button>`);
+    let u = usageCache.get(id);
+    if (!u || Date.now() - u.at > 60000) {
+      try { u = { at: Date.now(), v: await Sas.usage(cfg, s.username) }; usageCache.set(id, u); }
+      catch (e) { if (/الدخول/.test(e.message)) More.setSecret(cfg.panel.id, null); return put(`<b class="sub">ما وصلنا لساس</b>`); }
+    }
+    if (!u.v) return put('<b class="sub">ما لگيناه بالمتصلين بساس</b>');
+    if (!u.v.dl && !u.v.ul) return put('<b class="sub">ساس ما يبين الاستهلاك</b>');
+    put(`<div class="pf-use"><span><i>⬇️</i>محمّل<b dir="ltr">${fmtB(u.v.dl)}</b></span><span><i>⬆️</i>رافع<b dir="ltr">${fmtB(u.v.ul)}</b></span></div>`);
+  }
+  UI.actions.usageLogin = id => { const cfg = More.sasCfg(Store.sub(id)); needPass(cfg, () => profile(id)); };
   function profile(id) {
     // يجيب آخر حالة (متصل و IP الجلسة) أول ما ينفتح المشترك، مرة كل 30 ثانية على الأكثر
     if (Date.now() - (window.__profSync || 0) > 30000) { window.__profSync = Date.now(); Cloud.sync?.().then(n => { if (!n) return; App.render(); if (!UI.$('#modal').hidden && UI.$('#modal .pf-card') && window.__profId === id) profile(id); }).catch(() => {}); }
     window.__profId = id;
+    setTimeout(() => usageTile(id), 0);
     const s = Store.sub(id);
     if (!s) return UI.close();
     const r = Logic.remaining(s.expiry), price = Store.priceOf(s), money = Store.can('money'), sas = More.sasCfg(s);
@@ -2427,6 +2488,7 @@ const Subscribers = (() => {
       <div class="pf-card"><div class="pf-head">${icon('wifi')}<b class="grow">معلومات الاتصال</b><span class="pf-pill ${s.online ? 'ok' : 'bad'}">● ${s.online ? 'متصل' : 'غير متصل'}</span></div>
         <div class="pf-grid">
           <div class="pf-tile wide"><small>IP الجلسة</small><b dir="ltr">${esc(s.ip || '-')}</b></div>
+          ${s.online && sas ? `<div class="pf-tile wide" id="pf-usage"><small>الاستهلاك خلال هذا الاتصال</small><b class="sub">⏳ يجيب من ساس…</b></div>` : ''}
           <div class="pf-tile"><small>الهاتف</small><b dir="ltr">${esc(s.phone || '-')}</b></div>
           <div class="pf-tile"><small>تيليجرام</small><b class="${s.telegram ? 'ok' : ''}">${s.telegram ? 'مربوط' : 'غير مربوط'}</b>
             ${!s.telegram && Store.data.meta?.bot ? `<button class="pf-link" data-act="tgLink" data-id="${id}">إرسال رابط</button>` : ''}</div>
@@ -3435,6 +3497,8 @@ const More = (() => {
       title: 'حسابي', top: back,
       html: `<div class="list"><div class="row"><span class="ico c1">${icon('user')}</span><span class="grow"><b>${esc(Store.user().name)}</b><div class="sub">${Store.ROLES[Store.user().role].label}</div></span></div>
         ${Cloud.email() ? `<div class="row"><span class="grow">الإيميل<div class="sub" dir="ltr" style="text-align:right">${esc(Cloud.email())}</div></span><button class="danger" data-act="cloudOut">تسجيل خروج</button></div>` : ''}
+        <div class="row"><span class="grow">سياسة الخصوصية<div class="sub">شنو البيانات اللي يحفظها التطبيق وشلون نحميها</div></span><a class="btn" href="privacy.html" target="_blank" rel="noopener">فتح</a></div>
+        ${Cloud.email() && !Cloud.isAdmin?.() ? `<div class="row"><span class="grow">حذف حسابي<div class="sub">يمسح الحساب وكل البيانات نهائياً</div></span><button class="danger" data-act="delAccount">حذف</button></div>` : ''}
         <div class="row"><span class="grow">الوضع الليلي</span><button data-act="theme">تبديل</button></div>${Plan.row()}</div>
         ${Store.data.team.length > 1 && !Cloud.isActive() ? `<h2>تبديل الحساب</h2><div class="list">${Store.data.team.filter(u => !u.off && u.id !== Store.user().id).map(u =>
           `<div class="row"><span class="grow">${esc(u.name)}</span><button data-act="switchUser" data-id="${u.id}">دخول</button></div>`).join('')}</div>` : ''}
@@ -3919,6 +3983,16 @@ const More = (() => {
       v => { const c = Cloud.parseConfig(v.config); if (!c.apiKey || !c.projectId) return 'لم أجد apiKey و projectId في النص'; Cloud.setConfig(c); setTimeout(() => Cloud.start(), 0); }, 'ربط'),
     cloudStart: () => Cloud.start(),
     cloudSync: async () => { const n = await Cloud.sync(); UI.toast(Cloud.error || (n ? `وصل ${n} تحديث` : 'كل شيء محدّث')); App.render(); },
+    delAccount: () => {
+      UI.form('حذف الحساب نهائياً', `<div class="note bad">راح ينمسح حسابك <b dir="ltr">${UI.esc(Cloud.email())}</b> وكل بياناتك: المشتركين، والأجهزة، والسجل، والديون، والموظفين، وصفحات المشتركين.<br><b>ما تگدر ترجعها بعدين.</b></div>
+        <p class="sub">خذ نسخة احتياطية قبل إذا تحتاجها. حتى تأكد، اكتب كلمة <b>احذف</b>:</p>${UI.field('ok', 'التأكيد')}`, async v => {
+        if (v.ok.trim() !== 'احذف') return 'اكتب كلمة: احذف';
+        const btn = UI.$('#modal button.primary'), say = t => { if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + t; } };
+        UI.lock(true);
+        try { await Cloud.deleteAccount(say); }
+        catch (e) { UI.lock(false); if (btn) { btn.disabled = false; btn.textContent = 'حذف نهائي'; } return e.message; }
+      }, 'حذف نهائي');
+    },
     cloudOut: () => UI.confirmBox('تسجيل الخروج؟ تُمسح نسخة البيانات من هذا الجهاز وتبقى في القاعدة.', () => Cloud.logout()),
     prices: () => {
       const plans = [...new Set(Store.data.subs.map(s => s.plan).filter(Boolean))];
