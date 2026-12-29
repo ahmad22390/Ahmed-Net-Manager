@@ -542,6 +542,17 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .pt-icons{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .pt-ic{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;cursor:pointer;text-align:center}
 .pt-ic img,.pt-ic i{width:48px;height:48px;border-radius:14px;object-fit:cover;display:grid;place-items:center;font-style:normal;font-weight:900;background:var(--soft);border:1px dashed var(--line)}
+/* مشتركين السكتر: كروت أفقية مرتبة، سطر لكل مشترك */
+.clg{grid-template-columns:1fr!important;gap:8px!important}
+.cl.cr{display:block;margin:0;padding:10px 12px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.cr-h{display:flex;align-items:center;gap:10px}.cr-h .dvp{flex:none;box-shadow:none;background:transparent}
+.cr-n{flex:1;min-width:0;line-height:1.3}.cr-n b{display:block;font-size:max(12px,calc(14px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cr-n small{color:var(--mute);font-size:max(10px,calc(11px*var(--fs)))}
+.cr-b{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--soft);font-size:16px;padding:0}
+.cr-ms{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.cr-m{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:10px;font-size:max(10px,calc(12px*var(--fs)));background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.cr-m i{font-style:normal;opacity:.6;font-size:.85em}.cr-m b{font-weight:700}
+.cr-m.ok b{color:var(--ok)}.cr-m.warn b{color:var(--warn)}.cr-m.bad b{color:var(--bad)}.cr-m.dn b{color:#3b82f6}.cr-m.up b{color:#d97706}.cr-m.nz b{color:var(--mute)}
+:root[data-look="glass"] body .cl.cr{background:color-mix(in srgb,var(--fg) 5%,transparent)!important;border:1px solid var(--line)!important;box-shadow:none!important}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -3260,20 +3271,21 @@ const Devices = (() => {
     if (!st.ok) return `<div class="note bad" style="margin-top:8px">ما گدر يقرا الجهاز: ${esc(st.error || '')}</div>`;
     if (!st.list.length) return '<p class="sub">ماكو مشتركين متصلين هسه</p>';
     // كروت بعمودين: صورة الجهاز، الاسم، وأرقامه، وزر سرعة المشترك هسه
-    const tile = (ic, v, label, c = '', dir = 'ltr') => v == null || v === '' ? '' : `<div class="cc-t ${c}"><i>${ic}</i><span><b dir="${dir}">${v}</b><small>${label}</small></span></div>`;
+    // كرت أفقي مرتب: الصورة يمين، والاسم والآي بي، وتحتهم الأرقام كشرائح صغيرة بسطر وحد
+    const tile = (ic, v, label, c = '', dir = 'ltr') => v == null || v === '' ? '' : `<span class="cr-m ${c}" title="${label}"><i>${ic}</i><b dir="${dir}">${v}</b></span>`;
     return `<div class="clg">${st.list.map(x => {
       const s = who(x), name = s ? s.name : x.name || x.mac;
       const model = x.model || (s && Store.nano(s)?.model) || '';
-      return `<div class="cl cc ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
-        ${DevPic.img(model, 72)}<b class="cc-n">${esc(name)}</b><small class="cc-ip" dir="ltr">${esc(x.ip || x.mac || '')}</small>
+      return `<div class="cl cr ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
+        <div class="cr-h">${DevPic.img(model, 44)}<span class="cr-n"><b>${esc(name)}</b><small dir="ltr">${esc(x.ip || x.mac || '')}</small></span>
+        ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cr-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}" aria-label="السرعة هسه">📈</button>` : ''}</div><div class="cr-ms">
         ${tile('📶', x.signal != null ? x.signal + (x.rsig != null && x.rsig < 0 ? '/' + x.rsig : '') + ' dBm' : null, 'الإشارة', sigClass(x.signal))}
-        ${tile('◎', x.ccq != null ? x.ccq + '%' : null, 'CCQ', MODE.hi(x.ccq, 80, 60))}
-        ${tile('⁘', x.noise != null ? x.noise + ' dBm' : null, 'الضوضاء', 'nz')}
-        ${tile('↓', x.tx != null ? x.tx + ' Mbps' : null, 'تنزيل', 'dn')}
-        ${tile('↑', x.rx != null ? x.rx + ' Mbps' : null, 'رفع', 'up')}
+        ${tile('CCQ', x.ccq != null ? x.ccq + '%' : null, 'CCQ', MODE.hi(x.ccq, 80, 60))}
+        ${tile('⁘', x.noise != null ? x.noise : null, 'الضوضاء', 'nz')}
+        ${tile('↓', x.tx != null ? x.tx + 'M' : null, 'تنزيل', 'dn')}
+        ${tile('↑', x.rx != null ? x.rx + 'M' : null, 'رفع', 'up')}
         ${x.lan != null ? tile('🔌', x.lan ? x.lan + ' Mb' : '✗', 'LAN', MODE.hi(x.lan, 100, 11)) : ''}
-        ${tile('⏱', x.uptime ? dur(x.uptime) : null, 'متصل من', '', 'auto')}
-        ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cc-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}">📈 السرعة هسه</button>` : ''}</div>`;
+        ${tile('⏱', x.uptime ? dur(x.uptime) : null, 'متصل من', '', 'auto')}</div></div>`;
     }).join('')}</div>`;
   }
   // سرعة مشترك على السكتر: رسم يتحدث كل 3 ثواني ما دام مفتوح
