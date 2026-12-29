@@ -742,6 +742,7 @@ const Store = (() => {
   data.nano ||= [];
   data.stations ||= [];
   data.reboots ||= [];
+  data.tunes ||= [];
   data.toggles ||= {};
   for (const k of Object.keys(ALERTS)) if (data.toggles[k] === undefined) data.toggles[k] = true;
 
@@ -1444,7 +1445,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots', 'push'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots', 'tunes', 'push'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -2102,6 +2103,14 @@ const Cloud = (() => {
       updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] });
     if (!r.ok) throw await fail(r, 'ما انرسل الأمر');
   }
+  // طلب فحص أو تغيير تردد سكتر: نفس طابور الريبوت
+  async function tune(item) {
+    if (!active) throw new Error('سجّل الدخول للقاعدة أولاً');
+    const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('tunes', item.id), fields: {
+      collection: { stringValue: 'tuneq' }, id: { stringValue: item.id }, data: { stringValue: JSON.stringify(item) }, deleted: { booleanValue: false } } },
+      updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] });
+    if (!r.ok) throw await fail(r, 'ما انرسل الأمر');
+  }
   function fast(on) {
     clearInterval(fastTimer); fastTimer = null;
     if (!on) window.PhoneReader?.unwatch();
@@ -2144,7 +2153,7 @@ const Cloud = (() => {
   const setConfig = c => { cfg = c; write('isp-fb-cfg', cfg); };
 
   const confirmMine = async () => { if (await confirmMail(false)) { await loadPlan(); App.render(); await sync(); } };
-  return { defLinks: () => defLinks, defIcons: () => defIcons, saveDefLinks, cardUsage, deleteAccount, newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
+  return { tune, defLinks: () => defLinks, defIcons: () => defIcons, saveDefLinks, cardUsage, deleteAccount, newCardKey, cardUrl, syncCards: f => { const p = chain.then(() => syncCards(f)); chain = p.catch(() => {}); return p; }, elKey: () => elKey, notice: () => notice, mailOk: () => !session || verified(), confirmMine, email: () => session?.email || '', expired, isAdmin, admin, savePhone, plan: () => plan, contact: () => contact, reloadPlan: loadPlan, uid: () => session?.uid || '', configured, isActive: () => active, seesSecrets: () => !active || owner(), waiting: () => configured() && !active, label, changed, sync, start, fn, logout, setConfig, parseConfig, poll, live, reboot, fast, get liveId() { return liveId; },
     get error() { return error; }, offline, pending, get role() { return role; }, hasEmbeddedCfg: () => !!window.ISP_CLOUD };
 })();
 </script>
@@ -2920,6 +2929,157 @@ const Reboot = (() => {
   return { box, state };
 })();
 </script>
+<style>
+.tn-map{padding:14px 16px}.tn-map h3{margin:0 0 10px;font-size:max(10px,calc(16px*var(--fs)))}
+.tn-air{position:relative;height:140px;direction:ltr;border-bottom:2px solid var(--accent);overflow:hidden}
+.tn-air i{position:absolute;bottom:0;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--mute) 50%,transparent)}
+.tn-air i.me{background:var(--accent);z-index:1}.tn-air i.bad{background:var(--bad)}
+.tn-air b{position:absolute;transform:translateX(-50%);font-size:11px;line-height:1.2;white-space:nowrap;color:var(--accent);max-width:60px;overflow:hidden;text-overflow:ellipsis}.tn-air b.bad{color:var(--bad)}
+.tn-ax{position:relative;height:20px;direction:ltr;font-size:11px;color:var(--mute)}.tn-ax span{position:absolute;transform:translateX(-50%)}
+.tn-bar{height:9px;border-radius:9px;background:var(--soft);overflow:hidden;flex:1;min-width:40px}.tn-bar i{display:block;height:100%;background:var(--accent)}
+.tn-c{display:flex!important;gap:12px;align-items:center;width:100%;margin-top:8px;border-radius:14px!important;padding:11px 14px!important}.tn-c.on{border-color:var(--accent)!important;box-shadow:inset 0 0 0 1px var(--accent)!important}
+.tn-r{padding:10px 0;border-top:1px solid var(--line)}.tn-r div{display:flex;gap:8px;align-items:center;font-size:max(10px,calc(13px*var(--fs)))}.tn-r small{width:34px;color:var(--mute)}.tn-r bdi{min-width:44px}
+.tn-b{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.tn-b button{flex:1 1 140px;padding:11px}
+</style>
+<script>
+// ترتيب السكترات: خريطة الترددات، فحص بدون فصل، وتغيير التردد مع رجوع تلقائي. التنفيذ بالسيرفر (sectors.js)
+const Tune = (() => {
+  const { esc, icon, actions } = UI;
+  const LO = 5170, HI = 5835, WAIT = 100000, DAY = 86400000, pos = f => (f - LO) / (HI - LO) * 100;
+  const sent = new Map(), logged = new Set(); let openId = '', choice = 0, timer = null;
+  const recs = () => Store.data.tunes || [], rec = (id, act) => recs().find(x => x.id === id + '-' + act);
+  const st = id => (Store.data.stations || []).find(x => x.id === id);
+  const isMt = d => d.brand === 'mikrotik' || (d.brand !== 'ubnt' && /^\d+\.\d+/.test(st(d.id)?.info?.fw || ''));
+  const can = () => !!Cloud.isAdmin?.();
+  // التردد الحالي: الأحدث بين قراءة السكتر وآخر فحص أو تغيير
+  function freqOf(d) {
+    const s = st(d.id), a = rec(d.id, 'apply'), c = rec(d.id, 'scan'), x = [];
+    if (s?.info?.freq) x.push([s.ts, +s.info.freq]);
+    if (c?.status === 'done') x.push([c.ts, +c.freq]);
+    if (a && ['measure', 'kept'].includes(a.status)) x.push([a.ts, +a.freq]);
+    if (a?.status === 'reverted') x.push([a.ts, +a.from]);
+    return x.sort((m, n) => n[0] - m[0])[0]?.[1] || null;
+  }
+  const own = () => (Store.data.devices || []).filter(d => d.type === 'sector').map(d => ({ d, f: freqOf(d) })).filter(x => x.f >= 5000);
+  // شبكات غيرك من كل فحوصات آخر 24 ساعة، بدون سكتراتك
+  function nets(prefer) {
+    const mine = new Set(recs().map(r => r.mac).filter(Boolean)), by = new Map();
+    for (const r of recs().filter(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY).sort((a, b) => (a.dev === prefer) - (b.dev === prefer)))
+      for (const n of r.nets || []) if (!mine.has(n.mac)) by.set(n.mac, n);
+    return [...by.values()];
+  }
+  // نظافة التردد من 100: تنقص حسب قرب الشبكات وقوتها، وقرب باقي سكتراتك (نريد 40MHz بيناتهم)
+  function score(f, list, mine) {
+    let s = 100;
+    for (const n of list) { const reach = (n.w + 20) / 2 + 10, d = Math.abs(n.f - f); if (d < reach) s -= (1 - d / reach) * Math.max(0, n.sig + 100) * 1.5; }
+    for (const o of mine) { const d = Math.abs(o - f); if (d < 40) s -= (1 - d / 40) * 80 + 10; }
+    return Math.max(0, Math.round(s));
+  }
+  function best(list, mine, cover, cur) {
+    const all = [];
+    for (let f = 5180; f <= 5825; f += 5) if ((f <= 5590 || f >= 5660) && f !== cur && cover.some(([a, b]) => f - 10 >= a - 10 && f + 10 <= b + 10)) all.push([f, score(f, list, mine)]);
+    all.sort((a, b) => b[1] - a[1] || Math.abs(b[0] - cur) - Math.abs(a[0] - cur));
+    const out = []; for (const x of all) if (out.length < 3 && out.every(o => Math.abs(o[0] - x[0]) >= 20)) out.push(x);
+    return out;
+  }
+  const others = id => own().filter(x => x.d.id !== id).map(x => x.f);
+  const scanned = f => recs().some(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY && (r.cover || []).some(([a, b]) => f >= a && f <= b));
+  const near = d => { const f = freqOf(d); return f && (own().some(o => o.d.id !== d.id && Math.abs(o.f - f) < 20) || (scanned(f) && score(f, nets(d.id), others(d.id)) < 40)); };
+  const bdi = v => `<bdi dir="ltr">${esc(v)}</bdi>`;
+
+  function panel() {
+    const mine = own(); if (!can() || !mine.length) return '';
+    const list = nets(), bad = mine.filter(x => near(x.d)), any = recs().some(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY);
+    return `<section class="card tn-map"><h3>${bad.length ? `<span class="bad">${bad.map(x => esc(x.d.name)).join('، ')}: تردد مزدحم</span>` : any ? 'ترددات سكتراتك' : 'ترددات سكتراتك، وبعدها ما انفحصت'}</h3>
+      <div class="tn-air" aria-hidden="true">${list.map(n => `<i style="left:${pos(n.f - n.w / 2)}%;width:${n.w / (HI - LO) * 100}%;height:${Math.max(5, Math.min(100, (n.sig + 95) * 2.2))}px"></i>`).join('')}
+      ${mine.map((x, i) => { const c = near(x.d) ? 'bad' : '', up = i % 2 ? 16 : 0; return `<i class="me ${c}" style="left:${pos(x.f - 10)}%;width:${20 / (HI - LO) * 100}%;height:92px"></i><b class="${c}" style="left:${Math.min(94, Math.max(6, pos(x.f)))}%;bottom:${96 + up}px">${esc(x.d.name)}</b>`; }).join('')}</div>
+      <div class="tn-ax" aria-hidden="true">${[5200, 5300, 5400, 5500, 5600, 5700, 5800].map(f => `<span style="left:${pos(f)}%">${f}</span>`).join('')}</div>
+      <p class="sub" style="margin:6px 0 0">الملون سكتراتك، والرمادي شبكات غيرك${any ? '' : '. اضغط «افحص التردد» على أي سكتر حتى تطلع'}.</p></section>`;
+  }
+  const BUSY = ['run', 'moving', 'measure'];
+  function state(id, act) {
+    const r = rec(id, act), p = sent.get(id + '-' + act);
+    if (p && r?.req !== p.req) return Date.now() - p.ts < WAIT ? { busy: true, wait: true } : { r: { status: 'fail', error: 'السيرفر ما رد. تأكد إنه شغال ومحدّث' } };
+    if (r && BUSY.includes(r.status)) return Date.now() - r.ts > 12 * 60000 ? { r: { ...r, status: 'lost' } } : { busy: true, r };
+    return { r };
+  }
+  const box = d => {
+    if (!can() || d.type !== 'sector' || !isMt(d)) return '';
+    const s = state(d.id, 'apply'), a = s.r, t = s.busy ? ['warn', 'ديتغيّر التردد…'] : a && Date.now() - a.ts < 3600000 ? { kept: ['ok', 'انتقل إلى ' + a.freq], reverted: ['warn', 'رجع إلى ' + a.from + ' لأن مشترك ما اتصل'], lost: ['bad', 'انقطعت المتابعة، شوف السكتر'], fail: ['bad', a.error] }[a.status] : null;
+    return `<button class="wide" data-act="tuneOpen" data-id="${esc(d.id)}" style="margin-top:10px">${icon('antenna')} ${s.busy ? 'متابعة تغيير التردد' : 'افحص التردد'}</button>${t ? `<div class="${t[0]}" role="status" style="margin-top:6px;font-size:max(10px,calc(13px*var(--fs)))">${esc(t[1])}</div>` : ''}`;
+  };
+  const dev = id => Store.data.devices.find(x => x.id === id);
+  const btns = x => `<div class="tn-b">${x}</div>`, bar = (p, c = 'var(--accent)') => `<span class="tn-bar"><i style="width:${Math.min(100, p)}%;background:${c}"></i></span>`;
+  function applyView(d, r) {
+    const n = r.total || 0;
+    if (r.status === 'run' || r.wait) return '<p>⏳ يحضّر مؤقت الرجوع بالسكتر…</p>';
+    if (r.status === 'moving') return `<p>${bdi(r.back + ' / ' + n)} مشتركين رجعوا على ${bdi(r.freq)}</p><div style="display:flex">${bar(n ? r.back / n * 100 : 0)}</div><p class="sub">إذا ما رجعوا كلهم خلال 3 دقايق، يرجع ${bdi(r.from)} وحده.</p>`;
+    if (r.status === 'measure') return `<p class="ok">✓ رجعوا كلهم على ${bdi(r.freq)}</p><p class="sub">ديقيس الجودة 3 دقايق حتى يقارن. تكدر تسد هاي النافذة.</p>`;
+    if (r.status === 'reverted') return `<p class="warn">رجّعنا ${bdi(r.from)}</p><p>ما اتصلوا على ${bdi(r.freq)}: <b>${(r.missing || []).map(esc).join('، ') || 'بعض المشتركين'}</b>. افحص الـ Scan List بأجهزتهم قبل ما تعيد.</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}`;
+    if (r.status === 'lost') return `<p class="bad">انقطعت المتابعة ويا السكتر</p><p>مؤقت السكتر يرجّعه إلى ${bdi(r.from)} خلال 6 دقايق من التغيير. تأكد منه بعدها.</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}`;
+    if (r.status !== 'kept') return '';
+    const worse = x => x.a && ((x.a[2] ?? 0) > (x.b[2] ?? 0) + 5 || (x.a[0] != null && x.b[0] != null && x.a[0] <= x.b[0] - 6)), gone = (r.rows || []).filter(x => !x.a), bad = (r.rows || []).filter(worse);
+    return `<p class="ok">✓ صار على ${bdi(r.freq)}</p>${bad.length ? `<p class="bad">صاروا أضعف: ${bad.map(x => esc(x.name)).join('، ')}. افحص صحونهم.</p>` : ''}${gone.length ? `<p class="bad">فصلوا بعد التغيير: ${gone.map(x => esc(x.name)).join('، ')}</p>` : ''}
+      <p class="sub">الإرسال المعاد، الأقل أحسن. «بعد» من 3 دقايق بس، فشوفه مرة ثانية وقت الذروة.</p>
+      ${(r.rows || []).map(x => `<div class="tn-r"><b>${esc(x.name)}</b> <span class="sub">${bdi((x.b[0] ?? '؟') + ' → ' + (x.a?.[0] ?? '؟') + ' dBm')}</span>${[['قبل', x.b, 'var(--mute)'], ['بعد', x.a, worse(x) ? 'var(--bad)' : 'var(--ok)']].map(([t, v, c]) => `<div><small>${t}</small>${bar(v?.[2] ?? 0, c)}${bdi(v?.[2] == null ? '—' : v[2] + '%')}</div>`).join('')}</div>`).join('')}
+      ${btns(`<button class="primary" data-act="close">خليه</button><button data-act="tuneUndo">رجّعه إلى ${bdi(r.from)}</button>`)}<div class="tn-b"><button data-act="tuneBack">فحص جديد</button></div>`;
+  }
+  function scanView(d, r) {
+    const cur = +r.freq, list = nets(d.id), mine = others(d.id), known = scanned(cur), now = score(cur, list, mine), top = best(list, mine, r.cover || [], cur), good = top.filter(x => x[1] >= (known ? now + 15 : 80));
+    const n = st(d.id)?.ok ? st(d.id).list.length : null, age = Math.round((Date.now() - r.ts) / 60000), again = `<button data-act="tuneScan">افحص من جديد</button>`;
+    const head = `<p>التردد الحالي ${bdi(cur)}${known ? `، ونظافته <b class="${now < 40 ? 'bad' : now < 70 ? 'warn' : 'ok'}">${bdi(now + '%')}</b>` : ''}. لكى ${(r.nets || []).length} شبكة${age > 1 ? ` قبل ${age} دقيقة` : ''}.</p>
+      ${known ? '' : `<p class="warn">الفحص ما يوصل ${bdi(cur)}، لأن الـ Scan List مال السكتر ما تشمله. افحص سكتر ثاني يمه حتى تنعرف نظافته.</p>`}`;
+    if (freqOf(d) !== cur) return `<p>التردد تغيّر بعد آخر فحص، وهسه ${bdi(freqOf(d) || '؟')}.</p>${btns('<button class="primary" data-act="tuneScan">افحص من جديد</button>')}`;
+    if (!/^20mhz$/i.test(r.bw || '')) return head + `<p>عرض القناة ${bdi(r.bw)}. التغيير من هنا للـ 20MHz بس.</p>${btns(again)}`;
+    if (!good.length) return head + `<p><b class="ok">خليه على تردده.</b> ماكو تردد أنظف منه بفرق يستاهل تفصل المشتركين.</p>${btns(again)}`;
+    if (!good.some(x => x[0] === choice)) choice = good[0][0];
+    return head + `<p style="margin-bottom:0">أنظف الترددات:</p>${good.map(([f, s]) => `<button class="tn-c ${f === choice ? 'on' : ''}" aria-pressed="${f === choice}" data-act="tunePick" data-id="${f}"><b>${bdi(f)}</b>${bar(s)}${bdi(s + '%')}</button>`).join('')}
+      ${age > 30 ? '<p class="warn">الفحص قديم. افحص من جديد قبل التغيير.</p>' : `<p class="warn" style="margin-bottom:0">${n != null ? `راح ينفصلون ${n} مشترك` : 'راح ينفصلون المشتركين'} بحدود دقيقة.</p><p class="sub">إذا ما رجعوا كلهم خلال 3 دقايق، يرجع التردد القديم وحده. تأكد إن التردد مسموح عندك.</p>`}
+      ${btns((age > 30 ? '' : `<button class="primary" data-act="tuneGo">انقله إلى ${bdi(choice)}</button>`) + again)}`;
+  }
+  let mode = '';
+  function draw() {
+    const d = dev(openId); if (!d) return;
+    const a = state(openId, 'apply'), s = state(openId, 'scan'); let h;
+    if (a.busy) mode = 'apply';
+    if (mode === 'apply' && (a.busy || a.r)) h = a.wait ? '<p>⏳ انرسل الطلب، والسيرفر ياخذه خلال 30 ثانية…</p>' : a.r.status === 'fail' ? `<p class="bad">✗ ما تغيّر التردد: ${esc(a.r.error || '')}</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}` : applyView(d, a.r);
+    else if (s.busy) h = '<p>⏳ يدور على الشبكات القريبة، حوالي دقيقة ونص…</p><p class="sub">Background Scan: ما يفصل المشتركين.</p>';
+    else if (s.r?.status === 'done') h = scanView(d, s.r);
+    else h = (s.r ? `<p class="bad">✗ ما كمل الفحص: ${esc(s.r.error || '')}</p>` : '<p>يدور على الشبكات القريبة ويقترح أنظف تردد. ما يفصل المشتركين وما يغيّر شي.</p>') + btns('<button class="primary" data-act="tuneScan">ابدأ الفحص</button>');
+    const el = document.getElementById('tnBox'), key = h.replace(/قبل \d+ دقيقة/, '');
+    if (!el) UI.modal('ترتيب ' + d.name, `<div id="tnBox" aria-live="polite">${h}</div>`); else if (el.dataset.k !== key) el.innerHTML = h;
+    const n = document.getElementById('tnBox'); if (n) n.dataset.k = key;
+    // النتيجة تنكتب بسجل العمليات مرة وحدة
+    const r = a.r; if (!a.busy && r?.req && sent.has(openId + '-apply') && !logged.has(r.req) && ['kept', 'reverted'].includes(r.status)) {
+      logged.add(r.req); Store.log('edit', r.status === 'kept' ? `تردد سكتر ${d.name}: من ${r.from} إلى ${r.freq}` : `تردد سكتر ${d.name}: رجع إلى ${r.from} تلقائياً`, {}); Store.save(); }
+    if (a.busy || s.busy) watch();
+  }
+  function watch() {
+    if (timer) return; Cloud.fast(true);
+    const id = openId;
+    timer = setInterval(() => {
+      if (!document.getElementById('tnBox') || openId !== id) { clearInterval(timer); timer = null; return; }
+      draw(); if (!state(id, 'apply').busy && !state(id, 'scan').busy) { clearInterval(timer); timer = null; Cloud.fast(false); }
+    }, 3000);
+  }
+  async function send(act, more = {}) {
+    const d = dev(openId), id = openId + '-' + act; if (!can() || !d) return;
+    if (state(openId, 'scan').busy || state(openId, 'apply').busy) return UI.toast('أكو شغل على هذا السكتر');
+    const req = Store.uid(); sent.set(id, { req, ts: Date.now() }); mode = act; draw();
+    try { await Cloud.tune({ id, dev: openId, act, req, name: d.name, by: Store.user().name, ts: Date.now(), ...more }); }
+    catch (e) { sent.delete(id); UI.toast(e.message); draw(); }
+  }
+  Object.assign(actions, {
+    tuneOpen: id => { if (timer) { clearInterval(timer); timer = null; } openId = id; choice = 0; const a = state(id, 'apply'); mode = a.busy || (a.r && Date.now() - a.r.ts < 1800000 && a.r.ts > (rec(id, 'scan')?.ts || 0)) ? 'apply' : 'scan'; document.getElementById('tnBox')?.remove(); draw(); },
+    tuneScan: () => send('scan'),
+    tunePick: f => { choice = +f; draw(); },
+    tuneBack: () => { mode = 'scan'; draw(); },
+    tuneGo: () => { const r = rec(openId, 'scan'); if (r?.status === 'done') send('apply', { freq: choice, from: +r.freq }); },
+    tuneUndo: () => { const r = rec(openId, 'apply'); if (r?.status === 'kept') send('apply', { freq: +r.from, from: +r.freq }); }
+  });
+  return { panel, box, score, best };
+})();
+</script>
 <script>
 // صورة نوع جهاز المشترك (نانو، صحن، بيم...) حسب الموديل اللي يقراه السكتر
 const DevPic = (() => {
@@ -3161,7 +3321,7 @@ const Devices = (() => {
       ${details(i)}
       ${chart(st?.hist)}
       ${radio && (d.type === 'sector' || st?.ok) ? `<label class="dv-tog"><span class="grow">عرض المشتركين ${st?.ok ? `(${st.list.length})` : ''}</span><input type="checkbox" class="switch" data-tog="${d.id}" ${on ? 'checked' : ''}></label><div ${on ? '' : 'hidden'} data-cl="${d.id}">${clients(st)}</div>` : ''}
-      ${d.type === 'sector' ? Reboot.box(d.id, 'device') : ''}</section>`;
+      ${Tune.box(d)}${d.type === 'sector' ? Reboot.box(d.id, 'device') : ''}</section>`;
   }
   // البحث عن جهاز أو مشترك متصل عليه
   function applyFind() {
@@ -3185,7 +3345,7 @@ const Devices = (() => {
       html: `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-act="devTab" data-id="${k}">${t}</button>`).join('')}</div>
         ${window.PhoneReader ? PhoneReader.bar() : ''}
         ${list.length ? `<input class="dv-q" id="dvq" type="search" value="${esc(find)}" placeholder="ابحث عن جهاز أو مشترك" aria-label="ابحث عن جهاز أو مشترك">` : ''}
-        ${healthBtn()}${badPwBox(can)}
+        ${tab === 'sector' ? Tune.panel() : ''}${healthBtn()}${badPwBox(can)}
         ${list.map(d => card(d, can)).join('') || '<p class="sub">لا توجد أجهزة هنا</p>'}
         <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
         ${can && Cloud.seesSecrets() ? `<button data-act="devCreds" style="width:100%;margin-top:8px">🔑 باسوردات الأجهزة</button>` : ''}
