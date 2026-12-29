@@ -445,7 +445,9 @@ async function runApply(q, set) {
   const again = async f => { for (let i = 0; ; i++) { try { if (!a) a = await open(); return await f(a); } catch (e) { try { a?.close(); } catch {} a = null; if (i >= 2 || /رفض/.test(e.message)) throw e; await sleep(TUNE.step); } } };
   const quietly = f => again(f).catch(e => { log('ترتيب:', e.message); return null; });
   try {
-    const wl = await apRadio(a), key = R ? 'ht-supported-mcs' : 'frequency', now = w => R ? mcsOut(mcsIn(w[key])) : String(num(w[key])), old = now(wl), want = R ? mcsOut(mcs) : String(freq), put = v => ['/interface/wireless/set', '=.id=' + wl['.id'], `=${key}=${v}`];
+    const wl = await apRadio(a), key = R ? 'ht-supported-mcs' : 'frequency', now = w => R ? mcsOut(mcsIn(w[key])) : String(num(w[key])), old = now(wl), want = R ? mcsOut(mcs) : String(freq), oldB = R ? mcsIn(wl['ht-basic-mcs']) : [];
+    // الريتات الأساسية لازم تكون ضمن المدعومة، وإلا المايكروتك يرفض. فنغيّر الاثنين بأمر واحد ونرجّعهم سوا
+    const keep = R ? (Array.isArray(q.basic) && q.basic.length ? q.basic : oldB).filter(n => mcs.includes(n)) : [], wantB = oldB.length ? mcsOut(keep.length ? keep : [0]) : '', put = (v, b) => ['/interface/wireless/set', '=.id=' + wl['.id'], `=${key}=${v}`, ...(b ? ['=ht-basic-mcs=' + b] : [])], oldBs = mcsOut(oldB);
     if (R && (!/n/i.test(String(wl.band || '').replace(/ghz/i, '')) || !mcsIn(old).length)) throw new Error('هذا البث مو وضع N، والريتات هنا لوضع N بس');
     if (R && old === want) throw new Error('الريتات أصلاً على هذا الوضع');
     if (!R && old !== String(from)) throw new Error(`التردد هسه ${old}، تغيّر من بعد الفحص. افحصه من جديد`);
@@ -456,12 +458,12 @@ async function runApply(q, set) {
     const before = (await regOf(a)).filter(x => x.up >= TUNE.stable);
     if (!before.length) throw new Error('ماكو مشتركين متصلين من 5 دقايق حتى نتأكد من رجوعهم');
     // مؤقت داخل السكتر نفسه: يرجّع التردد القديم حتى لو انقطع السيرفر أو الـ VPN
-    await must(a, ['/system/scheduler/add', '=name=' + GUARD, '=interval=' + GUARD_EVERY, `=on-event=/interface wireless set [find name="${wl.name}"] ${key}=${old}; /system scheduler remove [find name="${GUARD}"]`]);
+    await must(a, ['/system/scheduler/add', '=name=' + GUARD, '=interval=' + GUARD_EVERY, `=on-event=/interface wireless set [find name="${wl.name}"] ${key}=${old}${oldBs ? ' ht-basic-mcs=' + oldBs : ''}; /system scheduler remove [find name="${GUARD}"]`]);
     const g = (await guards(a))[0];
     if (!g || !g['next-run'] || g.disabled === 'true') { await disarm(a).catch(() => {}); throw new Error('مؤقت الرجوع ما اشتغل، فما غيّرنا شي'); }
-    const info = { total: before.length, back: 0, ...(R && { fromMcs: mcsIn(old) }) };
+    const info = { total: before.length, back: 0, ...(R && { fromMcs: mcsIn(old), fromBasic: oldB }) };
     await set('moving', info);
-    const t0 = Date.now(), r = await a.cmd(put(want)).catch(() => ({}));
+    const t0 = Date.now(), r = await a.cmd(put(want, wantB)).catch(() => ({}));
     if (r.trap) { await disarm(a).catch(() => {}); throw new Error('المايكروتك رفض التغيير: ' + r.trap); }
     let miss = before, all = false;
     while (Date.now() - t0 < TUNE.back) {
@@ -473,7 +475,7 @@ async function runApply(q, set) {
       if (all) break; all = true; // مرتين ورا بعض حتى نتأكد إنهم ثابتين
     }
     if (miss.length || !all) {
-      const done = await quietly(async x => { await must(x, put(old)); return now(await apRadio(x)) === old; });
+      const done = await quietly(async x => { await must(x, put(old, oldBs)); return now(await apRadio(x)) === old; });
       if (done) await quietly(disarm);
       return { status: done ? 'reverted' : 'lost', missing: miss.map(x => x.name).slice(0, 20), ...info };
     }

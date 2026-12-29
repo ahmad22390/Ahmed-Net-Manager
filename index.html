@@ -3187,7 +3187,7 @@ const Tune = (() => {
     tuneRateGo: () => send('rates', { mcs: RATES.find(r => r[0] === pickR)[3] }),
     tuneBack: () => { mode = 'scan'; draw(); },
     tuneGo: () => { const d = dev(openId), u = d && isUb(d), r = u ? ubScan(d) : rec(openId, 'scan'); if (r && (u || r.status === 'done')) send('apply', { freq: choice, from: +r.freq, ...(u && { ub: true }) }); },
-    tuneUndo: () => { if (/^rates/.test(mode)) { const x = rec(openId, 'rates'); if (x?.status === 'kept' && x.fromMcs) send('rates', { mcs: x.fromMcs }); return; } const r = rec(openId, 'apply'); if (r?.status === 'kept') send('apply', { freq: +r.from, from: +r.freq, ...(isUb(dev(openId)) && { ub: true }) }); }
+    tuneUndo: () => { if (/^rates/.test(mode)) { const x = rec(openId, 'rates'); if (x?.status === 'kept' && x.fromMcs) send('rates', { mcs: x.fromMcs, basic: x.fromBasic || [] }); return; } const r = rec(openId, 'apply'); if (r?.status === 'kept') send('apply', { freq: +r.from, from: +r.freq, ...(isUb(dev(openId)) && { ub: true }) }); }
   });
   return { panel, box, score, best, plan };
 })();
