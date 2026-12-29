@@ -197,6 +197,7 @@ const mtExtra = (health, wl, all, reg, mon, traffic) => {
   return { ...mtHealth(health), mode: mtMode(wl['mode'] || wl['configuration.mode'] || ''), band: wl.band || wl['channel.band'] || '', ccq: ccqs.length ? pct(ccqs.reduce((a, b) => a + b, 0) / ccqs.length) : null,
     ifaces: mtIfaces(all, mon), ethDown: num(t['rx-bits-per-second']) != null ? +(num(t['rx-bits-per-second']) / 1e6).toFixed(1) : null, ethUp: num(t['tx-bits-per-second']) != null ? +(num(t['tx-bits-per-second']) / 1e6).toFixed(1) : null };
 };
+const retryOf = x => { const n = k => Number(String(x[k] || '').split(',')[0]), f = n('frames'), h = n('hw-frames'); return f > 200 && h >= f ? Math.round((h / f - 1) * 100) : null; }; // نسبة الإرسال المعاد
 const mtUptime = v => { let s = 0; for (const [, n, u] of String(v || '').matchAll(/(\d+)([wdhms])/g)) s += n * { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }[u]; return s || null; };
 async function mikrotikStations(ip, users, passes) {
   let lastErr = '';
@@ -223,7 +224,7 @@ async function mikrotikStations(ip, users, passes) {
           bytes: wi.length ? [wi.reduce((n, i) => n + (num(i['tx-byte']) || 0), 0), wi.reduce((n, i) => n + (num(i['rx-byte']) || 0), 0)] : null };
         return { info, list: reg.map(x => ({ mac: x['mac-address'] || '', ip: x['last-ip'] || '', name: x['radio-name'] || x.comment || '',
           signal: num(x['signal-strength'] ?? x.signal), ccq: num(x['tx-ccq']), tx: mtRate(x['tx-rate']), rx: mtRate(x['rx-rate']),
-          uptime: mtUptime(x.uptime), distance: num(x.distance), rsig: num(x['tx-signal-strength']) })) };
+          uptime: mtUptime(x.uptime), distance: num(x.distance), rsig: num(x['tx-signal-strength']), retry: retryOf(x) })) };
       }
       return { info: null, list: [] };
     } finally { a.close(); }
@@ -414,6 +415,8 @@ function netsOf(rows, own) {
   }
   return [...by.values()].sort((x, y) => x.f - y.f).slice(0, 80);
 }
+const mcsIn = v => [...String(v || '').matchAll(/mcs-(\d+)/g)].map(m => +m[1]).sort((a, b) => a - b), mcsOut = l => l.map(n => 'mcs-' + n).join(',');
+const okMcs = l => Array.isArray(l) && l.length >= 5 && new Set(l).size === l.length && [0, 1, 2, 8, 9, 10].every(n => l.includes(n)) && l.every(n => Number.isInteger(n) && n >= 0 && n <= 23); // الواطي يبقى دائماً
 async function runScan(q) {
   const a = await (await tuneOpen(q.dev))();
   try {
@@ -425,39 +428,41 @@ async function runScan(q) {
     if (!r.length && r.trap) throw new Error('المايكروتك رفض الفحص: ' + why);
     const nets = netsOf(r, wl['mac-address']);
     if (r.length && !nets.length) log('ردود الفحص ما انفهمت، الخانات:', Object.keys(r[0]).join(','));
-    return { freq: num(wl.frequency), bw: wl['channel-width'] || '', mac: wl['mac-address'] || '', cover: coverOf(wl['scan-list']), nets };
+    return { freq: num(wl.frequency), bw: wl['channel-width'] || '', mac: wl['mac-address'] || '', cover: coverOf(wl['scan-list']), mcs: mcsIn(wl['ht-supported-mcs']), nets };
   } finally { a.close(); }
 }
 const regOf = async a => (await must(a, ['/interface/wireless/registration-table/print'])).map(x => {
-  const n = k => String(x[k] || '').split(',').map(Number), fr = n('frames')[0], hw = n('hw-frames')[0];
-  return { mac: x['mac-address'], name: x['radio-name'] || x.comment || x['mac-address'], up: mtUptime(x.uptime) || 0, sig: num(x['signal-strength']), ccq: num(x['tx-ccq']), retry: fr > 200 && hw >= fr ? Math.round((hw / fr - 1) * 100) : null };
+  return { mac: x['mac-address'], name: x['radio-name'] || x.comment || x['mac-address'], up: mtUptime(x.uptime) || 0, sig: num(x['signal-strength']), ccq: num(x['tx-ccq']), retry: retryOf(x) };
 });
 const guards = async a => (await must(a, ['/system/scheduler/print'])).filter(x => x.name === GUARD);
 async function disarm(a) { for (const g of await guards(a)) await must(a, ['/system/scheduler/remove', '=.id=' + g['.id']]); if ((await guards(a)).length) throw new Error('المؤقت بعده موجود'); }
 async function runApply(q, set) {
   if (q.ub) return runApplyUb(q, set);
-  const freq = Number(q.freq), from = Number(q.from), open = await tuneOpen(q.dev);
-  if (!okFreq(freq)) throw new Error('تردد مو مسموح');
+  const R = q.act === 'rates', mcs = R && okMcs(q.mcs) ? [...q.mcs].sort((a, b) => a - b) : null, freq = Number(q.freq), from = Number(q.from), open = await tuneOpen(q.dev);
+  if (R && !mcs) throw new Error('الريتات المطلوبة مو مسموحة');
+  if (!R && !okFreq(freq)) throw new Error('تردد مو مسموح');
   let a = await open();
   const again = async f => { for (let i = 0; ; i++) { try { if (!a) a = await open(); return await f(a); } catch (e) { try { a?.close(); } catch {} a = null; if (i >= 2 || /رفض/.test(e.message)) throw e; await sleep(TUNE.step); } } };
   const quietly = f => again(f).catch(e => { log('ترتيب:', e.message); return null; });
   try {
-    const wl = await apRadio(a), old = num(wl.frequency), setFreq = f => x => must(x, ['/interface/wireless/set', '=.id=' + wl['.id'], '=frequency=' + f]);
-    if (old !== from) throw new Error(`التردد هسه ${old}، تغيّر من بعد الفحص. افحصه من جديد`);
-    if (old === freq) throw new Error('السكتر أصلاً على هذا التردد');
-    if (!/^20mhz$/i.test(wl['channel-width'] || '')) throw new Error('عرض القناة مو 20MHz، غيّره من Winbox');
+    const wl = await apRadio(a), key = R ? 'ht-supported-mcs' : 'frequency', now = w => R ? mcsOut(mcsIn(w[key])) : String(num(w[key])), old = now(wl), want = R ? mcsOut(mcs) : String(freq), put = v => ['/interface/wireless/set', '=.id=' + wl['.id'], `=${key}=${v}`];
+    if (R && (!/n/i.test(String(wl.band || '').replace(/ghz/i, '')) || !mcsIn(old).length)) throw new Error('هذا البث مو وضع N، والريتات هنا لوضع N بس');
+    if (R && old === want) throw new Error('الريتات أصلاً على هذا الوضع');
+    if (!R && old !== String(from)) throw new Error(`التردد هسه ${old}، تغيّر من بعد الفحص. افحصه من جديد`);
+    if (!R && old === want) throw new Error('السكتر أصلاً على هذا التردد');
+    if (!R && !/^20mhz$/i.test(wl['channel-width'] || '')) throw new Error('عرض القناة مو 20MHz، غيّره من Winbox');
     if ((await guards(a)).length) throw new Error('أكو تغيير قبله بعده ما خلص، انتظر 6 دقايق');
     // نعتمد على المشتركين الثابتين بس، مو موبايل يشبك ويفصل
     const before = (await regOf(a)).filter(x => x.up >= TUNE.stable);
     if (!before.length) throw new Error('ماكو مشتركين متصلين من 5 دقايق حتى نتأكد من رجوعهم');
     // مؤقت داخل السكتر نفسه: يرجّع التردد القديم حتى لو انقطع السيرفر أو الـ VPN
-    await must(a, ['/system/scheduler/add', '=name=' + GUARD, '=interval=' + GUARD_EVERY, `=on-event=/interface wireless set [find name="${wl.name}"] frequency=${old}; /system scheduler remove [find name="${GUARD}"]`]);
+    await must(a, ['/system/scheduler/add', '=name=' + GUARD, '=interval=' + GUARD_EVERY, `=on-event=/interface wireless set [find name="${wl.name}"] ${key}=${old}; /system scheduler remove [find name="${GUARD}"]`]);
     const g = (await guards(a))[0];
-    if (!g || !g['next-run'] || g.disabled === 'true') { await disarm(a).catch(() => {}); throw new Error('مؤقت الرجوع ما اشتغل، فما غيّرنا التردد'); }
-    const info = { total: before.length, back: 0 };
+    if (!g || !g['next-run'] || g.disabled === 'true') { await disarm(a).catch(() => {}); throw new Error('مؤقت الرجوع ما اشتغل، فما غيّرنا شي'); }
+    const info = { total: before.length, back: 0, ...(R && { fromMcs: mcsIn(old) }) };
     await set('moving', info);
-    const t0 = Date.now(), r = await a.cmd(['/interface/wireless/set', '=.id=' + wl['.id'], '=frequency=' + freq]).catch(() => ({}));
-    if (r.trap) { await disarm(a).catch(() => {}); throw new Error('المايكروتك رفض التردد: ' + r.trap); }
+    const t0 = Date.now(), r = await a.cmd(put(want)).catch(() => ({}));
+    if (r.trap) { await disarm(a).catch(() => {}); throw new Error('المايكروتك رفض التغيير: ' + r.trap); }
     let miss = before, all = false;
     while (Date.now() - t0 < TUNE.back) {
       await sleep(TUNE.step);
@@ -468,7 +473,7 @@ async function runApply(q, set) {
       if (all) break; all = true; // مرتين ورا بعض حتى نتأكد إنهم ثابتين
     }
     if (miss.length || !all) {
-      const done = await quietly(async x => { await setFreq(old)(x); return num((await apRadio(x)).frequency) === old; });
+      const done = await quietly(async x => { await must(x, put(old)); return now(await apRadio(x)) === old; });
       if (done) await quietly(disarm);
       return { status: done ? 'reverted' : 'lost', missing: miss.map(x => x.name).slice(0, 20), ...info };
     }
@@ -556,11 +561,11 @@ async function runApplyUb(q, set) {
   return { status: 'kept', ...st, saved, rows: before.map(b => ({ name: b.name || b.mac, b: row(b), a: after.has(b.mac) ? row(after.get(b.mac)) : null })).slice(0, 60) };
 }
 async function takeTune(doc, q) {
-  const item = { id: q.id, dev: q.dev, act: q.act, req: q.req, name: q.name, by: q.by, freq: q.freq ?? null, from: q.from ?? null, ts: Date.now(), status: 'run' };
-  const bad = Date.now() - Date.parse(doc.updateTime) > REBOOT_MAX_AGE ? 'الطلب قديم، أرسله من جديد' : !['scan', 'apply'].includes(q.act) || !q.dev ? 'طلب غير معروف' : tuning.has(q.dev) || (q.act === 'apply' && tuning.has('*')) ? 'أكو شغل ثاني على السكترات، انتظر يخلص' : '';
+  const item = { id: q.id, dev: q.dev, act: q.act, req: q.req, name: q.name, by: q.by, freq: q.freq ?? null, from: q.from ?? null, ...(q.act === 'rates' && { mcs: q.mcs }), ts: Date.now(), status: 'run' };
+  const bad = Date.now() - Date.parse(doc.updateTime) > REBOOT_MAX_AGE ? 'الطلب قديم، أرسله من جديد' : !['scan', 'apply', 'rates'].includes(q.act) || !q.dev ? 'طلب غير معروف' : tuning.has(q.dev) || (q.act !== 'scan' && tuning.has('*')) ? 'أكو شغل ثاني على السكترات، انتظر يخلص' : '';
   if (bad) Object.assign(item, { status: 'fail', error: bad });
   if (!await claim(doc, item, 'tunes') || bad) return;
-  const keys = q.act === 'apply' ? [q.dev, '*'] : [q.dev]; keys.forEach(k => tuning.add(k));
+  const keys = q.act !== 'scan' ? [q.dev, '*'] : [q.dev]; keys.forEach(k => tuning.add(k));
   let chain = Promise.resolve(); // الكتابات بالترتيب
   const set = (status, more = {}) => (chain = chain.then(() => writeDocs('tunes', [Object.assign(item, more, { status, ts: Date.now() })])).catch(e => log('خطأ:', e.message)));
   log('ترتيب', q.act, q.name, q.freq || '', '—', q.by);
@@ -604,7 +609,7 @@ async function readSector(d) {
 // الحفظ: فوراً إذا السكتر وقع أو رجع، وبعد 4 دقائق إذا تغيّر المتصلين، وإلا كل 10 دقائق (حتى ما تخلص حصة Firebase)
 const saved = new Map();
 function due(it, now = Date.now()) {
-  const o = saved.get(it.id); if (!o || o.ok !== it.ok || o.error !== it.error) return true;
+  const o = saved.get(it.id); if (!o || o.ok !== it.ok || o.error !== it.error || o.info?.freq !== it.info?.freq) return true;
   const age = now - o.ts + 5000; if (age >= 10 * 60000) return true;
   if (age < 4 * 60000) return false;
   const old = new Map(o.list.map(c => [c.mac || c.ip, c.signal]));

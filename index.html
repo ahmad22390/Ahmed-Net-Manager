@@ -2930,14 +2930,24 @@ const Reboot = (() => {
 })();
 </script>
 <style>
-.tn-map{padding:14px 16px}.tn-map h3{margin:0 0 10px;font-size:max(10px,calc(16px*var(--fs)))}
-.tn-air{position:relative;height:140px;direction:ltr;border-bottom:2px solid var(--accent);overflow:hidden}
-.tn-air i{position:absolute;bottom:0;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--mute) 50%,transparent)}
-.tn-air i.me{background:var(--accent);z-index:1}.tn-air i.bad{background:var(--bad)}
-.tn-air b{position:absolute;transform:translateX(-50%);font-size:11px;line-height:1.2;white-space:nowrap;color:var(--accent);max-width:60px;overflow:hidden;text-overflow:ellipsis}.tn-air b.bad{color:var(--bad)}
+.tn-map{padding:16px}.tn-map h3{margin:0;font-size:max(10px,calc(18px*var(--fs)))}
+.tn-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.tn-k div{background:var(--soft);border-radius:14px;padding:9px 10px}.tn-k b{display:block;font-size:max(10px,calc(20px*var(--fs)));line-height:1.25}.tn-k small{color:var(--mute);font-size:max(10px,calc(11.5px*var(--fs)))}
+.tn-air{position:relative;height:168px;direction:ltr;border-bottom:1px solid var(--line);overflow:hidden;background:repeating-linear-gradient(to top,transparent 0 43px,var(--line) 43px 44px)}
+.tn-air u{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.tn-air i{position:absolute;bottom:0;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--mute) 45%,transparent)}
+.tn-air i.me{z-index:1}.tn-air b{position:absolute;z-index:2;transform:translateX(-50%);font-size:11px;line-height:1.3;white-space:nowrap;padding:0 5px;border-radius:6px;background:var(--card)}
 .tn-ax{position:relative;height:20px;direction:ltr;font-size:11px;color:var(--mute)}.tn-ax span{position:absolute;transform:translateX(-50%)}
+.tn-lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:max(10px,calc(12px*var(--fs)));color:var(--mute);margin:4px 0 12px}.tn-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+.tn-p{display:grid!important;grid-template-columns:46px 1fr auto;gap:2px 12px;align-items:center;width:100%;text-align:start;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:11px 0!important}
+.tn-p small{color:var(--mute);font-size:max(10px,calc(12.5px*var(--fs)));display:block}.tn-p>span:last-child{text-align:end;font-size:max(10px,calc(13.5px*var(--fs)))}
+.tn-s{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:radial-gradient(closest-side,var(--card) 78%,transparent 80%),conic-gradient(var(--c) calc(var(--v)*1%),var(--line) 0)}.tn-s.l{width:84px;height:84px;font-size:24px}
+.tn-h{display:flex;gap:16px;align-items:center;margin:6px 0 12px}.tn-h b{font-size:max(10px,calc(24px*var(--fs)));line-height:1.2;display:block}
+.tn-w{list-style:none;margin:0 0 14px;padding:0}.tn-w li{padding:9px 0;border-top:1px solid var(--line);font-size:max(10px,calc(14px*var(--fs)))}
+.tn-c{display:grid!important;grid-template-columns:46px 1fr;gap:12px;align-items:center;width:100%;text-align:start;margin-top:8px;border-radius:16px!important;padding:11px 14px!important}.tn-c.on{border-color:var(--accent)!important;box-shadow:inset 0 0 0 1px var(--accent)!important}.tn-c small{display:block;color:var(--mute);font-size:max(10px,calc(12.5px*var(--fs)))}
+.tn-t{display:inline-block;font-size:11px;font-weight:400;padding:1px 7px;border-radius:7px;margin-inline-start:6px;border:1px solid currentColor}
+.tn-st{list-style:none;padding:0;margin:8px 0}.tn-st li{display:flex;gap:12px;align-items:flex-start;padding:8px 0;color:var(--mute)}.tn-st li::before{content:"";flex:none;width:14px;height:14px;margin-top:5px;border-radius:50%;border:2px solid var(--line)}
+.tn-st li.d{color:var(--fg)}.tn-st li.d::before{background:var(--ok);border-color:var(--ok)}.tn-st li.n{color:var(--fg);font-weight:700}.tn-st li.n::before{border-color:var(--accent);background:var(--accent)}.tn-st small{display:block;font-weight:400;color:var(--mute)}
 .tn-bar{height:9px;border-radius:9px;background:var(--soft);overflow:hidden;flex:1;min-width:40px}.tn-bar i{display:block;height:100%;background:var(--accent)}
-.tn-c{display:flex!important;gap:12px;align-items:center;width:100%;margin-top:8px;border-radius:14px!important;padding:11px 14px!important}.tn-c.on{border-color:var(--accent)!important;box-shadow:inset 0 0 0 1px var(--accent)!important}
 .tn-r{padding:10px 0;border-top:1px solid var(--line)}.tn-r div{display:flex;gap:8px;align-items:center;font-size:max(10px,calc(13px*var(--fs)))}.tn-r small{width:34px;color:var(--mute)}.tn-r bdi{min-width:44px}
 .tn-b{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.tn-b button{flex:1 1 140px;padding:11px}
 </style>
@@ -2973,32 +2983,78 @@ const Tune = (() => {
     return [...by.values()];
   }
   // نظافة التردد من 100: تنقص حسب قرب الشبكات وقوتها، وقرب باقي سكتراتك (نريد 40MHz بيناتهم)
-  function score(f, list, mine) {
-    let s = 100;
-    for (const n of list) { const reach = (n.w + 20) / 2 + 10, d = Math.abs(n.f - f); if (d < reach) s -= (1 - d / reach) * Math.max(0, n.sig + 100) * 1.5; }
+  const isDfs = f => (f >= 5250 && f <= 5350) || (f >= 5470 && f <= 5730);
+  function score(f, list, mine, ub) {
+    let s = 100, close = 0;
+    for (const n of list) { const reach = (n.w + 20) / 2 + 10, d = Math.abs(n.f - f); if (d < reach) s -= (1 - d / reach) * Math.max(0, n.sig + 100) * 1.5; else if (d < 45) close = Math.max(close, (1 - d / 45) * Math.max(0, n.sig + 95) * .4); }
     for (const o of mine) { const d = Math.abs(o - f); if (d < 40) s -= (1 - d / 40) * 80 + 10; }
-    return Math.max(0, Math.round(s));
+    if (ub && isDfs(f)) s -= 12; // DFS مفعّل بأجهزة Ubiquiti: يأخر البث وممكن يوقفه إذا حس برادار
+    return Math.max(0, Math.round(s - close));
   }
-  function best(list, mine, cover, cur) {
+  function best(list, mine, cover, cur, ub) {
     const all = [];
-    for (let f = 5180; f <= 5825; f += 5) if ((f <= 5590 || f >= 5660) && f !== cur && cover.some(([a, b]) => f - 10 >= a - 10 && f + 10 <= b + 10)) all.push([f, score(f, list, mine)]);
-    all.sort((a, b) => b[1] - a[1] || Math.abs(b[0] - cur) - Math.abs(a[0] - cur));
+    for (let f = 5180; f <= 5825; f += 5) if ((f <= 5590 || f >= 5660) && f !== cur && cover.some(([a, b]) => f >= a && f <= b)) all.push([f, score(f, list, mine, ub)]);
+    all.sort((a, b) => b[1] - a[1] || isDfs(a[0]) - isDfs(b[0]) || Math.abs(b[0] - cur) - Math.abs(a[0] - cur));
     const out = []; for (const x of all) if (out.length < 3 && out.every(o => Math.abs(o[0] - x[0]) >= 20)) out.push(x);
     return out;
   }
+  // ليش هذا التردد زين أو مزدحم، بكلام واضح
+  function why(f, list, mine, ub) {
+    const out = [], hit = list.filter(n => Math.abs(n.f - f) < (n.w + 20) / 2).sort((a, b) => b.sig - a.sig), o = mine.filter(x => Math.abs(x.f - f) < 40).sort((a, b) => Math.abs(a.f - f) - Math.abs(b.f - f))[0];
+    if (hit.length) out.push(`${hit.length === 1 ? 'شبكة وحدة تتداخل وياه' : hit.length === 2 ? 'شبكتين تتداخل وياه' : hit.length + ' شبكات تتداخل وياه'}، أقواها ${bdi(hit[0].sig + ' dBm')}`);
+    else { const n = [...list].sort((a, b) => Math.abs(a.f - f) - Math.abs(b.f - f))[0]; out.push(n ? `ماكو شبكة تتداخل وياه، وأقربها على بعد ${bdi(Math.abs(n.f - f) + ' MHz')}` : 'ماكو شبكات قريبة'); }
+    if (o) out.push(`قريب من سكترك ${esc(o.n)}، بيناتهم ${bdi(Math.abs(o.f - f) + ' MHz')} والمطلوب 40`);
+    if (isDfs(f)) out.push(ub ? 'من ترددات DFS: ينتظر دقيقة قبل البث، ويوقف إذا حس برادار' : 'من ترددات DFS');
+    return out;
+  }
+  const LV = v => v == null ? ['var(--mute)', 'ما انفحص', ''] : v >= 80 ? ['var(--ok)', 'ممتاز', 'ok'] : v >= 60 ? ['var(--ok)', 'جيد', 'ok'] : v >= 40 ? ['var(--warn)', 'متوسط', 'warn'] : ['var(--bad)', 'مزدحم', 'bad'];
+  const ring = (v, big = '') => `<span class="tn-s ${big}" style="--v:${v ?? 0};--c:${LV(v)[0]}">${v ?? '؟'}</span>`;
   const others = id => own().filter(x => x.d.id !== id).map(x => x.f);
   const scanned = f => recs().some(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY && (r.cover || []).some(([a, b]) => f >= a && f <= b));
-  const near = d => { const f = freqOf(d); return f && (own().some(o => o.d.id !== d.id && Math.abs(o.f - f) < 20) || (scanned(f) && score(f, nets(d.id), others(d.id)) < 40)); };
   const bdi = v => `<bdi dir="ltr">${esc(v)}</bdi>`;
 
+  // أوضاع الريتات. الواطي يبقى بكل الأوضاع حتى ما ينفصل المشترك الضعيف
+  const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const RATES = [['auto', 'تلقائي', 'كل الريتات، والسكتر يختار. أعلى سرعة', seq(0, 23)], ['stable', 'ثابت', 'بدون أعلى ريت (MCS 7 و15). للإشارة القوية ويا إرسال معاد عالي', seq(0, 23).filter(n => n % 8 !== 7)], ['far', 'للتداخل القوي', 'لحد MCS 4 و12. سرعة أقل بهواي، وثبات أكثر', seq(0, 23).filter(n => n % 8 <= 4)]];
+  const rateKey = l => RATES.find(r => r[3].filter(n => n < 16).join() === (l || []).filter(n => n < 16).join())?.[0] || '';
+  const rateName = l => RATES.find(r => r[0] === rateKey(l))?.[1] || 'مخصصة';
+  // الريتات الحالية: الأحدث بين آخر فحص وآخر تغيير
+  const mcsOf = d => { const c = rec(d.id, 'scan'), a = rec(d.id, 'rates'), x = []; if (c?.status === 'done' && c.mcs?.length) x.push([c.ts, c.mcs]); if (a?.status === 'kept') x.push([a.ts, a.mcs]); if (a?.status === 'reverted' && a.fromMcs) x.push([a.ts, a.fromMcs]); return x.sort((m, n) => n[0] - m[0])[0]?.[1] || null; };
+  // ننصح بالثابت بس إذا الإشارة قوية والإرسال المعاد عالي عند أكثر من مشترك
+  const rateHint = d => { const l = (st(d.id)?.list || []).filter(x => x.retry != null), hi = l.filter(x => x.retry >= 15 && x.signal >= -65); return { n: hi.length, all: l.length, names: hi.map(x => x.name || x.mac) }; };
+  const canTune = d => isMt(d) || isUb(d);
+  const covers = () => recs().filter(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY).flatMap(r => r.cover || []);
+  // خطة لكل السكترات سوا: نبدي بالأسوأ، وكل اقتراح ياخذ بالحساب الاقتراحات اللي قبله حتى ما تتقارب
+  function plan() {
+    const rows = own().map(x => { const v = scanned(x.f) ? score(x.f, nets(x.d.id), others(x.d.id), isUb(x.d)) : null; return { ...x, v, to: 0, tv: 0, note: 'خليه' }; });
+    const at = new Map(rows.map(r => [r.d.id, r.f]));
+    for (const r of [...rows].sort((a, b) => (a.v ?? 101) - (b.v ?? 101))) {
+      if (r.v == null || r.v >= 60 || !canTune(r.d)) continue;
+      const mine = [...at].filter(([id]) => id !== r.d.id).map(([, f]) => f), list = nets(r.d.id), now = score(r.f, list, mine, isUb(r.d));
+      const cov = isMt(r.d) ? rec(r.d.id, 'scan')?.cover || [] : covers(), b = best(list, mine, cov, r.f, isUb(r.d))[0];
+      if (r.v < 60) r.note = now >= 60 ? 'يتحسن بعد نقل غيره' : 'ماكو أنظف بفرق';
+      if (b && now < 60 && b[1] >= now + 15) { r.to = b[0]; r.tv = b[1]; at.set(r.d.id, b[0]); }
+    }
+    return rows.sort((a, b) => (b.to > 0) - (a.to > 0) || (a.v ?? 101) - (b.v ?? 101));
+  }
+  const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'هسه' : m < 60 ? `قبل ${m} دقيقة` : `قبل ${Math.round(m / 60)} ساعة`; };
+  let all = [];
   function panel() {
-    const mine = own(); if (!can() || !mine.length) return '';
-    const list = nets(), bad = mine.filter(x => near(x.d)), any = recs().some(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY);
-    return `<section class="card tn-map"><h3>${bad.length ? `<span class="bad">${bad.map(x => esc(x.d.name)).join('، ')}: تردد مزدحم</span>` : any ? 'ترددات سكتراتك' : 'ترددات سكتراتك، وبعدها ما انفحصت'}</h3>
-      <div class="tn-air" aria-hidden="true">${list.map(n => `<i style="left:${pos(n.f - n.w / 2)}%;width:${n.w / (HI - LO) * 100}%;height:${Math.max(5, Math.min(100, (n.sig + 95) * 2.2))}px"></i>`).join('')}
-      ${mine.map((x, i) => { const c = near(x.d) ? 'bad' : '', up = i % 2 ? 16 : 0; return `<i class="me ${c}" style="left:${pos(x.f - 10)}%;width:${20 / (HI - LO) * 100}%;height:92px"></i><b class="${c}" style="left:${Math.min(94, Math.max(6, pos(x.f)))}%;bottom:${96 + up}px">${esc(x.d.name)}</b>`; }).join('')}</div>
+    const rows = plan(); if (!can() || !rows.length) return '';
+    const list = nets(), done = recs().filter(r => r.act === 'scan' && r.status === 'done' && Date.now() - r.ts < DAY), last = Math.max(0, ...done.map(r => r.ts)), mt = (Store.data.devices || []).filter(d => d.type === 'sector' && isMt(d));
+    const busy = mt.filter(d => state(d.id, 'scan').busy).length, move = rows.filter(r => r.to), known = rows.filter(r => r.v != null), avg = known.length ? Math.round(known.reduce((n, r) => n + r.v, 0) / known.length) : null;
+    const bad = all.filter(id => state(id, 'scan').r?.status === 'fail').map(id => dev(id)?.name).filter(Boolean);
+    return `<section class="card tn-map"><h3>${!last ? 'ترتيب الترددات' : move.length ? `${move.length === 1 ? 'سكتر واحد يحتاج' : move.length === 2 ? 'سكترين يحتاجون' : move.length + ' سكترات تحتاج'} نقل` : 'ترددات سكتراتك مرتبة'}</h3>
+      <p class="sub" style="margin:2px 0 0">${last ? 'آخر فحص ' + ago(last) : 'افحص حتى تطلع نظافة كل تردد والخطة المقترحة'}</p>
+      <div class="tn-k"><div><b class="${LV(avg)[2]}">${avg ?? '—'}</b><small>معدل النظافة</small></div><div><b>${rows.length}</b><small>سكتراتك</small></div><div><b>${last ? list.length : '—'}</b><small>شبكات غيرك</small></div></div>
+      <div class="tn-air" aria-hidden="true">${[[5250, 5350], [5470, 5730]].map(([a, b]) => `<u style="left:${pos(a)}%;width:${(b - a) / (HI - LO) * 100}%"></u>`).join('')}${list.map(n => `<i style="left:${pos(n.f - n.w / 2)}%;width:${n.w / (HI - LO) * 100}%;height:${Math.max(6, Math.min(118, (n.sig + 95) * 2.7))}px"></i>`).join('')}
+      ${[...rows].sort((a, b) => a.f - b.f).map((x, i) => `<i class="me" style="left:${pos(x.f - 10)}%;width:${20 / (HI - LO) * 100}%;height:112px;background:${x.v == null ? 'var(--accent)' : LV(x.v)[0]}"></i><b style="left:${Math.min(93, Math.max(7, pos(x.f)))}%;bottom:${116 + (i % 3) * 17}px;color:${x.v == null ? 'var(--accent)' : LV(x.v)[0]}">${esc(String(x.d.name).replace(/سكتر\s*/, '').slice(0, 8) || x.d.name)}</b>`).join('')}</div>
       <div class="tn-ax" aria-hidden="true">${[5200, 5300, 5400, 5500, 5600, 5700, 5800].map(f => `<span style="left:${pos(f)}%">${f}</span>`).join('')}</div>
-      <p class="sub" style="margin:6px 0 0">الملون سكتراتك، والرمادي شبكات غيرك${any ? '' : '. اضغط «افحص التردد» على أي سكتر حتى تطلع'}.</p></section>`;
+      <div class="tn-lg"><span><i style="background:var(--ok)"></i>سكترك، نظيف</span><span><i style="background:var(--bad)"></i>سكترك، مزدحم</span><span><i style="background:color-mix(in srgb,var(--mute) 45%,transparent)"></i>شبكات غيرك</span><span><i style="background:color-mix(in srgb,var(--warn) 25%,transparent)"></i>نطاق DFS</span></div>
+      ${rows.map(r => `<button class="tn-p" data-act="tuneOpen" data-id="${esc(r.d.id)}" ${canTune(r.d) ? '' : 'disabled'}>${ring(r.v)}<span><b>${esc(r.d.name)}</b><small>${bdi(r.f + ' MHz')} · ${LV(r.v)[1]}</small></span><span>${r.to ? `انقله إلى <b class="ok">${bdi(r.to)}</b><small>تصير ${bdi(r.tv)}</small>` : `<span style="color:var(--mute)">${r.v == null ? 'ما انفحص' : r.note}</span>`}</span></button>`).join('')}
+      ${move.length > 1 ? '<p class="sub" style="margin:8px 0 0">انقلهم واحد واحد من فوق لجوّه. الخطة محسوبة سوا حتى ما تتقارب سكتراتك.</p>' : ''}
+      ${bad.length ? `<p class="bad" style="margin:8px 0 0">ما كمل فحص: ${bad.map(esc).join('، ')}. افتح السكتر وشوف السبب.</p>` : ''}
+      ${mt.length ? `<button class="primary wide" data-act="tuneAll" style="margin-top:12px" ${busy ? 'disabled' : ''}>${busy ? `⏳ ديفحص، باقي ${busy} من ${Math.max(busy, all.length)}` : last ? 'افحص الكل من جديد' : 'افحص كل السكترات'}</button><p class="sub" style="margin:6px 0 0;text-align:center">حوالي دقيقتين، وما يفصل المشتركين</p>` : ''}</section>`;
   }
   const BUSY = ['run', 'moving', 'measure'];
   function state(id, act) {
@@ -3009,39 +3065,51 @@ const Tune = (() => {
   }
   const box = d => {
     if (!can() || d.type !== 'sector' || !(isMt(d) || isUb(d))) return '';
-    const s = state(d.id, 'apply'), a = s.r, t = s.busy ? ['warn', 'ديتغيّر التردد…'] : a && Date.now() - a.ts < 3600000 ? { kept: ['ok', 'انتقل إلى ' + a.freq], reverted: ['warn', 'رجع إلى ' + a.from + ' لأن مشترك ما اتصل'], lost: ['bad', 'انقطعت المتابعة، شوف السكتر'], fail: ['bad', a.error] }[a.status] : null;
+    const s = state(d.id, 'apply'), a = s.r, t = s.busy ? ['warn', 'ديتغيّر التردد…'] : a && Date.now() - a.ts < 3600000 ? { kept: a.saved === false ? ['warn', 'انتقل إلى ' + a.freq + ' بس ما انحفظ بالجهاز'] : ['ok', 'انتقل إلى ' + a.freq], reverted: ['warn', 'رجع إلى ' + a.from + ' لأن مشترك ما اتصل'], lost: ['bad', 'انقطعت المتابعة، شوف السكتر'], fail: ['bad', a.error] }[a.status] : null;
     return `<button class="wide" data-act="tuneOpen" data-id="${esc(d.id)}" style="margin-top:10px">${icon('antenna')} ${s.busy ? 'متابعة تغيير التردد' : isUb(d) ? 'غيّر التردد' : 'افحص التردد'}</button>${t ? `<div class="${t[0]}" role="status" style="margin-top:6px;font-size:max(10px,calc(13px*var(--fs)))">${esc(t[1])}</div>` : ''}`;
   };
   const dev = id => Store.data.devices.find(x => x.id === id);
   const btns = x => `<div class="tn-b">${x}</div>`, bar = (p, c = 'var(--accent)') => `<span class="tn-bar"><i style="width:${Math.min(100, p)}%;background:${c}"></i></span>`;
   function applyView(d, r) {
-    const n = r.total || 0;
-    if (r.status === 'run' || r.wait) return '<p>⏳ يحضّر مؤقت الرجوع بالسكتر…</p>';
-    if (r.status === 'moving' && !n) return '<p>⏳ ديتغيّر التردد، والسكتر ما عليه مشتركين…</p>';
-    if (r.status === 'moving') return `<p>${bdi(r.back + ' / ' + n)} مشتركين رجعوا على ${bdi(r.freq)}</p><div style="display:flex">${bar(n ? r.back / n * 100 : 0)}</div><p class="sub">إذا ما رجعوا كلهم خلال ${r.mins || 3} دقايق، يرجع ${bdi(r.from)} وحده.</p>`;
-    if (r.status === 'measure') return `<p class="ok">✓ رجعوا كلهم على ${bdi(r.freq)}</p><p class="sub">ديقيس الجودة 3 دقايق حتى يقارن. تكدر تسد هاي النافذة.</p>`;
-    if (r.status === 'reverted') return `<p class="warn">رجّعنا ${bdi(r.from)}</p><p>ما اتصلوا على ${bdi(r.freq)}: <b>${(r.missing || []).map(esc).join('، ') || 'السكتر ما ثبت على التردد الجديد'}</b>. افحص الـ Scan List بأجهزتهم قبل ما تعيد.</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}`;
-    if (r.status === 'lost') return `<p class="bad">انقطعت المتابعة ويا السكتر</p><p>مؤقت السكتر يرجّعه إلى ${bdi(r.from)} خلال ${isUb(d) ? 8 : 6} دقايق من التغيير. تأكد منه بعدها.</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}`;
+    const n = r.total || 0, R = r.act === 'rates', TO = R ? `«${rateName(r.mcs)}»` : bdi(r.freq), FROM = R ? (r.fromMcs ? `«${rateName(r.fromMcs)}»` : 'الريتات القديمة') : bdi(r.from);
+    if (BUSY.includes(r.status)) {
+      const at = r.status === 'run' ? 0 : r.status === 'measure' ? 3 : 1, steps = [['مؤقت الأمان', `يرجّع ${FROM} وحده إذا صار أي خلل`], [R ? `الريتات ${TO}` : `النقل إلى ${TO}`, n ? `رجع ${r.back || 0} من ${n} مشتركين، والمهلة ${r.mins || 3} دقايق` : 'السكتر ما عليه مشتركين'], ['تثبيت التغيير', 'بعد ما يرجعون كلهم'], ['قياس الجودة', '3 دقايق، وتكدر تسد النافذة']];
+      return `<ol class="tn-st">${steps.map(([t, x], k) => `<li class="${k < at ? 'd' : k === at ? 'n' : ''}"><span>${t}<small>${x}</small></span></li>`).join('')}</ol>${at === 1 && n ? `<div style="display:flex">${bar(r.back / n * 100)}</div>` : ''}`;
+    }
+    if (r.status === 'reverted') return `<p class="warn">رجّعنا ${FROM}</p><p>ما اتصلوا على ${TO}: <b>${(r.missing || []).map(esc).join('، ') || 'السكتر ما ثبت على الجديد'}</b>. ${R ? 'خلي السكتر على وضعه القديم.' : 'افحص الـ Scan List بأجهزتهم قبل ما تعيد.'}</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}`;
+    if (r.status === 'lost') return `<p class="bad">انقطعت المتابعة ويا السكتر</p><p>مؤقت السكتر يرجّعه إلى ${FROM} خلال ${isUb(d) ? 8 : 6} دقايق من التغيير. تأكد منه بعدها.</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}`;
     if (r.status !== 'kept') return '';
     const q = (r.rows || []).some(x => x.b[2] != null) ? 2 : 1, worse = x => x.a && ((q === 1 && x.a[1] != null && x.b[1] != null && x.a[1] < x.b[1] - 8) || (x.a[2] ?? 0) > (x.b[2] ?? 0) + 5 || (x.a[0] != null && x.b[0] != null && x.a[0] <= x.b[0] - 6)), gone = (r.rows || []).filter(x => !x.a), bad = (r.rows || []).filter(worse);
-    return `<p class="ok">✓ صار على ${bdi(r.freq)}</p>${bad.length ? `<p class="bad">صاروا أضعف: ${bad.map(x => esc(x.name)).join('، ')}. افحص صحونهم.</p>` : ''}${gone.length ? `<p class="bad">فصلوا بعد التغيير: ${gone.map(x => esc(x.name)).join('، ')}</p>` : ''}
+    return `<p class="ok">✓ ${R ? 'الريتات صارت' : 'صار على'} ${TO}</p>${bad.length ? `<p class="bad">صاروا أضعف: ${bad.map(x => esc(x.name)).join('، ')}. افحص صحونهم.</p>` : ''}${gone.length ? `<p class="bad">فصلوا بعد التغيير: ${gone.map(x => esc(x.name)).join('، ')}</p>` : ''}
       ${r.saved === false ? '<p class="warn">اشتغل بس ما انحفظ بالجهاز، فإذا صار ريستارت يرجع القديم. احفظه من صفحة الجهاز.</p>' : ''}
       <p class="sub" ${(r.rows || []).length ? '' : 'hidden'}>${q === 2 ? 'الإرسال المعاد، الأقل أحسن' : 'الـ CCQ، الأعلى أحسن'}. «بعد» من 3 دقايق بس، فشوفه مرة ثانية وقت الذروة.</p>
       ${(r.rows || []).map(x => `<div class="tn-r"><b>${esc(x.name)}</b> <span class="sub">${bdi((x.b[0] ?? '؟') + ' → ' + (x.a?.[0] ?? '؟') + ' dBm')}</span>${[['قبل', x.b, 'var(--mute)'], ['بعد', x.a, worse(x) ? 'var(--bad)' : 'var(--ok)']].map(([t, v, c]) => `<div><small>${t}</small>${bar(v?.[q] ?? 0, c)}${bdi(v?.[q] == null ? '—' : v[q] + '%')}</div>`).join('')}</div>`).join('')}
-      ${btns(`<button class="primary" data-act="close">خليه</button><button data-act="tuneUndo">رجّعه إلى ${bdi(r.from)}</button>`)}<div class="tn-b"><button data-act="tuneBack">فحص جديد</button></div>`;
+      ${btns(`<button class="primary" data-act="close">خليه</button><button data-act="tuneUndo">رجّعه إلى ${FROM}</button>`)}<div class="tn-b"><button data-act="tuneBack">فحص جديد</button></div>`;
   }
   function scanView(d, r) {
-    const cur = +r.freq, list = nets(d.id), mine = others(d.id), known = scanned(cur), now = score(cur, list, mine), top = best(list, mine, r.cover || [], cur), good = top.filter(x => x[1] >= (known ? now + 15 : 80));
+    const cur = +r.freq, list = nets(d.id), mine = others(d.id), known = scanned(cur), now = score(cur, list, mine, !!r.ub), top = best(list, mine, r.cover || [], cur, !!r.ub), good = top.filter(x => x[1] >= (known ? now + 15 : 80));
     const n = st(d.id)?.ok ? st(d.id).list.length : null, age = Math.round((Date.now() - r.ts) / 60000), again = r.ub ? '' : `<button data-act="tuneScan">افحص من جديد</button>`, old = age > (r.ub ? 180 : 30);
-    const head = `<p>التردد الحالي ${bdi(cur)}${known ? `، ونظافته <b class="${now < 40 ? 'bad' : now < 70 ? 'warn' : 'ok'}">${bdi(now + '%')}</b>` : ''}. ${r.ub ? 'النتيجة من فحص سكتراتك المايكروتك' : `لكى ${(r.nets || []).length} شبكة`}${age > 1 ? ` قبل ${age} دقيقة` : ''}.</p>
-      ${known ? '' : `<p class="warn">الفحص ما يوصل ${bdi(cur)}، لأن الـ Scan List مال السكتر ما تشمله. افحص سكتر ثاني يمه حتى تنعرف نظافته.</p>`}`;
+    const v = known ? now : null, mn = own().filter(x => x.d.id !== d.id).map(x => ({ f: x.f, n: x.d.name })), ub = !!r.ub;
+    const head = `<div class="tn-h">${ring(v, 'l')}<div><small class="sub">التردد الحالي</small><b>${bdi(cur + ' MHz')}</b><span class="${LV(v)[2]}">${LV(v)[1]}</span></div></div>
+      ${known ? `<ul class="tn-w">${why(cur, list, mn, ub).map(x => `<li>${x}</li>`).join('')}</ul>` : `<p class="warn">الفحص ما يوصل ${bdi(cur)}، لأن الـ Scan List مال السكتر ما تشمله. افحص الكل حتى سكتر ثاني يغطيه.</p>`}
+      <p class="sub">${ub ? 'النتيجة من فحص سكتراتك المايكروتك' : `لكى ${(r.nets || []).length} شبكة`}، ${ago(r.ts)}.</p>`;
     if (freqOf(d) !== cur) return `<p>التردد تغيّر بعد آخر فحص، وهسه ${bdi(freqOf(d) || '؟')}.</p>${btns('<button class="primary" data-act="tuneScan">افحص من جديد</button>')}`;
-    if (!/^20mhz$/i.test(r.bw || '')) return head + `<p>عرض القناة ${bdi(r.bw)}. التغيير من هنا للـ 20MHz بس.</p>${btns(again)}`;
-    if (!good.length) return head + `<p><b class="ok">خليه على تردده.</b> ماكو تردد أنظف منه بفرق يستاهل تفصل المشتركين.</p>${btns(again)}`;
+    const rates = isMt(d) && mcsOf(d) ? `<div class="tn-w" style="margin-top:18px"><li style="display:flex;align-items:center;gap:12px"><span style="flex:1"><b>الريتات</b><small class="sub" style="display:block">${esc(rateName(mcsOf(d)))}${rateHint(d).n > 1 && rateKey(mcsOf(d)) === 'auto' ? ' · <span class="warn">ننصح بالثابت</span>' : ''}</small></span><button data-act="tuneRates">عدّل</button></li></div>` : '';
+    if (!/^20mhz$/i.test(r.bw || '')) return head + `<p>عرض القناة ${bdi(r.bw)}. التغيير من هنا للـ 20MHz بس.</p>${btns(again)}${rates}`;
+    if (!good.length) return head + `<p><b class="ok">خليه على تردده.</b> ماكو تردد أنظف منه بفرق يستاهل تفصل المشتركين.</p>${btns(again)}${rates}`;
     if (!good.some(x => x[0] === choice)) choice = good[0][0];
-    return head + `<p style="margin-bottom:0">أنظف الترددات:</p>${good.map(([f, s]) => `<button class="tn-c ${f === choice ? 'on' : ''}" aria-pressed="${f === choice}" data-act="tunePick" data-id="${f}"><b>${bdi(f)}</b>${bar(s)}${bdi(s + '%')}</button>`).join('')}
+    return head + `<h3 style="margin:14px 0 0">الترددات المقترحة</h3>${good.map(([f, s], k) => `<button class="tn-c ${f === choice ? 'on' : ''}" aria-pressed="${f === choice}" data-act="tunePick" data-id="${f}">${ring(s)}<span><b>${bdi(f + ' MHz')}</b>${k ? '' : '<span class="tn-t ok">الأفضل</span>'}${isDfs(f) ? '<span class="tn-t warn">DFS</span>' : ''}<small>${why(f, list, mn, ub)[0]}</small></span></button>`).join('')}
       ${old ? `<p class="warn">الفحص قديم. افحص ${r.ub ? 'سكتر مايكروتك قريب' : 'من جديد'} قبل التغيير.</p>` : `<p class="warn" style="margin-bottom:0">${n === 0 ? 'السكتر ما عليه مشتركين.' : `${n != null ? `راح ينفصلون ${n} مشترك` : 'راح ينفصلون المشتركين'} بحدود دقيقة${r.ub ? ' أو دقيقتين' : ''}.`}</p><p class="sub">إذا ما رجعوا كلهم خلال ${mins(d)} دقايق، يرجع التردد القديم وحده. تأكد إن التردد مسموح عندك.</p>`}
-      ${btns((old ? '' : `<button class="primary" data-act="tuneGo">انقله إلى ${bdi(choice)}</button>`) + again)}`;
+      ${btns((old ? '' : `<button class="primary" data-act="tuneGo">انقله إلى ${bdi(choice)}</button>`) + again)}${rates}`;
+  }
+  let pickR = '';
+  function ratesView(d) {
+    const cur = mcsOf(d), key = rateKey(cur), h = rateHint(d), n = st(d.id)?.ok ? st(d.id).list.length : null, rec1 = h.n > 1 ? 'stable' : 'auto';
+    if (!pickR) pickR = key && key !== rec1 ? rec1 : key || 'auto';
+    return `<p>الوضع الحالي: <b>${esc(rateName(cur))}</b></p>${h.all ? `<p class="sub">${h.n ? `الإرسال المعاد عالي رغم الإشارة القوية عند ${h.n} من ${h.all}: ${h.names.slice(0, 5).map(esc).join('، ')}` : `الإرسال المعاد طبيعي عند ${h.all} مشترك`}</p>` : ''}
+      ${RATES.map(([k, t, x]) => `<button class="tn-c ${k === pickR ? 'on' : ''}" style="grid-template-columns:1fr!important" aria-pressed="${k === pickR}" data-act="tuneRatePick" data-id="${k}"><span><b>${t}</b>${k === rec1 ? '<span class="tn-t ok">ننصح بيه</span>' : ''}${k === key ? '<span class="tn-t">الحالي</span>' : ''}<small>${x}</small></span></button>`).join('')}
+      ${pickR === key ? '' : `<p class="warn" style="margin-bottom:0">${n ? `راح ينفصلون ${n} مشترك بحدود دقيقة.` : 'راح ينفصلون المشتركين بحدود دقيقة.'}</p><p class="sub">إذا ما رجعوا كلهم خلال 3 دقايق ترجع الريتات القديمة وحدها. وبعدها تشوف مقارنة قبل وبعد.</p>`}
+      ${btns(`${pickR === key ? '' : '<button class="primary" data-act="tuneRateGo">طبّق</button>'}<button data-act="tuneBack">رجوع للتردد</button>`)}`;
   }
   // الـ Ubiquiti ما ينفحص منه حتى ما ينفصل أحد: ناخذ فحوصات المايكروتك
   function ubScan(d) {
@@ -3051,9 +3119,11 @@ const Tune = (() => {
   let mode = '';
   function draw() {
     const d = dev(openId); if (!d) return;
-    const a = state(openId, 'apply'), s = state(openId, 'scan'); let h;
-    if (a.busy) mode = 'apply';
-    if (mode === 'apply' && (a.busy || a.r)) h = a.wait ? '<p>⏳ انرسل الطلب، والسيرفر ياخذه خلال 30 ثانية…</p>' : a.r.status === 'fail' ? `<p class="bad">✗ ما تغيّر التردد: ${esc(a.r.error || '')}</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}` : applyView(d, a.r);
+    const rt = state(openId, 'rates'); if (rt.busy) mode = 'rates-run';
+    const a = /^rates/.test(mode) ? rt : state(openId, 'apply'), s = state(openId, 'scan'); let h;
+    if (state(openId, 'apply').busy) mode = 'apply';
+    if (mode === 'rates') h = ratesView(d);
+    else if ((mode === 'apply' || mode === 'rates-run') && (a.busy || a.r)) h = a.wait ? '<p>⏳ انرسل الطلب، والسيرفر ياخذه خلال 30 ثانية…</p>' : a.r.status === 'fail' ? `<p class="bad">✗ ما صار التغيير: ${esc(a.r.error || '')}</p>${btns('<button data-act="tuneBack">رجوع للفحص</button>')}` : applyView(d, a.r);
     else if (isUb(d)) { const u = ubScan(d); h = u ? scanView(d, u) : '<p>حتى نعرف الترددات النظيفة، افحص أول سكتر مايكروتك قريب (زر «افحص التردد»)، وارجع هنا.</p><p class="sub">الفحص من الـ Ubiquiti نفسه ممكن يفصل المشتركين، فما نستخدمه.</p>'; }
     else if (s.busy) h = '<p>⏳ يدور على الشبكات القريبة، حوالي دقيقة ونص…</p><p class="sub">Background Scan: ما يفصل المشتركين.</p>';
     else if (s.r?.status === 'done') h = scanView(d, s.r);
@@ -3062,34 +3132,53 @@ const Tune = (() => {
     if (!el) UI.modal('ترتيب ' + d.name, `<div id="tnBox" aria-live="polite">${h}</div>`); else if (el.dataset.k !== key) el.innerHTML = h;
     const n = document.getElementById('tnBox'); if (n) n.dataset.k = key;
     // النتيجة تنكتب بسجل العمليات مرة وحدة
-    const r = a.r; if (!a.busy && r?.req && sent.has(openId + '-apply') && !logged.has(r.req) && ['kept', 'reverted'].includes(r.status)) {
-      logged.add(r.req); Store.log('edit', r.status === 'kept' ? `تردد سكتر ${d.name}: من ${r.from} إلى ${r.freq}` : `تردد سكتر ${d.name}: رجع إلى ${r.from} تلقائياً`, {}); Store.save(); }
-    if (a.busy || s.busy) watch();
+    const r = a.r; if (!a.busy && r?.req && sent.has(openId + '-' + r.act) && !logged.has(r.req) && ['kept', 'reverted'].includes(r.status)) {
+      logged.add(r.req); Store.log('edit', r.act === 'rates' ? `ريتات سكتر ${d.name}: ${r.status === 'kept' ? rateName(r.mcs) : 'رجعت القديمة تلقائياً'}` : r.status === 'kept' ? `تردد سكتر ${d.name}: من ${r.from} إلى ${r.freq}` : `تردد سكتر ${d.name}: رجع إلى ${r.from} تلقائياً`, {}); Store.save(); }
+    if (a.busy || s.busy || rt.busy) watch();
   }
   function watch() {
     if (timer) return; Cloud.fast(true);
     const id = openId;
     timer = setInterval(() => {
       if (!document.getElementById('tnBox') || openId !== id) { clearInterval(timer); timer = null; return; }
-      draw(); if (!state(id, 'apply').busy && !state(id, 'scan').busy) { clearInterval(timer); timer = null; Cloud.fast(false); }
+      draw(); if (!state(id, 'apply').busy && !state(id, 'rates').busy && !state(id, 'scan').busy) { clearInterval(timer); timer = null; Cloud.fast(false); }
     }, 3000);
   }
   async function send(act, more = {}) {
     const d = dev(openId), id = openId + '-' + act; if (!can() || !d) return;
-    if (state(openId, 'scan').busy || state(openId, 'apply').busy) return UI.toast('أكو شغل على هذا السكتر');
-    const req = Store.uid(); sent.set(id, { req, ts: Date.now() }); mode = act; draw();
+    if (['scan', 'apply', 'rates'].some(k => state(openId, k).busy)) return UI.toast('أكو شغل على هذا السكتر');
+    const req = Store.uid(); sent.set(id, { req, ts: Date.now() }); mode = act === 'rates' ? 'rates-run' : act; draw();
     try { await Cloud.tune({ id, dev: openId, act, req, name: d.name, by: Store.user().name, ts: Date.now(), ...more }); }
     catch (e) { sent.delete(id); UI.toast(e.message); draw(); }
   }
+  // فحص كل المايكروتك سوا. كل سكتر يفحص من راديو مختلف
+  async function scanAll() {
+    if (!can()) return;
+    const ds = Store.data.devices.filter(d => d.type === 'sector' && isMt(d) && !state(d.id, 'scan').busy && !state(d.id, 'apply').busy); if (!ds.length) return UI.toast('ماكو سكتر جاهز للفحص');
+    all = ds.map(d => d.id); let err = '';
+    for (const d of ds) { const id = d.id + '-scan', req = Store.uid(); sent.set(id, { req, ts: Date.now() }); await Cloud.tune({ id, dev: d.id, act: 'scan', req, name: d.name, by: Store.user().name, ts: Date.now() }).catch(e => { sent.delete(id); err = e.message; }); }
+    if (err) UI.toast(err);
+    App.render(); Cloud.fast(true); clearInterval(allT); const t0 = Date.now(); let was = '';
+    allT = setInterval(() => {
+      const left = all.filter(id => state(id, 'scan').busy).length, open = !UI.$('#modal').hidden;
+      if (String(left) !== was && !open) { was = String(left); App.render(); }
+      if (!left || Date.now() - t0 > 6 * 60000) { clearInterval(allT); if (!open) { Cloud.fast(false); App.render(); } }
+    }, 3000);
+  }
+  let allT = null;
   Object.assign(actions, {
-    tuneOpen: id => { if (timer) { clearInterval(timer); timer = null; } openId = id; choice = 0; const a = state(id, 'apply'); mode = a.busy || (a.r && Date.now() - a.r.ts < 1800000 && a.r.ts > (rec(id, 'scan')?.ts || 0)) ? 'apply' : 'scan'; document.getElementById('tnBox')?.remove(); draw(); },
+    tuneAll: () => scanAll(),
+    tuneOpen: id => { if (timer) { clearInterval(timer); timer = null; } openId = id; choice = 0; pickR = ''; const a = state(id, 'apply'); mode = state(id, 'rates').busy ? 'rates-run' : a.busy || (a.r && Date.now() - a.r.ts < 1800000 && a.r.ts > (rec(id, 'scan')?.ts || 0)) ? 'apply' : 'scan'; document.getElementById('tnBox')?.remove(); draw(); },
     tuneScan: () => send('scan'),
     tunePick: f => { choice = +f; draw(); },
+    tuneRates: () => { pickR = ''; mode = 'rates'; draw(); },
+    tuneRatePick: k => { pickR = k; draw(); },
+    tuneRateGo: () => send('rates', { mcs: RATES.find(r => r[0] === pickR)[3] }),
     tuneBack: () => { mode = 'scan'; draw(); },
     tuneGo: () => { const d = dev(openId), u = d && isUb(d), r = u ? ubScan(d) : rec(openId, 'scan'); if (r && (u || r.status === 'done')) send('apply', { freq: choice, from: +r.freq, ...(u && { ub: true }) }); },
-    tuneUndo: () => { const r = rec(openId, 'apply'); if (r?.status === 'kept') send('apply', { freq: +r.from, from: +r.freq, ...(isUb(dev(openId)) && { ub: true }) }); }
+    tuneUndo: () => { if (/^rates/.test(mode)) { const x = rec(openId, 'rates'); if (x?.status === 'kept' && x.fromMcs) send('rates', { mcs: x.fromMcs }); return; } const r = rec(openId, 'apply'); if (r?.status === 'kept') send('apply', { freq: +r.from, from: +r.freq, ...(isUb(dev(openId)) && { ub: true }) }); }
   });
-  return { panel, box, score, best };
+  return { panel, box, score, best, plan };
 })();
 </script>
 <script>
