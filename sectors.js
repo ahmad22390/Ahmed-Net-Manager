@@ -559,4 +559,4 @@ async function main() {
   }
 }
 if (require.main === module) main();
-module.exports = { due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots, runScan, runApply, TUNE, coverOf, netsOf };
+module.exports = { due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots, secrets, readCollection, airosOpen, pickList, list, cfg, runScan, runApply, TUNE, coverOf, netsOf };
