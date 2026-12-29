@@ -111,7 +111,7 @@ function airosInfo(s, stats) {
   const ccq = num(w.ccq);
   return { model: String(h.devmodel || '').trim(), fw: h.fwversion || '', cpu: pct(num(h.cpuload)), mem: h.totalram ? pct((h.totalram - h.freeram) / h.totalram * 100) : null, temp: num(h.temperature) || null,
     ccq: ccq ? pct(ccq > 100 ? ccq / 10 : ccq) : null, quality: pct(num(p.quality)), capacity: pct(num(p.capacity)), use: p.use != null ? pct(num(p.use) / 10) : null,
-    freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: w.signal ? num(w.signal) : null, ssid: w.essid || '', mode: ({ 'ap-ptmp': 'AP PtMP', 'ap-ptp': 'AP PtP', 'sta-ptmp': 'Station', 'sta-ptp': 'Station PtP', ap: 'AP', sta: 'Station' })[w.mode] || w.mode || '', band: w.ieeemode || w.opmode || '',
+    freq: num(w.frequency), bw: num(w.chanbw ?? w.chwidth), power: num(w.txpower), noise: num(w.noisef), signal: w.signal ? num(w.signal) : null, ssid: w.essid || '', mac: w.apmac || '', mode: ({ 'ap-ptmp': 'AP PtMP', 'ap-ptp': 'AP PtP', 'sta-ptmp': 'Station', 'sta-ptp': 'Station PtP', ap: 'AP', sta: 'Station' })[w.mode] || w.mode || '', band: w.ieeemode || w.opmode || '',
     uptime: num(h.uptime), lan: eth ? (eth.status?.plugged ? num(eth.status.speed) : 0) : null, bytes: bytes(ifs) || bytes(stats) };
 }
 async function airosStations(ip, users, passes) {
@@ -435,6 +435,7 @@ const regOf = async a => (await must(a, ['/interface/wireless/registration-table
 const guards = async a => (await must(a, ['/system/scheduler/print'])).filter(x => x.name === GUARD);
 async function disarm(a) { for (const g of await guards(a)) await must(a, ['/system/scheduler/remove', '=.id=' + g['.id']]); if ((await guards(a)).length) throw new Error('المؤقت بعده موجود'); }
 async function runApply(q, set) {
+  if (q.ub) return runApplyUb(q, set);
   const freq = Number(q.freq), from = Number(q.from), open = await tuneOpen(q.dev);
   if (!okFreq(freq)) throw new Error('تردد مو مسموح');
   let a = await open();
@@ -478,6 +479,81 @@ async function runApply(q, set) {
     const after = new Map((await quietly(regOf) || []).map(x => [x.mac, x]));
     return { status: 'kept', ...info, rows: before.map(b => { const n = after.get(b.mac); return { name: b.name, b: [b.sig, b.ccq, b.retry], a: n ? [n.sig, n.ccq, n.retry] : null }; }).slice(0, 60) };
   } finally { try { a?.close(); } catch {} }
+}
+// ---------- تغيير تردد Ubiquiti (airOS 6) عن طريق SSH ----------
+// iwconfig يغيّر بالذاكرة بس، ومؤقت داخل الجهاز يرجّع القديم. ما ينحفظ بالجهاز إلا بعد ما يرجعون المشتركين
+const UB = { back: +process.env.T_UB_BACK || 240000, step: +process.env.T_UB_STEP || 8000, guard: +process.env.T_UB_GUARD || 480 };
+function sshRun(host, user, pass, cmd, ms = 30000) {
+  if (!/^[\w.-]+$/.test(user) || user[0] === '-') return Promise.reject(new Error('اسم المستخدم بيه رموز ما تنقبل'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azo-')), ask = path.join(dir, 'ask.sh');
+  fs.writeFileSync(ask, '#!/bin/sh\nprintf "%s\\n" "$AZO_PW"\n', { mode: 0o700 });
+  return new Promise((res, rej) => execFile(process.env.T_SSH || 'ssh', ['-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=8', '-o', 'NumberOfPasswordPrompts=1',
+    '-o', 'PubkeyAuthentication=no', '-o', 'HostKeyAlgorithms=+ssh-rsa', '-o', 'KexAlgorithms=+diffie-hellman-group1-sha1,diffie-hellman-group14-sha1', '-o', 'Ciphers=+aes128-cbc', '-l', user, host, cmd],
+  { timeout: ms, env: { ...process.env, SSH_ASKPASS: ask, SSH_ASKPASS_REQUIRE: 'force', DISPLAY: ':0', AZO_PW: pass } },
+  (e, out) => { fs.rmSync(dir, { recursive: true, force: true }); e && !/AZO:/.test(out || '') ? rej(new Error('ما كدر يدخل على الجهاز بـ SSH')) : res(out || ''); }));
+}
+const GHZ = f => (f / 1000).toFixed(3) + 'G';
+const UB_FR = `fr() { iwconfig ath0 2>/dev/null | sed -n 's/.*Frequency[:=]\\([0-9.]*\\).*/\\1/p'; }; `;
+const ubMove = (f, old, tok) => UB_FR + `R=/tmp/azo-rv
+[ -e /var/run/testmode ] || [ -e $R.tok ] && { echo AZO:busy; exit; }
+grep -q "^radio.1.freq=${old}$" /tmp/system.cfg || { echo AZO:cfg; exit; }
+echo ${tok} > $R.tok
+printf 'sleep ${UB.guard}\\n[ "$(cat /tmp/azo-rv.tok 2>/dev/null)" = ${tok} ] || exit 0\\niwconfig ath0 freq ${GHZ(old)}\\nrm -f /tmp/azo-rv.tok\\n' > $R.${tok}.sh
+( trap '' HUP; sh $R.${tok}.sh ) </dev/null >/dev/null 2>&1 &
+G=$!; sleep 1; kill -0 $G 2>/dev/null && [ -s $R.${tok}.sh ] || { rm -f $R.tok; echo AZO:guard; exit; }
+iwconfig ath0 freq ${GHZ(f)}; sleep 2; echo "AZO:freq $(fr)"`;
+const UB_NOW = UB_FR + 'echo "AZO:freq $(fr)"';
+const ubBack = old => UB_FR + `iwconfig ath0 freq ${GHZ(old)}; sleep 2; F=$(fr); echo "AZO:freq $F"`;
+const ubClear = 'rm -f /tmp/azo-rv.tok /tmp/azo-rv.*.sh; [ -e /tmp/azo-rv.tok ] && echo AZO:no || echo AZO:clear';
+// نفس اللي يسويه حفظ airOS: system.cfg و running.cfg متطابقين، وبعدها cfgmtd
+const ubSave = (f, old) => `cd /tmp; for x in system.cfg running.cfg; do sed 's/^radio\\.1\\.freq=${old}$/radio.1.freq=${f}/' $x > azo.$x && [ "$(grep -c "^radio.1.freq=${f}$" azo.$x)" = 1 ] && [ "$(wc -l < $x)" = "$(wc -l < azo.$x)" ] || { rm -f azo.*.cfg; echo AZO:nosave; exit; }; done
+cat azo.system.cfg > system.cfg; cat azo.running.cfg > running.cfg; rm -f azo.*.cfg; cfgmtd -w -f /tmp/running.cfg -p /etc/ >/dev/null 2>&1 && echo AZO:saved || echo AZO:nosave`;
+const ubMhz = out => { const m = out.match(/AZO:freq ([\d.]+)/); return m ? Math.round(+m[1] * 1000) : null; };
+async function runApplyUb(q, set) {
+  const freq = Number(q.freq), old = Number(q.from), sec = await secrets(), t = await target({ kind: 'device', id: q.dev }, sec), c = sec.devCreds || {}, host = String(t.ip).trim().split(':')[0];
+  if (t.brand === 'mikrotik') throw new Error('هذا السكتر مايكروتك');
+  if (!okFreq(freq) || !Number.isInteger(old) || old < 5150 || old > 5900) throw new Error('تردد مو مسموح');
+  const u = await airosOpen(host, pickList(list(t.user), list(c.nanoUser), list(cfg.nanoUser), 'ubnt'), pickList(list(t.pass), list(c.nanoPass), list(cfg.nanoPass)));
+  const read = () => airosStations(host, [u.user], [u.pass]), sh = (cmd, ms) => sshRun(host, u.user, u.pass, cmd, ms);
+  const tries = async (f, n = 3) => { for (let i = 1; ; i++) try { return await f(); } catch (e) { if (i >= n) { log('ترتيب:', e.message); return null; } await sleep(UB.step); } };
+  const first = await read(), info = first.info || {};
+  if (!/(?:^|v)6\.\d/.test(info.fw || '')) throw new Error(`إصدار الجهاز ${info.fw || 'غير معروف'}، والتغيير انجرب على airOS 6 بس`);
+  if (!/^AP/.test(info.mode || '')) throw new Error('الجهاز مو Access Point');
+  if (info.freq !== old) throw new Error(`التردد هسه ${info.freq}، تغيّر من بعد الفحص. افتحه من جديد`);
+  if (old === freq) throw new Error('السكتر أصلاً على هذا التردد');
+  if (info.bw !== 20) throw new Error('عرض القناة مو 20MHz، غيّره من صفحة الجهاز');
+  const before = first.list.filter(x => x.mac && (x.uptime || 0) >= TUNE.stable);
+  if (!before.length && first.list.length) throw new Error('ماكو مشتركين متصلين من 5 دقايق حتى نتأكد من رجوعهم');
+  if (ubMhz(await sh(UB_NOW).catch(() => '')) !== old) throw new Error('ما كدرنا نقرا التردد عن طريق SSH. تأكد إن SSH مفعّل بالجهاز (Services)');
+  const st = { total: before.length, back: 0, mins: 4 }, tok = 't' + Date.now(), dead = Date.now() + (UB.guard - 60) * 1000;
+  await set('moving', st);
+  const t0 = Date.now(), out = await sh(ubMove(freq, old, tok)).catch(() => ''), why = (out.match(/AZO:(busy|cfg|guard)/) || [])[1];
+  if (why) throw new Error({ busy: 'أكو تغيير قبله بعده ما خلص، انتظر 8 دقايق', cfg: 'إعدادات الجهاز ما تطابق التردد الحالي، غيّره من صفحة الجهاز', guard: 'مؤقت الرجوع ما اشتغل، فما غيّرنا التردد' }[why]);
+  let miss = before, all = false;
+  if (ubMhz(out) !== null && ubMhz(out) !== freq) miss = before; // الجهاز ما قبل التردد: نرجّعه
+  else while (Date.now() - t0 < UB.back) {
+    await sleep(UB.step);
+    const r = await read().catch(() => null); if (!r?.info || (r.info.freq !== freq && ubMhz(await sh(UB_NOW).catch(() => '')) !== freq)) { all = false; continue; }
+    const here = new Set(r.list.map(x => x.mac)); miss = before.filter(x => !here.has(x.mac));
+    if (before.length - miss.length !== st.back) { st.back = before.length - miss.length; set('moving', st); }
+    if (miss.length) { all = false; continue; }
+    if (all) break; all = true;
+  }
+  if (miss.length || !all) {
+    const done = await tries(async () => { if (ubMhz(await sh(ubBack(old))) !== old) throw new Error('ما رجع التردد'); return true; });
+    if (done) await tries(() => sh(ubClear));
+    return { status: done ? 'reverted' : 'lost', missing: miss.map(x => x.name || x.mac).slice(0, 20), ...st };
+  }
+  // نلغي المؤقت أول، وبعدها نحفظ. إذا ما كدرنا نلغيه، المؤقت يرجّع القديم والجهاز ما محفوظ بيه شي
+  const off = Date.now() < dead && await tries(async () => { if (!/AZO:clear/.test(await sh(ubClear))) throw new Error('المؤقت بعده موجود'); return true; });
+  if (!off) return { status: 'lost', missing: [], ...st };
+  const saved = /AZO:saved/.test(await sh(ubSave(freq, old)).catch(() => ''));
+  const row = x => [x.signal, x.ccq == null ? null : pct(x.ccq), null];
+  if (!before.length) return { status: 'kept', ...st, saved, rows: [] };
+  await set('measure', { ...st, saved });
+  await sleep(TUNE.measure);
+  const after = new Map(((await tries(read))?.list || []).map(x => [x.mac, x]));
+  return { status: 'kept', ...st, saved, rows: before.map(b => ({ name: b.name || b.mac, b: row(b), a: after.has(b.mac) ? row(after.get(b.mac)) : null })).slice(0, 60) };
 }
 async function takeTune(doc, q) {
   const item = { id: q.id, dev: q.dev, act: q.act, req: q.req, name: q.name, by: q.by, freq: q.freq ?? null, from: q.from ?? null, ts: Date.now(), status: 'run' };
@@ -559,4 +635,4 @@ async function main() {
   }
 }
 if (require.main === module) main();
-module.exports = { due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots, okFreq, secrets, readCollection, airosOpen, pickList, list, cfg, runScan, runApply, TUNE, coverOf, netsOf };
+module.exports = { due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots, okFreq, secrets, readCollection, airosOpen, pickList, list, cfg, runScan, runApply, ubMove, ubBack, ubClear, ubSave, TUNE, coverOf, netsOf };
