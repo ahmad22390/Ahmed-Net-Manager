@@ -118,6 +118,14 @@ async function tenantOnce(tp) {
     }
   }
 
+  // النسخة الاحتياطية: إذا فشلت أو صار لها أكثر من يوم ما تجددت ← إشعار لصاحب الشغل (مرة باليوم)
+  try {
+    const b = JSON.parse(fs.readFileSync(process.env.B_STATUS || '/root/backups/status.json', 'utf8'));
+    const late = now - Date.parse(b.at) > 26 * 3600000, day = new Date(now + TZ).toISOString().slice(0, 10), k = 'bak|' + day;
+    if (b.tenant === tp && (!b.ok || late) && !state.summary[k]) {
+      if (await send(tp, c, { title: '⚠️ النسخة الاحتياطية', body: b.ok ? 'صار أكثر من يوم ما انأخذت نسخة احتياطية' : 'فشلت: ' + (b.err || ''), key: k })) state.summary[k] = 1;
+    }
+  } catch {}
   // ملخص الصبح: مرة باليوم بعد الساعة 9 بغداد (وهو نفسه «نبض» يخلي التليفون يعرف السيرفر شغال)
   const local = new Date(now + TZ), today = local.toISOString().slice(0, 10);
   if (local.getUTCHours() >= 9 && state.summary[tp] !== today) {

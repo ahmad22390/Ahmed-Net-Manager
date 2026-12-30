@@ -1,9 +1,10 @@
 #!/bin/bash
-# نسخة احتياطية يومية الساعة 4 الصبح (بغداد)
+# نسخة احتياطية يومية مشفرة الساعة 4 الصبح (بغداد) + سكربت الاستعادة
 set -e
 mkdir -p /root/backups /root/backup
 curl -fsSL "https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/${REF:-main}/backup/backup.js" -o /root/backup/backup.js
-node --check /root/backup/backup.js
+curl -fsSL "https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/${REF:-main}/backup/restore.js" -o /root/backup/restore.js
+node --check /root/backup/backup.js && node --check /root/backup/restore.js
 N=$(command -v node)
 cat > /etc/systemd/system/azo-backup.service <<EOF
 [Unit]
