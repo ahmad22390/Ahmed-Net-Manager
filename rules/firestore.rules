@@ -25,10 +25,15 @@ service cloud.firestore {
       allow delete: if owner(t);
     }
     match /invites/{email} {
+      // دعوة موظف: إيميل بصيغة صحيحة، وصاحب الشغل مأكد إيميله، وبس حقلين
+      function invOk() {
+        let d = request.resource.data;
+        return confirmed() && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$') && email == email.lower()
+          && d.keys().hasOnly(['tenant', 'by']) && d.tenant == request.auth.uid && d.by is string && d.by.size() <= 120;
+      }
       allow get: if signed() && (email == mail() || resource.data.tenant == request.auth.uid);
-      allow create: if signed() && request.resource.data.tenant == request.auth.uid;
-      allow update: if signed() && resource.data.tenant == request.auth.uid
-                    && request.resource.data.tenant == request.auth.uid;
+      allow create: if signed() && invOk();
+      allow update: if signed() && resource.data.tenant == request.auth.uid && invOk();
       allow delete: if signed() && (resource == null || resource.data.tenant == request.auth.uid);
     }
     match /accounts/{t} {
@@ -51,9 +56,14 @@ service cloud.firestore {
     }
     // صفحة المشترك: أي واحد عنده الرابط (مفتاح سري طويل) يقراها، وبس صاحب الشغل وموظفينه يكتبوها
     match /cards/{k} {
+      // الكتابة بس لوكيل اشتراكه شغال (أو التجربة)، وعدد الحقول محدود
+      function cardOk(te) {
+        let d = request.resource.data;
+        return d.tenant is string && d.keys().size() <= 40 && (admin() || active(te));
+      }
       allow get: if k.size() >= 20;
-      allow create: if k.size() >= 20 && (owner(request.resource.data.tenant) || member(request.resource.data.tenant));
-      allow update: if (owner(resource.data.tenant) || member(resource.data.tenant)) && request.resource.data.tenant == resource.data.tenant;
+      allow create: if k.size() >= 20 && (owner(request.resource.data.tenant) || member(request.resource.data.tenant)) && cardOk(request.resource.data.tenant);
+      allow update: if (owner(resource.data.tenant) || member(resource.data.tenant)) && request.resource.data.tenant == resource.data.tenant && cardOk(resource.data.tenant);
       allow delete: if owner(resource.data.tenant) || member(resource.data.tenant);
     }
     match /config/{id} {

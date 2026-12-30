@@ -39,6 +39,11 @@ async function main() {
   const tag = '.bak-' + Date.now();
   for (const j of jobs) if (fs.existsSync(j.file)) fs.copyFileSync(j.file, j.file + tag);
   for (const j of jobs) fs.writeFileSync(j.file, j.code);
+  // تنظيف: نخلي آخر 3 نسخ قديمة بس لكل ملف
+  for (const j of jobs) try {
+    const dir = path.dirname(j.file), base = path.basename(j.file) + '.bak-';
+    fs.readdirSync(dir).filter(f => f.startsWith(base)).sort((x, y) => +y.slice(base.length) - +x.slice(base.length)).slice(3).forEach(f => fs.unlinkSync(path.join(dir, f)));
+  } catch {}
   const count = j => +(run('systemctl', ['show', '-p', 'NRestarts', '--value', j.unit]) || 0);
   for (const j of jobs.filter(x => !x.helper)) { run('systemctl', ['restart', j.unit]); j.n = count(j); }
   console.log('⏳ ننتظر شوية حتى نتأكد…'); await sleep(WAIT);

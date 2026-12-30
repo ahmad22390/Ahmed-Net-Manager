@@ -40,6 +40,10 @@ await t('admin cannot read A secrets', no(getDoc(doc(boss, 'tenants/agA/secrets/
 await t('anon denied', no(getDoc(doc(anon, 'accounts/agA'))));
 await t('A adds staff', yes(setDoc(doc(a, 'tenants/agA/access/members'), { emails: ['staff@x.iq'] })));
 await t('A invites staff', yes(setDoc(doc(a, 'invites/staff@x.iq'), { tenant: 'agA', by: 'a@x.iq' })));
+await t('bad invite email denied', no(setDoc(doc(a, 'invites/not-an-email'), { tenant: 'agA', by: 'a@x.iq' })));
+await t('uppercase invite id denied', no(setDoc(doc(a, 'invites/Bob@x.iq'), { tenant: 'agA', by: 'a@x.iq' })));
+await t('invite extra field denied', no(setDoc(doc(a, 'invites/c@x.iq'), { tenant: 'agA', by: 'a@x.iq', admin: true })));
+await t('unconfirmed owner cannot invite', no(setDoc(doc(un('agA', 'a@x.iq'), 'invites/d@x.iq'), { tenant: 'agA', by: 'a@x.iq' })));
 await t('staff reads invite', yes(getDoc(doc(staff, 'invites/staff@x.iq'))));
 await t('staff reads and writes', yes(getDocs(query(collection(staff, 'tenants/agA/docs'), where('collection', '==', 'subs'))).then(() => w(staff, 'agA'))));
 await t('unconfirmed staff denied', no(getDocs(collection(un('st2', 'staff@x.iq'), 'tenants/agA/docs'))));
@@ -67,6 +71,7 @@ await t('A cannot delete license', no(deleteDoc(doc(a, 'licenses/agA'))));
 await t('admin contact + agent reads it', yes(setDoc(doc(boss, 'config/main'), { phone: '07700000000' }).then(() => getDoc(doc(a, 'config/main')))));
 // صفحة المشترك
 const K = 'k'.repeat(24), card = te => ({ tenant: te, name: 'n', user: 'u', plan: 'p', expiry: 1, debt: 0, price: 0, brand: '', phone: '', at: 1 });
+await raw(d => setDoc(doc(d, 'licenses/agA'), { until: D(30), stopped: false, admin: false }));
 await t('owner creates card', yes(setDoc(doc(a, 'cards/' + K), card('agA'))));
 await t('anyone reads card by key', yes(getDoc(doc(anon, 'cards/' + K))));
 await t('short key denied', no(setDoc(doc(a, 'cards/short'), card('agA'))));
@@ -74,6 +79,12 @@ await t('other agent cannot overwrite card', no(setDoc(doc(b, 'cards/' + K), car
 await t('anon cannot write card', no(setDoc(doc(anon, 'cards/' + K), card('agA'))));
 await t('nobody lists cards', no(getDocs(collection(anon, 'cards'))));
 await t('card for other tenant denied', no(setDoc(doc(a, 'cards/' + 'j'.repeat(24)), card('agB'))));
+await t('card with too many fields denied', no(setDoc(doc(a, 'cards/' + 'm'.repeat(24)), { ...card('agA'), ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['f' + i, 1])) })));
+await t('usage update on card', yes(updateDoc(doc(a, 'cards/' + K), { dl: 5, ul: 2, uat: 1 })));
+await raw(d => setDoc(doc(d, 'licenses/agA'), { until: D(-1), stopped: true, admin: false }));
+await t('expired agent cannot write card', no(updateDoc(doc(a, 'cards/' + K), { name: 'x' })));
+await t('expired agent cannot create card', no(setDoc(doc(a, 'cards/' + 'p'.repeat(24)), card('agA'))));
+await t('portal still readable', yes(getDoc(doc(anon, 'cards/' + K))));
 await t('owner deletes card', yes(deleteDoc(doc(a, 'cards/' + K))));
 await t('owner deletes own account', yes(deleteDoc(doc(a, 'accounts/agA'))));
 console.log(n, 'passed'); await env.cleanup(); process.exit();

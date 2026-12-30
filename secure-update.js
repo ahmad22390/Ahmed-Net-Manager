@@ -2,7 +2,9 @@
 // تحديث السيرفر: يخلي قارئ النانو وقارئ السكترات ياخذون الباسوردات من مستند الأسرار. إذا أي فحص فشل ما يتغير شي
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const NANO = process.env.T_NANO || '/root/nano-agent/nano-agent.js', SECT = process.env.T_SECT || '/root/sas-sync/sectors.js';
-const CFG = process.env.AGENT_CFG || '/root/nano-agent/config.json', RAW = 'https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/main/sectors.js';
+const CFG = process.env.AGENT_CFG || '/root/nano-agent/config.json', SHA = process.argv[2] || '';
+if (!/^[0-9a-f]{40}$/.test(SHA)) { console.log('✗ لازم تكتب رقم النسخة الكامل (40 حرف) بعد الأمر. ما تغيّر شي.'); process.exit(1); }
+const RAW = 'https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/' + SHA + '/sectors.js';
 const stop = m => { console.log('✗ ' + m + '\nما تغيّر شي. دزلي صورة هذا.'); process.exit(1); };
 const check = (file, code) => { const tmp = file + '.new.js'; fs.writeFileSync(tmp, code); try { execFileSync(process.execPath, ['--check', tmp], { stdio: 'pipe' }); } catch { stop('فحص الكود فشل: ' + path.basename(file)); } finally { fs.unlinkSync(tmp); } };
 const HELPER = `

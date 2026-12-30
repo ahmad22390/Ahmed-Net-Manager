@@ -1410,7 +1410,7 @@ const UI = (() => {
       // أكثر من رقم: يختار واحد
       const box = document.createElement('div');
       box.className = 'card'; box.style.cssText = 'margin-top:8px';
-      box.innerHTML = '<div class="sub">اختار الرقم:</div>' + tels.map(t => `<button type="button" class="wide" data-t="${t}" dir="ltr">${t}</button>`).join('');
+      box.innerHTML = '<div class="sub">اختار الرقم:</div>' + tels.map(t => `<button type="button" class="wide" data-t="${esc(t)}" dir="ltr">${esc(t)}</button>`).join('');
       box.onclick = e => { const b = e.target.closest('[data-t]'); if (b) { set(b.dataset.t); box.remove(); } };
       document.getElementById(inputId)?.closest('label')?.after(box);
     } catch (e) { if (e?.name !== 'AbortError' && e?.name !== 'InvalidStateError') toast('ما كدر يفتح جهات الاتصال'); }
