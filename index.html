@@ -553,6 +553,20 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .cr-m i{font-style:normal;opacity:.6;font-size:.85em}.cr-m b{font-weight:700}
 .cr-m.ok b{color:var(--ok)}.cr-m.warn b{color:var(--warn)}.cr-m.bad b{color:var(--bad)}.cr-m.dn b{color:#3b82f6}.cr-m.up b{color:#d97706}.cr-m.nz b{color:var(--mute)}
 :root[data-look="glass"] body .cl.cr{background:color-mix(in srgb,var(--fg) 5%,transparent)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+/* أصغر وأرتب: كروت الأجهزة والمشتركين تاخذ مكان أقل */
+.dv{padding:10px;margin-bottom:10px;border-radius:20px}
+.dv-top{margin:-10px -10px 0;padding:10px 12px;border-radius:19px 19px 14px 14px}
+.dv-img{width:40px;height:40px;border-radius:12px}.dv-img .i{width:22px;height:22px}
+.dv-name{line-height:1.3}.dv-name b{font-size:max(10px,calc(15px*var(--fs)))}.dv-name small{font-size:max(10px,calc(11px*var(--fs)))}
+.dv-btns{gap:5px}.dv-btns>*{width:32px;height:32px;border-radius:10px!important}.dv-btns .i{width:16px;height:16px}
+.dv-tog{margin:8px 0 0;padding-top:8px;font-size:max(10px,calc(13px*var(--fs)))}
+.dv .wide,.dv .rb button,.dv [data-act^="reboot"]{padding:8px 12px!important;min-height:0!important;font-size:max(10px,calc(13px*var(--fs)))!important;margin-top:6px!important;border-radius:14px!important}
+.dv .wide .i,.dv [data-act^="reboot"] .i{width:16px;height:16px}
+.sc{padding:9px 10px;gap:10px;margin-bottom:8px;border-radius:18px}
+.sc-ring{width:48px;height:48px}.sc-ring b{font-size:max(10px,calc(14px*var(--fs)))!important}.sc-ring small{font-size:max(9px,calc(9px*var(--fs)))!important}
+.sc-top b{font-size:max(10px,calc(14px*var(--fs)))}.sc-sub{font-size:max(9px,calc(11px*var(--fs)))}
+.sc-chips .chip{padding:2px 8px;font-size:max(9px,calc(11px*var(--fs)))}
+.sc{flex-wrap:wrap}.sc-info{padding-top:6px;margin-top:-2px;flex-direction:row;flex-wrap:wrap;gap:4px 12px;font-size:max(9px,calc(11.5px*var(--fs)))}.sc-l{display:contents}.sc-l .i{width:14px;height:14px}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
