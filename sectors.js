@@ -235,7 +235,7 @@ async function mikrotikStations(ip, users, passes) {
 // ---------- الريبوت ----------
 // التطبيق يحط الطلب بمجموعة rebootq، وهنا ينسحب وينفذ مرة وحدة بس، وتنكتب النتيجة بمجموعة reboots
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const REBOOT_POLL = 30000, REBOOT_MAX_AGE = 120000;
+const REBOOT_POLL = 60000, REBOOT_MAX_AGE = 120000;
 const T = { down: +process.env.T_DOWN || 60000, back: +process.env.T_BACK || 300000, step: +process.env.T_STEP || 3000 };
 const unreachable = e => /timeout|EHOSTUNREACH|ECONNREFUSED|ENETUNREACH|ECONNRESET|EPROTO|socket hang up|SSL/i.test(e.message);
 const pickList = (...a) => [...new Set(a.flat())];

@@ -2141,7 +2141,8 @@ const Cloud = (() => {
   function fast(on) {
     clearInterval(fastTimer); fastTimer = null;
     if (!on) window.PhoneReader?.unwatch();
-    if (on && active && !window.PhoneReader?.ready()) fastTimer = setInterval(() => { if (!document.hidden) sync(); }, 4000);
+    // البث المباشر من السيرفر: كل 8 ثواني، ويطفى وحده بعد 5 دقائق (كل مزامنة = قراءة من حصة Firebase)
+    if (on && active && !window.PhoneReader?.ready()) { const t0 = Date.now(); fastTimer = setInterval(() => { if (Date.now() - t0 > 5 * 60000) return fast(false); if (!document.hidden) sync(); }, 8000); }
     if (!on) liveId = '';
   }
   // حذف الحساب نهائياً (شرط گوگل بلي): يمسح بيانات صاحب الحساب كلها، وبعدين حسابه من Firebase، ويطلع

@@ -142,7 +142,13 @@ async function once() {
     tenants = res.filter(x => x.document).map(x => 'tenants/' + x.document.name.split('/').pop());
     tenantsAt = Date.now();
   }
-  for (const tp of tenants) await tenantOnce(tp).catch(e => log('✗', tp, e.message));
+  // وكيل ما عنده تليفون مسجل للإشعارات: نفحصه كل نص ساعة بس، مو كل 4 دقائق (كل فحص = قراءة)
+  for (const tp of tenants) {
+    const c = cache.get(tp);
+    if (c && ![...c.cols.push.values()].some(p => p.token) && Date.now() - (c.at || 0) < 30 * 60000) continue;
+    await tenantOnce(tp).catch(e => log('✗', tp, e.message));
+    if (cache.get(tp)) cache.get(tp).at = Date.now();
+  }
   // تنظيف: تنبيهات أقدم من 10 أيام
   const old = Date.now() - 10 * DAY; for (const k of Object.keys(state.sent)) if (state.sent[k] < old) delete state.sent[k];
   save();

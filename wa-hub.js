@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
 const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
-const VERSION = 'hub-1.4';
+const VERSION = 'hub-1.5';
 // نفس متغيرات قوالب التطبيق ({الاسم} {الدين} ...)، للتذكير التلقائي
 const DAY = 864e5;
 function fill(text, s, settings = {}) {
@@ -278,7 +278,7 @@ class Agent {
           if (r.collection === 'state' && r.id === 'main' && !r.deleted) appSent = r.data.sent || {};
           if (r.collection === 'alerts') { if (!r.deleted && r.data.status === 'pending' && fresh(r.data)) pend.set(r.id, r.data); else pend.delete(r.id); }
         }
-        if (this.botOnly) { if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); } await sleep(90000); continue; }
+        if (this.botOnly) { if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); } await sleep(120000); continue; }
         if (settings.waLogout && settings.waLogout > (logoutDone || startedAt)) {
           logoutDone = settings.waLogout; this.log('فصل الحساب من التطبيق');
           if (this.ready) { try { await this.wa.logout(); } catch {} } else { this.waStop(true); if (this.waPhone) this.waStart(); }
@@ -305,7 +305,7 @@ class Agent {
         }
         if (this.status.queue !== pend.size) { this.status.queue = pend.size; this.push(); }
       } catch (e) { this.log('الإرسال:', e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); await sleep(5 * 60000); } }
-      await sleep(90000);
+      await sleep(120000);
     }
   }
   // ---------- التذكير التلقائي من السيرفر: قبل الانتهاء وعند الانتهاء، حتى لو محد فاتح التطبيق ----------
@@ -383,7 +383,7 @@ async function main() {
   await repairBotMeta().catch(e => log('تصليح بوت تيليجرام:', e.message));
   for (;;) {
     try { await refreshList(); } catch (e) { log('خطأ:', e.message); }
-    await sleep(2 * 60000);
+    await sleep(10 * 60000); // كل وكيل = قراءتين كل دورة، فكل 10 دقائق بدل دقيقتين (حصة Firebase)
   }
 }
 if (require.main === module) main();
