@@ -80,7 +80,7 @@
 .lg-google svg{width:24px;height:24px}
 .note.offline{background:color-mix(in srgb,#e9a23b 14%,var(--card));border-color:color-mix(in srgb,#e9a23b 40%,transparent);color:var(--fg)}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-:root{--fs:.92;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
+:root{--fs:.86;--bg:#f7f9f9;--card:#fff;--soft:#eef2f2;--fg:#15211f;--mute:#62716e;--line:#dde5e3;--accent:#2f6b5f;--accent2:#468a7b;--on:#fff;--ok:#1f7a48;--warn:#a36400;--bad:#b53a2f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0d1514;--card:#151f1e;--soft:#1c2927;--fg:#e8f0ee;--mute:#98aaa6;--line:#2a3a37;--accent:#3f8b7b;--accent2:#2c675b;--on:#fff;--ok:#5ac98a;--warn:#e3b256;--bad:#ff857a;color-scheme:dark}
 *{box-sizing:border-box}
@@ -4997,7 +4997,7 @@ const App = (() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p[1]);
   }
   // حجم الكتابة، لهذا الموبايل بس
-  const SIZES = { xs: ['صغير', .85], s: ['وسط', .92], m: ['كبير', 1] };
+  const SIZES = { xs: ['صغير', .78], s: ['وسط', .86], m: ['كبير', .95] };
   const sizeKey = () => { try { const k = localStorage.getItem('isp-size'); return Object.hasOwn(SIZES, k) ? k : 's'; } catch { return 's'; } };
   const applySize = () => document.documentElement.style.setProperty('--fs', SIZES[sizeKey()][1]);
   UI.actions.setSize = k => { try { localStorage.setItem('isp-size', k); } catch {} applySize(); render(); };
