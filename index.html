@@ -867,7 +867,9 @@ const Store = (() => {
   // ينشئ تنبيهات الوقت مرة واحدة لكل تاريخ انتهاء
   function scan(now = Date.now()) {
     if (typeof Cloud !== 'undefined' && Cloud.waiting()) return;
-    for (const s of data.subs) {
+    // السيرفر (wa-hub) شغال ويسوي التذكيرات وحده حتى لو التطبيق مسدود: ما نكررها من التليفون
+    const hub = data.meta?.agent;
+    for (const s of hub?.scan && now - (+hub.ts || 0) < 25 * 60000 ? [] : data.subs) {
       if (!s.expiry) continue;
       const left = s.expiry - now;
       const type = left <= 5 * 60000 ? 'expired' : left <= Logic.DAY ? 'before24'
@@ -1730,7 +1732,7 @@ const Cloud = (() => {
     const m = new Map();
     // بعد النقل: باسوردات الأجهزة والتوكن ما تنكتب ويا البيانات العادية (الموظف يقراها)، بس بمستند الأسرار
     for (const c of ARR) for (const it of d[c] || []) m.set(c + '/' + it.id, JSON.stringify(c === 'devices' && d.secAt ? { ...it, user: undefined, pass: undefined } : it));
-    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9, waBot: !!d.waBot, cardBrand: d.cardBrand || '', cardPhone: d.cardPhone || '', portal: d.portal || {} }));
+    m.set('settings/main', JSON.stringify({ toggles: d.toggles, prices: d.prices || {}, autoSend: !!d.autoSend, templates: d.templates || {}, autoTpl: { soon: Store.tpl('before24'), expired: Store.tpl('expired') }, channels: d.channels || { wa: true, tg: true }, waLogout: d.waLogout || 0, ...(d.secAt ? { secAt: d.secAt } : { tgToken: d.tgToken || '', tgRelay: d.tgRelay || '', devCreds: d.devCreds || {} }), waPhone: d.waPhone || '', waPerHour: d.waPerHour ?? 20, quietFrom: d.quietFrom ?? 22, quietTo: d.quietTo ?? 9, waBot: !!d.waBot, cardBrand: d.cardBrand || '', cardPhone: d.cardPhone || '', portal: d.portal || {} }));
     m.set('state/main', JSON.stringify({ sent: d.sent || {}, lanBad: d.lanBad || {} }));
     return m;
   };

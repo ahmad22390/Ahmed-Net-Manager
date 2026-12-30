@@ -8,7 +8,18 @@ const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
 const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
-const VERSION = 'hub-1.3';
+const VERSION = 'hub-1.4';
+// نفس متغيرات قوالب التطبيق ({الاسم} {الدين} ...)، للتذكير التلقائي
+const DAY = 864e5;
+function fill(text, s, settings = {}) {
+  const left = (+s.expiry || 0) - Date.now(), d = Math.floor(left / DAY), h = Math.floor((left % DAY) / 36e5);
+  const v = { 'الاسم': s.name || '', 'اليوزر': s.username || '', 'الهاتف': s.phone || '', 'الدين': iqd(Math.abs(s.debt || 0)), 'المبلغ_الكلي': iqd(Math.abs(s.debt || 0)),
+    'تاريخ_الانتهاء': s.expiry ? new Date(+s.expiry).toLocaleDateString('en-GB') : '-', 'تاريخ_الانتهاء_الجديد': s.expiry ? new Date(+s.expiry).toLocaleDateString('en-GB') : '-',
+    'نوع_الاشتراك': s.plan || '-', 'سعر_الاشتراك': iqd(s.price || settings.prices?.[s.plan] || 0),
+    'المتبقي': left <= 0 ? 'منتهي' : d > 0 ? `${d} يوم` : `${Math.max(1, h)} ساعة`, 'رابط_الاشتراك': s.card ? 'https://ahmad22390.github.io/Ahmed-Net-Manager/my.html#' + s.card : '' };
+  const words = t => (s.debt || 0) < 0 ? t.replace(/الديون|الدين/g, 'الايداع') : t;
+  return String(text).split(/(\{[^{}]+\})/).map(p => { const m = p.match(/^\{([^{}]+)\}$/); return m && m[1] in v ? v[m[1]] : words(p); }).join('');
+}
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
 const AUTH_DIR = path.join(__dirname, 'auth');
 const MAX = +process.env.WA_HUB_MAX || 8; // حد الجلسات حتى ما تخلص ذاكرة السيرفر
@@ -146,13 +157,13 @@ class Agent {
       return { collection: f.collection?.stringValue, id: f.id?.stringValue, data, deleted: !!f.deleted?.booleanValue, at: f.updated_at?.timestampValue }; });
   }
   async sub(id) {
-    if (!this.subs.size || Date.now() - this.subsAt > 30 * 60000 || (id && !this.subs.has(id))) {
+    if (!this.subs.size || Date.now() - this.subsAt > 6 * H || (id && !this.subs.has(id))) {
       this.subs.clear(); for (const s of await this.readCollection('subs')) this.subs.set(s.id, s); this.subsAt = Date.now();
     }
     return this.subs.get(id);
   }
   // حالة الواتساب تطلع بصفحة «التنبيهات التلقائية» عند الوكيل
-  async push() { try { await this.writeDoc('meta', this.botOnly ? 'wabot' : 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue }); } catch {} }
+  async push() { try { await this.writeDoc('meta', this.botOnly ? 'wabot' : 'agent', { ts: Date.now(), version: VERSION, tg: this.status.tg, wa: this.status.wa, net: null, queue: this.status.queue, scan: !!this.autoOn }); } catch {} }
   set(k, v) { this.status[k] = v; clearTimeout(this.st); this.st = setTimeout(() => this.push(), 500); }
 
   // ---------- واتساب ----------
@@ -248,8 +259,9 @@ class Agent {
       catch (e) { this.log(e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); } await sleep(60000); }
     }
     this.applyPhone(settings);
-    let beat = 0, logoutDone = 0;
+    let beat = 0, logoutDone = 0, scanAt = 0, appSent = {};
     const pend = new Map(), sent = [];
+    try { appSent = (await this.getDoc('state__main'))?.sent || {}; } catch {}
     const fresh = a => (a.sendNow && a.sendNow > Date.now() - 48 * H) || (settings.autoSend && a.subId && a.ts >= Math.min(startedAt - 15 * 60000, Date.now() - 24 * H));
     try { for (const a of await this.readCollection('alerts')) if (a.status === 'pending' && fresh(a)) pend.set(a.id, a); } catch {}
     const quiet = () => {
@@ -262,6 +274,8 @@ class Agent {
         if (rows.length) since = rows[rows.length - 1].at;
         for (const r of rows) {
           if (r.collection === 'settings' && r.id === 'main') { settings = r.data; this.applyPhone(settings); }
+          if (r.collection === 'subs') { if (r.deleted) this.subs.delete(r.id); else if (r.data?.id) this.subs.set(r.data.id, r.data); }
+          if (r.collection === 'state' && r.id === 'main' && !r.deleted) appSent = r.data.sent || {};
           if (r.collection === 'alerts') { if (!r.deleted && r.data.status === 'pending' && fresh(r.data)) pend.set(r.id, r.data); else pend.delete(r.id); }
         }
         if (this.botOnly) { if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); } await sleep(90000); continue; }
@@ -269,6 +283,7 @@ class Agent {
           logoutDone = settings.waLogout; this.log('فصل الحساب من التطبيق');
           if (this.ready) { try { await this.wa.logout(); } catch {} } else { this.waStop(true); if (this.waPhone) this.waStart(); }
         }
+        if (Date.now() - scanAt > 10 * 60000) { scanAt = Date.now(); await this.autoScan(settings, pend, appSent).catch(e => this.log('التذكير التلقائي:', e.message)); }
         if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); }
         const perHour = Math.max(1, +settings.waPerHour || 20);
         while (sent.length && sent[0] < Date.now() - H) sent.shift();
@@ -292,6 +307,35 @@ class Agent {
       } catch (e) { this.log('الإرسال:', e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); await sleep(5 * 60000); } }
       await sleep(90000);
     }
+  }
+  // ---------- التذكير التلقائي من السيرفر: قبل الانتهاء وعند الانتهاء، حتى لو محد فاتح التطبيق ----------
+  // نفس قوالب التطبيق ونفس مفاتيح «انبعث» مالته، فما يتكرر شي. التطبيق يوقف تذكيراته من يشوف السيرفر شغال
+  async autoScan(settings, pend, appSent) {
+    const on = !!settings.autoSend && settings.channels?.wa !== false;
+    if (on !== !!this.autoOn) { this.autoOn = on; this.push(); }
+    if (!on) return;
+    await this.sub(null);
+    const file = this.dir + '-auto.json'; let done = {};
+    try { done = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    const now = Date.now(), T = settings.toggles || {}, tpl = settings.autoTpl || {};
+    let made = 0;
+    for (const s of this.subs.values()) {
+      const exp = +s.expiry || 0; if (!exp) continue;
+      const left = exp - now;
+      const type = left <= 5 * 60000 ? (left > -6 * H ? 'expired' : null) : left <= DAY ? 'before24' : left <= 2 * DAY ? 'before48' : left <= 3 * DAY ? 'before72' : null;
+      if (!type || !T[type]) continue;
+      const k = `${s.id}|${type}|${exp}`;
+      if (appSent[k] || done[k]) continue;
+      const text = tpl[type === 'expired' ? 'expired' : 'soon'];
+      if (!text) continue; // التطبيق ما حدّث الإعدادات بعد
+      done[k] = now;
+      if (!s.phone) continue;
+      const id = 'auto-' + type + '-' + s.id + '-' + exp, a = { id, ts: now, type, subId: s.id, name: s.name || '', phone: s.phone, text: fill(text, s, settings), status: 'pending', error: '', auto: 1 };
+      await this.writeDoc('alerts', id, a); pend.set(id, a); made++;
+    }
+    for (const x of Object.keys(done)) if (done[x] < now - 10 * DAY) delete done[x];
+    try { fs.writeFileSync(file, JSON.stringify(done)); } catch {}
+    if (made) this.log('⏰ تذكير تلقائي:', made);
   }
   stop() { this.stopped = true; this.waStop(false); }
 }
