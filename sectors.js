@@ -642,4 +642,4 @@ async function main() {
   }
 }
 if (require.main === module) main();
-module.exports = { due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots, okFreq, secrets, readCollection, airosOpen, pickList, list, cfg, runScan, runApply, ubMove, ubBack, ubClear, ubSave, TUNE, coverOf, netsOf };
+module.exports = { mikrotikOpen, target, retryOf, due, saved, airosStations, mikrotikStations, airosInfo, track, cycle, runReboot, pollReboots, okFreq, secrets, readCollection, airosOpen, pickList, list, cfg, runScan, runApply, ubMove, ubBack, ubClear, ubSave, TUNE, coverOf, netsOf };
