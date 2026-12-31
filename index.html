@@ -586,6 +586,14 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .dr-c.g{background:color-mix(in srgb,#3fbf7f 16%,transparent);color:#2f9e68}.dr-c.y{background:color-mix(in srgb,#e3a33e 18%,transparent);color:#c7851f}.dr-c.r{background:color-mix(in srgb,#e0525f 16%,transparent);color:#d24654}.dr-c.b{background:color-mix(in srgb,#4a8ee0 15%,transparent);color:#3b7fd1}.dr-c.t{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
 :root[data-look="glass"] .dr-c.g{color:#7ff0b8}:root[data-look="glass"] .dr-c.y{color:#ffd27a}:root[data-look="glass"] .dr-c.r{color:#ff9c9c}:root[data-look="glass"] .dr-c.b{color:#9cc6ff}
 .dlist>.dv{margin:0;border-radius:0}
+/* مشتركين السكتر: قائمة وحدة، كل مشترك بسطرين (الحرف الأول، الاسم واليوزر، والإشارة يسار) */
+.clg:has(.cq){display:block!important;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.cl.cq{display:block;padding:9px 11px;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;margin:0!important}
+.cl.cq+.cl.cq{border-top:1px solid var(--line)!important}
+.cq-1{display:flex;align-items:center;gap:9px}.cq-av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.cq-n{flex:1;min-width:0}.cq-n b{display:block;font-size:max(10px,calc(13.5px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cq-n small{color:var(--mute);font-size:max(9px,calc(11px*var(--fs)))}
+.cq-s{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.cq-v{display:flex;align-items:center;gap:6px}.cq-v b{font-size:max(10px,calc(13px*var(--fs)))}.cq-s small{font-size:max(9px,calc(10.5px*var(--fs)))}
+.cq-2{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;padding-inline-start:45px}.cq-2:empty{display:none}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -3417,16 +3425,13 @@ const Devices = (() => {
     return `<div class="clg">${st.list.map(x => {
       const s = who(x), name = s ? s.name : x.name || x.mac;
       const model = x.model || (s && Store.nano(s)?.model) || '';
-      return `<div class="cl cr ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, model, DevPic.name(model)].join(' ').toLowerCase())}">
-        <div class="cr-h">${DevPic.img(model, 44)}<span class="cr-n"><b>${esc(name)}</b><small dir="ltr">${esc(x.ip || x.mac || '')}</small></span>
-        ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cr-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}" aria-label="السرعة هسه">📈</button>` : ''}</div><div class="cr-ms">
-        ${tile('📶', x.signal != null ? x.signal + (x.rsig != null && x.rsig < 0 ? '/' + x.rsig : '') + ' dBm' : null, 'الإشارة', sigClass(x.signal))}
-        ${tile('CCQ', x.ccq != null ? x.ccq + '%' : null, 'CCQ', MODE.hi(x.ccq, 80, 60))}
-        ${tile('⁘', x.noise != null ? x.noise : null, 'الضوضاء', 'nz')}
-        ${tile('↓', x.tx != null ? x.tx + 'M' : null, 'تنزيل', 'dn')}
-        ${tile('↑', x.rx != null ? x.rx + 'M' : null, 'رفع', 'up')}
-        ${x.lan != null ? tile('🔌', x.lan ? x.lan + ' Mb' : '✗', 'LAN', MODE.hi(x.lan, 100, 11)) : ''}
-        ${tile('⏱', x.uptime ? dur(x.uptime) : null, 'متصل من', '', 'auto')}</div></div>`;
+      const chip = (k, t) => t == null ? '' : `<span class="dr-c ${k}"><bdi>${esc(t)}</bdi></span>`, C = { ok: 'g', warn: 'y', bad: 'r' };
+      return `<div class="cl cq ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, s?.username, model, DevPic.name(model)].join(' ').toLowerCase())}">
+        <div class="cq-1"><span class="cq-av">${esc(String(name || '?').trim().charAt(0) || '?')}</span>
+          <span class="cq-n"><b>${esc(name)}</b><small dir="ltr">${esc(s?.username || x.ip || x.mac || '')}</small></span>
+          <span class="cq-s"><span class="cq-v"><b class="${sigClass(x.signal)}" dir="ltr">${x.signal ?? '--'}</b>${bars(x.signal)}</span><small class="${x.ccq == null ? 'ok' : x.ccq >= 80 ? 'ok' : x.ccq >= 60 ? 'warn' : 'bad'}">${x.ccq != null ? 'CCQ ' + x.ccq + '٪' : 'متصل'}</small></span>
+          ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cr-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}" aria-label="السرعة هسه">📈</button>` : ''}</div>
+        <div class="cq-2">${chip('b', x.tx != null ? '↓ ' + x.tx + 'M' : null)}${chip('', x.rx != null ? '↑ ' + x.rx + 'M' : null)}${x.lan != null ? chip(x.lan >= 100 ? '' : 'r', x.lan ? 'LAN ' + x.lan + 'M' : 'الكيبل مفصول') : ''}${x.rsig != null && x.rsig < 0 ? chip(C[sigClass(x.rsig)] || '', 'البعيد ' + x.rsig) : ''}${chip('', x.uptime ? '⏱ ' + (x.uptime >= 86400 ? Math.floor(x.uptime / 86400) + ' يوم' : x.uptime >= 3600 ? Math.floor(x.uptime / 3600) + ' ساعة' : Math.max(1, Math.floor(x.uptime / 60)) + ' د') : null)}</div></div>`;
     }).join('')}</div>`;
   }
   // سرعة مشترك على السكتر: رسم يتحدث كل 3 ثواني ما دام مفتوح
