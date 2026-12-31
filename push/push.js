@@ -81,6 +81,8 @@ async function tenantOnce(tp) {
   let expiredToday = 0, soon = 0, debt = 0;
   const fresh = [];
   for (const s of c.cols.subs.values()) {
+    // الشركة سحبت مشترك من صفحة الوكيل (اختفى من ساس)
+    if (s.gone && now - s.gone < DAY) { const k = `${tp}|${s.id}|gone|${s.gone}`; if (!state.sent[k]) { state.sent[k] = now; fresh.push({ title: '🚨 مشترك اختفى من صفحتك', body: (s.name || s.username || '') + (s.panel ? ' · ' + s.panel : '') + ' — ممكن الشركة سحبته', key: k, group: 'gone' }); } }
     const exp = +s.expiry || 0; if (!exp) continue;
     const left = exp - now, who = s.name || s.username || '';
     if (left <= 0 && exp >= dayStart) expiredToday++;

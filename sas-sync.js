@@ -139,7 +139,7 @@ async function syncOnce() {
   if (!got.length) return;
   const apply = base => {
     const before = new Map(base.map(s => [s.id, JSON.stringify(s)])), info = []; let subs = base, added = 0;
-    for (const { p, rows } of got) { const r = Logic.merge(subs, rows, { useDebt: !!p.useDebt, newId }); subs = r.list; added += r.added.length; info.push([p.name, rows.length, r.added.length, r.updated]); }
+    for (const { p, rows } of got) { const r = Logic.merge(subs, rows, { useDebt: !!p.useDebt, newId, panel: p.name }); subs = r.list; added += r.added.length; info.push([p.name, rows.length, r.added.length, r.updated]); }
     return { subs, added, info, changed: subs.filter(s => before.get(s.id) !== JSON.stringify(s)) };
   };
   const full = async () => { const base = await readCollection('subs'); cacheAt = Date.now(); return apply(base); };
