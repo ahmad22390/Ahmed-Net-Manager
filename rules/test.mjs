@@ -1,6 +1,6 @@
 // يفحص القواعد على محاكي Firestore: عزل الوكلاء، التجربة، الاشتراك، ومنع التلاعب
 import { initializeTestEnvironment as init, assertFails as no, assertSucceeds as yes } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, getDocs, query, where, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
 import fs from 'fs';
 const env = await init({ projectId: 'demo-azonet', firestore: { rules: fs.readFileSync('firestore.rules', 'utf8') } });
 const as = (u, e) => env.authenticatedContext(u, { email: e, email_verified: true }).firestore();
@@ -87,6 +87,11 @@ await raw(d => setDoc(doc(d, 'licenses/agA'), { until: D(-1), stopped: true, adm
 await t('expired agent cannot write card', no(updateDoc(doc(a, 'cards/' + K), { name: 'x' })));
 await t('expired agent cannot create card', no(setDoc(doc(a, 'cards/' + 'p'.repeat(24)), card('agA'))));
 await t('portal still readable', yes(getDoc(doc(anon, 'cards/' + K))));
+await raw(d => setDoc(doc(d, 'licenses/agA'), { until: D(30), stopped: false, admin: false }));
+await t('portal request with real card', yes(addDoc(collection(anon, 'requests'), { k: K, tenant: 'agA', kind: 'slow', text: 'النت بطيء', at: serverTimestamp() })));
+await t('portal request wrong tenant denied', no(addDoc(collection(anon, 'requests'), { k: K, tenant: 'agB', kind: 'slow', text: 'x', at: serverTimestamp() })));
+await t('portal request fake card denied', no(addDoc(collection(anon, 'requests'), { k: 'z'.repeat(24), tenant: 'agA', kind: 'slow', text: 'x', at: serverTimestamp() })));
+await t('portal request read denied', no(getDocs(collection(anon, 'requests'))));
 await t('owner deletes card', yes(deleteDoc(doc(a, 'cards/' + K))));
 await t('owner deletes own account', yes(deleteDoc(doc(a, 'accounts/agA'))));
 console.log(n, 'passed'); await env.cleanup(); process.exit();

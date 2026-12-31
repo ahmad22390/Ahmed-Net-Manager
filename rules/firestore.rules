@@ -56,6 +56,17 @@ service cloud.firestore {
       allow list, write: if admin();
     }
     // صفحة المشترك: أي واحد عنده الرابط (مفتاح سري طويل) يقراها، وبس صاحب الشغل وموظفينه يكتبوها
+    // طلب صيانة من بوابة المشترك (بدون دخول): لازم مفتاح كارت حقيقي لنفس الوكيل، والسيرفر ينقله للوكيل ويمسحه
+    match /requests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['k', 'tenant', 'kind', 'text', 'speed', 'at'])
+        && request.resource.data.k is string && request.resource.data.k.size() >= 20 && request.resource.data.k.size() <= 64
+        && exists(/databases/$(database)/documents/cards/$(request.resource.data.k))
+        && get(/databases/$(database)/documents/cards/$(request.resource.data.k)).data.tenant == request.resource.data.tenant
+        && request.resource.data.kind in ['slow', 'down', 'device', 'other']
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300
+        && (!('speed' in request.resource.data) || (request.resource.data.speed is string && request.resource.data.speed.size() <= 80))
+        && request.resource.data.at == request.time;
+    }
     match /cards/{k} {
       // الكتابة بس لوكيل اشتراكه شغال (أو التجربة)، وعدد الحقول محدود
       function cardOk(te) {

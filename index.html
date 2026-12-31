@@ -1509,7 +1509,7 @@ const UI = (() => {
 <script>
 // الربط مع Firebase (Auth + Firestore عبر REST): مجموعة docs واحدة، كل مستند = عنصر (مشترك، عملية، تنبيه، مصروف ...)
 const Cloud = (() => {
-  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots', 'tunes', 'push'];
+  const ARR = ['subs', 'log', 'alerts', 'panels', 'team', 'devices', 'expenses', 'nano', 'stations', 'reboots', 'tunes', 'push', 'reqs'];
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const embedded = () => !!window.ISP_EMBEDDED;
@@ -1961,7 +1961,7 @@ const Cloud = (() => {
     }
     // إعدادات البوابة (اسم الشغل، الدفع، الباقات، الإعلان): ملف واحد لكل وكيل، صفحة المشترك تقراه
     { const P = d.portal || {}, plans = Object.entries(d.prices || {}).filter(([k, v]) => k && v > 0).slice(0, 12);
-      const pc = { tenant: t, brand: d.cardBrand || '', phone: d.cardPhone || '', zain: P.zain || '', zainQr: P.zainQr || '', mc: P.mc || '', mcQr: P.mcQr || '', note: P.note || '', ad: P.ad || '', services: P.services || '', links: JSON.stringify(String(P.links || defLinks || '').split('\n').map(l => l.split('|').map(x => x.trim()).slice(0, 3)).filter(([n, u, ic]) => n && /^https?:\/\//i.test(u || '') && (!ic || /^https:\/\//i.test(ic))).slice(0, 20).map(([n, u, ic]) => [n, u, (P.icons || {})[n] || (P.links ? null : defIcons[n]) || ic || ''])), plans: JSON.stringify(plans), show: JSON.stringify(P.show || {}) };
+      const pc = { tenant: t, brand: d.cardBrand || '', phone: d.cardPhone || '', zain: P.zain || '', zainQr: P.zainQr || '', mc: P.mc || '', mcQr: P.mcQr || '', note: P.note || '', ad: P.ad || '', offers: JSON.stringify(String(P.offers || '').split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0]).slice(0, 6)), services: P.services || '', links: JSON.stringify(String(P.links || defLinks || '').split('\n').map(l => l.split('|').map(x => x.trim()).slice(0, 3)).filter(([n, u, ic]) => n && /^https?:\/\//i.test(u || '') && (!ic || /^https:\/\//i.test(ic))).slice(0, 20).map(([n, u, ic]) => [n, u, (P.icons || {})[n] || (P.links ? null : defIcons[n]) || ic || ''])), plans: JSON.stringify(plans), show: JSON.stringify(P.show || {}) };
       const k = 'portal-' + t, h = H(JSON.stringify(pc)); next[k] = h;
       if (cardHash[k] !== h) writes.push({ update: { name: ref('cards/' + k), fields: Object.fromEntries(Object.entries(pc).map(([x, v]) => [x, { stringValue: String(v) }])) } }); }
     for (const k of Object.keys(cardHash)) if (!next[k]) writes.push({ delete: ref('cards/' + k) }); // المشترك انمسح: صفحته تنمسح وياه
@@ -2570,6 +2570,15 @@ const Subscribers = (() => {
     put(`<div class="pf-use"><span><i>⬇️</i>محمّل<b dir="ltr">${fmtB(u.v.dl)}</b></span><span><i>⬆️</i>رافع<b dir="ltr">${fmtB(u.v.ul)}</b></span></div>`);
   }
   UI.actions.usageLogin = id => { const cfg = More.sasCfg(Store.sub(id)); needPass(cfg, () => profile(id)); };
+  // طلبات الصيانة الي دزها المشترك من بوابته
+  const REQK = { slow: '🐢 النت بطيء', down: '⛔ النت مقطوع', device: '📡 مشكلة بالجهاز', other: '💬 طلب' };
+  const reqsOf = s => (Store.data.reqs || []).filter(r => !r.done && s.card && r.card === s.card);
+  function reqBox(s) {
+    const list = reqsOf(s); if (!list.length) return '';
+    return list.map(r => `<div class="note warn" style="margin-bottom:10px"><b>🛠️ طلب صيانة: ${REQK[r.kind] || ''}</b> <small class="sub">${new Date(r.ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</small>
+      ${r.text ? `<div>${esc(r.text)}</div>` : ''}${r.speed ? `<div class="sub" dir="auto">⚡ ${esc(r.speed)}</div>` : ''}
+      <button data-act="reqDone" data-id="${esc(r.id)}" style="margin-top:8px">✓ انحلت</button></div>`).join('');
+  }
   function profile(id) {
     // يجيب آخر حالة (متصل و IP الجلسة) أول ما ينفتح المشترك، مرة كل 30 ثانية على الأكثر
     if (Date.now() - (window.__profSync || 0) > 30000) { window.__profSync = Date.now(); Cloud.sync?.().then(n => { if (!n) return; App.render(); if (!UI.$('#modal').hidden && UI.$('#modal .pf-card') && window.__profId === id) profile(id); }).catch(() => {}); }
@@ -2618,7 +2627,7 @@ const Subscribers = (() => {
         ${Cloud.isActive() ? `<button class="wide" style="margin-top:10px" data-act="cardLink" data-id="${id}">🔗 رابط المشترك: يشوف اشتراكه من تليفونه</button>` : ''}
       </div>
 
-      ${nanoBox(s)}<div id="routerbox">${routerBox(s)}</div>
+      ${reqBox(s)}${nanoBox(s)}<div id="routerbox">${routerBox(s)}</div>
       ${money ? `<div class="pf-bottom"><button class="pf-main" data-act="${sas ? 'sasActivate' : 'renew'}" data-id="${id}">${icon('refresh')} تجديد الاشتراك</button></div>` : ''}`,
       `<button class="square" data-act="close" aria-label="رجوع">${icon('back')}</button><b class="grow" style="text-align:center">تفاصيل المشترك</b>
        <button class="square" data-act="note" data-id="${id}" aria-label="ملاحظة">${icon('note')}</button>
@@ -3987,7 +3996,8 @@ const More = (() => {
           <label>أفلام وتطبيقات (كل سطر: الاسم | الرابط | رابط الأيقونة إذا تريد)${Cloud.isAdmin() ? '<div class="sub">اللي تكتبه هنا يطلع ببوابة كل الوكلاء اللي ما حاطين روابطهم</div>' : !P.links && Cloud.defLinks() ? '<div class="sub">فارغة؟ تطلع لمشتركينك روابط أزو نت الثابتة</div>' : ''}<textarea name="links" rows="4" dir="auto" placeholder="سينمانا | https://cinemana.earthlink.iq&#10;سينما بوكس | https://...">${esc(P.links || '')}</textarea></label>
           ${(() => { const names = String(P.links || (Cloud.isAdmin() ? '' : Cloud.defLinks()) || '').split('\n').map(l => l.split('|')[0].trim()).filter(Boolean).slice(0, 20);
             return names.length ? `<div class="sub" style="margin:-4px 0 8px">أيقونات التطبيقات (صورة مقصوصة من التطبيق):</div><div class="pt-icons">${names.map(n => { const src = (P.icons || {})[n] || (Cloud.defIcons() || {})[n];
-              return `<label class="pt-ic">${src ? `<img src="${src}" alt="">` : `<i>${esc([...n][0])}</i>`}<span>${esc(n)}</span><input type="file" accept="image/*" hidden data-icon="${esc(n)}"></label>`; }).join('')}</div>` : ''; })()}${UI.field('ad', 'إعلان أو عرض (اختياري)', P.ad || '')}</div>
+              return `<label class="pt-ic">${src ? `<img src="${src}" alt="">` : `<i>${esc([...n][0])}</i>`}<span>${esc(n)}</span><input type="file" accept="image/*" hidden data-icon="${esc(n)}"></label>`; }).join('')}</div>` : ''; })()}${UI.field('ad', 'إعلان أو عرض (اختياري)', P.ad || '')}
+              <label>🎁 العروض (كل عرض بسطر: العنوان | التفاصيل)<textarea name="offers" rows="3" placeholder="جدد شهرين | وخذ أسبوع مجاني">${esc(P.offers || '')}</textarea></label></div>
         <h2>الدفع</h2><div class="card">
           ${UI.field('zain', 'رقم زين كاش', P.zain || '', 'tel', 'inputmode="tel" placeholder="07XXXXXXXXX"')}${qr('zainQr')}
           ${UI.field('mc', 'رقم الماستر / كي كارد', P.mc || '', 'text', 'inputmode="numeric"')}${qr('mcQr')}
@@ -4001,7 +4011,7 @@ const More = (() => {
         after: () => {
           UI.$('#ptf').onsubmit = e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
             d.cardBrand = v.cardBrand.trim(); d.cardPhone = v.cardPhone.trim();
-            d.portal = { ...P, zain: v.zain.trim(), mc: v.mc.trim(), note: v.note.trim(), ad: v.ad.trim(), services: v.services.trim(), links: (v.links || '').trim() };
+            d.portal = { ...P, zain: v.zain.trim(), mc: v.mc.trim(), note: v.note.trim(), ad: v.ad.trim(), offers: (v.offers || '').trim(), services: v.services.trim(), links: (v.links || '').trim() };
             Store.save(); UI.toast('✓ انحفظت البوابة');
             if (Cloud.isAdmin()) Cloud.saveDefLinks(d.portal.links).then(() => UI.toast('✓ انحفظت البوابة، والأفلام تطلع ببوابة كل الوكلاء')).catch(e => UI.toast(e.message)); };
           document.querySelectorAll('[data-icon]').forEach(inp => inp.onchange = async () => {
@@ -4741,6 +4751,7 @@ const Home = (() => {
     const d = Store.data, now = Date.now(), out = [], sub = id => d.subs.find(x => x.id === id);
     for (const [id, w] of Object.entries(d.weakSig || {})) { const s = sub(id); if (s) out.push({ ts: w.at || now, ic: '📶', c: 'warn', t: 'إشارة ضعيفة', b: `${s.name} · \u2066${w.signal} dBm${w.ccq != null ? ' · CCQ ' + w.ccq + '%' : ''}\u2069`, id }); }
     for (const id of Object.keys(d.lanBad || {})) { const s = sub(id), dv = d.devices.find(x => x.id === id); if (s || dv) out.push({ ts: now - 6e4, ic: '🔌', c: 'bad', t: 'خلل بالكيبل', b: (s || dv).name, id: s && id }); }
+    for (const r of d.reqs || []) if (!r.done) { const s = d.subs.find(x => x.card && x.card === r.card); out.push({ ts: r.ts, ic: '🛠️', c: 'warn', t: 'طلب صيانة: ' + ({ slow: 'النت بطيء', down: 'النت مقطوع', device: 'مشكلة بالجهاز' }[r.kind] || 'طلب'), b: (s?.name || r.name || '') + (r.text ? ' — ' + r.text : ''), id: s?.id }); }
     for (const s of d.subs) if (s.gone && now - s.gone < 7 * Logic.DAY) out.push({ ts: s.gone, ic: '🚨', c: 'bad', t: 'مشترك اختفى من صفحتك', b: `${s.name}${s.panel ? ' · ' + s.panel : ''} — ممكن الشركة سحبته`, id: s.id });
     for (const s of d.subs) {
       if (!s.expiry) continue; const left = s.expiry - now;
@@ -4753,6 +4764,7 @@ const Home = (() => {
   }
   const unread = () => { const seen = +localStorage.getItem('azNotifSeen') || 0; return notifs().filter(n => n.ts > seen && n.ts <= Date.now()).length; };
   const bell = () => { const n = unread(); return `<button class="square nb" data-act="notifs" aria-label="الإشعارات">${icon('bell')}${n ? `<i class="nb-n">${n > 99 ? '99+' : n}</i>` : ''}</button>`; };
+  UI.actions.reqDone = id => { const r = (Store.data.reqs || []).find(x => x.id === id); if (!r) return; r.done = true; r.doneAt = Date.now(); Store.log('req', `✓ انحل طلب صيانة: ${r.name || ''}`); Store.save(); App.render(); };
   UI.actions.notifs = () => {
     const list = notifs(), seen = +localStorage.getItem('azNotifSeen') || 0;
     try { localStorage.setItem('azNotifSeen', String(Date.now())); } catch {}

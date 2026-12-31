@@ -138,7 +138,26 @@ async function tenantOnce(tp) {
 }
 
 let tenants = [], tenantsAt = 0;
+// طلبات الصيانة من بوابة المشترك: تنتقل لمساحة الوكيل (تطلع بالتطبيق) ويوصله إشعار، وبعدها تنمسح من الطابور العام
+const KIND = { slow: 'النت بطيء', down: 'النت مقطوع', device: 'مشكلة بالجهاز', other: 'طلب' };
+async function requestsOnce() {
+  const res = await api(`${DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'requests' }], limit: 50 } });
+  for (const x of res.filter(r => r.document)) {
+    const d = x.document, f = d.fields || {}, s = k => f[k]?.stringValue || '', id = d.name.split('/').pop(), tp = 'tenants/' + s('tenant');
+    let name = ''; try { name = (await api(`${DB}/cards/${encodeURIComponent(s('k'))}`)).fields?.name?.stringValue || ''; } catch {}
+    const data = { id, ts: Date.parse(f.at?.timestampValue || '') || Date.now(), card: s('k'), name, kind: s('kind'), text: s('text'), speed: s('speed'), done: false };
+    await api(`${DB}:commit`, { writes: [
+      { update: { name: `${DB.split('/v1/')[1]}/${tp}/docs/reqs__${id}`, fields: { collection: { stringValue: 'reqs' }, id: { stringValue: id }, data: { stringValue: JSON.stringify(data) }, deleted: { booleanValue: false } } },
+        updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] },
+      { delete: d.name }] });
+    log('🛠️ طلب صيانة', tp, name);
+    const c = cache.get(tp) || await load(tp).catch(() => null);
+    if (c) await send(tp, c, { title: '🛠️ طلب صيانة: ' + (name || 'مشترك'), body: (KIND[data.kind] || '') + (data.text ? ' — ' + data.text : '') + (data.speed ? ' · ' + data.speed : ''), key: 'req|' + id, group: 'reqs' }).catch(() => {});
+  }
+}
+
 async function once() {
+  await requestsOnce().catch(e => log('✗ طلبات الصيانة —', e.message));
   if (!tenants.length || Date.now() - tenantsAt > 3600e3) {
     const res = await api(`${DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'accounts' }], select: { fields: [{ fieldPath: 'email' }] } } });
     tenants = res.filter(x => x.document).map(x => 'tenants/' + x.document.name.split('/').pop());

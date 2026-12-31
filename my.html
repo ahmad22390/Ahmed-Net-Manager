@@ -71,6 +71,10 @@ nav a i{display:block;font-style:normal;font-size:18px}
 .msg{text-align:center;padding:60px 10px;color:#9dbab8}
 .zoom{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:20px}.zoom img{max-width:100%;max-height:80vh;border-radius:16px;background:#fff}
 footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
+.offer{padding:10px 12px;border-radius:14px;background:rgba(94,234,212,.1);border:1px solid rgba(94,234,212,.22);margin-top:8px}.offer b{display:block}.offer small{color:#a7c4bf}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.kinds button{padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:inherit}.kinds button.on{background:rgba(94,234,212,.2);border-color:#5eead4}
+#rqText{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.2);color:inherit;font:inherit;padding:10px;margin-bottom:8px}
+.spr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.spr div{background:rgba(0,0,0,.22);border-radius:12px;padding:8px}.spr small{display:block;color:#a7c4bf;font-size:11px}.spr b{font-size:15px;direction:ltr;display:block}
 </style>
 </head>
 <body>
@@ -99,7 +103,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     online: f.online ? +v('online') : null, since: +v('since') || 0, ip: v('ip'), tx: json(v('tx'), []), dev: json(v('dev'), null), dl: +v('dl') || 0, ul: +v('ul') || 0, uat: +v('uat') || 0 };
   // إعدادات بوابة الوكيل (إذا ما مسويها، تبقى الصفحة بسيطة)
   let P = {};
-  try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), links: json(pv('links'), []), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
+  try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), offers: json(pv('offers'), []), links: json(pv('links'), []), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
   const sh = P.show || {}, on = (k, d = true) => sh[k] ?? d;
   const brand = P.brand || c.brand || 'اشتراك الإنترنت', phone = P.phone || c.phone;
   document.title = 'اشتراك ' + c.name;
@@ -163,6 +167,12 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     ${devCard()}
     ${on('renew') && renew ? `<div class="btns ${c.debt > 0 && paid ? '' : 'one'}"><a class="btn" href="${esc(renew)}">🔄 طلب تجديد</a>${c.debt > 0 && paid ? `<a class="btn g" href="#pay">💰 سدد دينك</a>` : ''}</div>` : ''}
     ${P.ad ? `<div class="ad">🎉 ${esc(P.ad)}</div>` : ''}
+    ${(P.offers || []).length ? `<section id="offers" class="card"><h3>🎁 العروض</h3>${P.offers.map(([t, d]) => `<div class="offer"><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</div>`).join('')}</section>` : ''}
+    <section id="help" class="card"><h3>🛠️ عندك مشكلة؟</h3>
+      <div class="kinds">${[['slow', '🐢 النت بطيء'], ['down', '⛔ النت مقطوع'], ['device', '📡 مشكلة بالجهاز'], ['other', '💬 شي ثاني']].map(([k, t], i) => `<button type="button" data-kind="${k}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
+      <textarea id="rqText" maxlength="300" rows="2" placeholder="اكتب التفاصيل (اختياري)"></textarea>
+      <div class="sp" id="sp"><button type="button" class="btn g" data-speed style="width:100%">⚡ افحص سرعة النت</button></div>
+      <button type="button" class="btn" data-send style="margin-top:8px;width:100%">إرسال للوكيل</button><p class="hi" id="rqMsg"></p></section>
     ${pay ? `<section id="pay" class="card"><h3>💳 حوّل على</h3>
       ${P.zain || P.zainQr ? `<div class="pay">${P.zainQr ? `<img src="${esc(P.zainQr)}" alt="باركود زين كاش">` : ''}<div><b>زين كاش</b>${P.zain ? `<small>${esc(P.zain)}</small>` : ''}</div>${P.zain ? `<button class="cp" data-cp="${esc(P.zain)}">نسخ</button>` : ''}</div>` : ''}
       ${P.mc || P.mcQr ? `<div class="pay">${P.mcQr ? `<img src="${esc(P.mcQr)}" alt="باركود البطاقة">` : ''}<div><b>ماستر / كي كارد</b>${P.mc ? `<small>${esc(P.mc)}</small>` : ''}</div>${P.mc ? `<button class="cp" data-cp="${esc(P.mc)}">نسخ</button>` : ''}</div>` : ''}
@@ -174,7 +184,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     ${services.length ? `<section id="services" class="card"><h3>🛠️ خدماتنا</h3><ul class="list">${services.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     <section id="contact">${n ? `<div class="btns"><a class="btn g" href="https://wa.me/${esc(n)}">💬 واتساب</a><a class="btn g" href="tel:+${esc(n)}">📞 اتصال</a></div>` : ''}</section>
     <footer>تتحدث وحدها ويه كل تجديد أو تسديد · أزو نت · تصميم وتطوير احمد داود</footer>
-    <nav><a href="#me" class="on"><i>🏠</i>اشتراكي</a>${plans.length ? '<a href="#plans"><i>📦</i>الباقات</a>' : ''}${pay ? '<a href="#pay"><i>💳</i>الدفع</a>' : ''}${on('dev') && c.dev ? '<a href="#dev"><i>📡</i>جهازي</a>' : ''}${links.length ? '<a href="#fun"><i>🎬</i>أفلام</a>' : ''}${services.length ? '<a href="#services"><i>🛠️</i>خدماتنا</a>' : ''}${n ? '<a href="#contact"><i>📞</i>تواصل</a>' : ''}</nav>`;
+    <nav><a href="#me" class="on"><i>🏠</i>اشتراكي</a><a href="#help"><i>🛠️</i>مشكلة</a>${plans.length ? '<a href="#plans"><i>📦</i>الباقات</a>' : ''}${pay ? '<a href="#pay"><i>💳</i>الدفع</a>' : ''}${on('dev') && c.dev ? '<a href="#dev"><i>📡</i>جهازي</a>' : ''}${links.length ? '<a href="#fun"><i>🎬</i>أفلام</a>' : ''}${services.length ? '<a href="#services"><i>🛠️</i>خدماتنا</a>' : ''}${n ? '<a href="#contact"><i>📞</i>تواصل</a>' : ''}</nav>`;
 
   // ثبّت البوابة مثل التطبيق: أندرويد زر تثبيت، والآيفون شرح بخطوتين
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -193,12 +203,59 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     if (e.target.closest('[data-instx]')) { try { localStorage.setItem('azoMyInstX', String(Date.now())); } catch { } box.innerHTML = ''; }
     if (e.target.closest('[data-inst]') && prompt) { prompt.prompt(); await prompt.userChoice.catch(() => { }); prompt = null; box.innerHTML = ''; }
   });
+  // ---------- فحص السرعة (سيرفرات Cloudflare القريبة) ----------
+  let lastSpeed = '';
+  async function speedTest() {
+    const box = document.getElementById('sp'), CF = 'https://speed.cloudflare.com';
+    const show = h => { box.innerHTML = h; };
+    show('<div class="spr"><div><small>البنگ</small><b>…</b></div><div><small>التحميل</small><b>…</b></div><div><small>الرفع</small><b>…</b></div></div><p class="hi">جاري الفحص، لا تسكّر الصفحة…</p>');
+    const cells = () => box.querySelectorAll('.spr b');
+    try {
+      let ping = 1e9;
+      for (let i = 0; i < 5; i++) { const t = performance.now(); await fetch(CF + '/__down?bytes=0&r=' + Math.random(), { cache: 'no-store' }); ping = Math.min(ping, performance.now() - t); }
+      cells()[0].textContent = Math.round(ping) + ' ms';
+      // التحميل: 8 ثواني بأربع اتصالات سوة
+      let got = 0; const t0 = performance.now(), end = t0 + 8000;
+      const pull = async () => { while (performance.now() < end) { const r = await fetch(CF + '/__down?bytes=25000000&r=' + Math.random(), { cache: 'no-store' }); const rd = r.body.getReader();
+        for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; cells()[1].textContent = (got * 8 / ((performance.now() - t0) / 1000) / 1e6).toFixed(1) + ' Mbps'; if (performance.now() > end) { rd.cancel().catch(() => {}); break; } } } };
+      await Promise.all([pull(), pull(), pull(), pull()]);
+      const down = got * 8 / ((performance.now() - t0) / 1000) / 1e6;
+      // الرفع: نرفع قطع 2 ميگا لمدة 6 ثواني
+      let sent = 0; const u0 = performance.now(), uend = u0 + 6000, chunk = new Uint8Array(2e6);
+      const push = async () => { while (performance.now() < uend) { await fetch(CF + '/__up', { method: 'POST', body: chunk }); sent += chunk.length; cells()[2].textContent = (sent * 8 / ((performance.now() - u0) / 1000) / 1e6).toFixed(1) + ' Mbps'; } };
+      await Promise.all([push(), push()]);
+      const up = sent * 8 / ((performance.now() - u0) / 1000) / 1e6;
+      lastSpeed = `↓ ${down.toFixed(1)} · ↑ ${up.toFixed(1)} Mbps · ${Math.round(ping)} ms`;
+      box.insertAdjacentHTML('beforeend', '<p class="hi">✓ خلص الفحص. إذا تدز طلب للوكيل، النتيجة تروح وياه.</p><button type="button" class="btn g" data-speed>🔁 فحص مرة ثانية</button>');
+      box.querySelector('.hi').remove();
+    } catch { show('<p class="hi bad">ما گدر يفحص هسه. تأكد من النت وجرّب مرة ثانية.</p><button type="button" class="btn g" data-speed>⚡ افحص سرعة النت</button>'); }
+  }
+  // ---------- طلب صيانة: يوصل للوكيل بإشعار ----------
+  async function sendReq(btn) {
+    const msg = document.getElementById('rqMsg'), kind = $.querySelector('[data-kind].on')?.dataset.kind || 'other', text = document.getElementById('rqText').value.trim().slice(0, 300);
+    try { if (Date.now() - (+localStorage.getItem('azoReqAt') || 0) < 10 * 60000) { msg.textContent = 'دزّيت طلب قبل شوية، الوكيل راح يتواصل وياك ✓'; return; } } catch {}
+    btn.disabled = true; msg.textContent = 'جاري الإرسال…';
+    const fields = { k: { stringValue: key }, tenant: { stringValue: tenant }, kind: { stringValue: kind }, text: { stringValue: text } };
+    if (lastSpeed) fields.speed = { stringValue: lastSpeed.slice(0, 80) };
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    try {
+      const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents:commit?key=${APP.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ writes: [{ update: { name: `projects/${APP.projectId}/databases/(default)/documents/requests/${id}`, fields }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) });
+      if (!r.ok) throw 0;
+      try { localStorage.setItem('azoReqAt', String(Date.now())); } catch {}
+      msg.textContent = '✓ وصل طلبك للوكيل، راح يتواصل وياك قريباً'; document.getElementById('rqText').value = '';
+    } catch { msg.textContent = 'ما گدر يرسل هسه. جرّب مرة ثانية أو اتصل بالوكيل.'; btn.disabled = false; }
+  }
   // الروابط الداخلية: تنزل للقسم بدون ما تبدّل رابط الصفحة (الرابط بيه مفتاح المشترك)
   $.addEventListener('click', e => {
     const a = e.target.closest('a[href^="#"]');
     if (a) { e.preventDefault(); document.getElementById(a.getAttribute('href').slice(1))?.scrollIntoView({ behavior: 'smooth' }); $.querySelectorAll('nav a').forEach(x => x.classList.toggle('on', x === a)); return; }
     const cp = e.target.closest('[data-cp]');
     if (cp) { navigator.clipboard?.writeText(cp.dataset.cp).then(() => { cp.textContent = '✓ انسخ'; setTimeout(() => cp.textContent = 'نسخ', 1500); }).catch(() => {}); return; }
+    const kb = e.target.closest('[data-kind]');
+    if (kb) { $.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === kb)); return; }
+    if (e.target.closest('[data-speed]')) return speedTest();
+    if (e.target.closest('[data-send]')) return sendReq(e.target.closest('[data-send]'));
     const im = e.target.closest('.pay img');
     if (im) { const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = `<img src="${im.src}" alt="">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
   });
