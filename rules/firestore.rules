@@ -60,8 +60,8 @@ service cloud.firestore {
     match /requests/{id} {
       allow create: if request.resource.data.keys().hasOnly(['k', 'tenant', 'kind', 'text', 'speed', 'at'])
         && request.resource.data.k is string && request.resource.data.k.size() >= 20 && request.resource.data.k.size() <= 64
-        && exists(/databases/$(database)/documents/cards/$(request.resource.data.k))
-        && get(/databases/$(database)/documents/cards/$(request.resource.data.k)).data.tenant == request.resource.data.tenant
+        && exists(/databases/$(db)/documents/cards/$(request.resource.data.k))
+        && get(/databases/$(db)/documents/cards/$(request.resource.data.k)).data.tenant == request.resource.data.tenant
         && request.resource.data.kind in ['slow', 'down', 'device', 'other']
         && request.resource.data.text is string && request.resource.data.text.size() <= 300
         && (!('speed' in request.resource.data) || (request.resource.data.speed is string && request.resource.data.speed.size() <= 80))
