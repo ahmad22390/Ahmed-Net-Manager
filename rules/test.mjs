@@ -21,6 +21,8 @@ await t('trial agent writes', yes(w(a, 'agA')));
 await t('trial agent batch of 400', yes((() => { const q = writeBatch(a); for (let i = 0; i < 400; i++) q.set(doc(a, `tenants/agA/docs/x${i}`), row); return q.commit(); })()));
 await t('stats update', yes(updateDoc(doc(a, 'accounts/agA'), { subs: 5, seen: serverTimestamp() })));
 await t('app version update', yes(updateDoc(doc(a, 'accounts/agA'), { apk: 17, el: 1 })));
+await t('whatsapp signal update', yes(updateDoc(doc(a, 'accounts/agA'), { wa: 'on', waAt: serverTimestamp() })));
+await t('whatsapp signal too long denied', no(updateDoc(doc(a, 'accounts/agA'), { wa: 'x'.repeat(20) })));
 await t('bad app version denied', no(updateDoc(doc(a, 'accounts/agA'), { apk: 'x' })));
 await t('cannot move created', no(updateDoc(doc(a, 'accounts/agA'), { created: serverTimestamp() })));
 await t('other agent cannot delete account', no(deleteDoc(doc(b, 'accounts/agA'))));

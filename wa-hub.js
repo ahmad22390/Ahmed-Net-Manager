@@ -273,12 +273,16 @@ class Agent {
         const rows = await this.changedSince(since);
         if (rows.length) since = rows[rows.length - 1].at;
         for (const r of rows) {
-          if (r.collection === 'settings' && r.id === 'main') { settings = r.data; this.applyPhone(settings); }
+          if (r.collection === 'settings' && r.id === 'main') {
+            settings = r.data; this.applyPhone(settings);
+            // طفّى الواتساب أو شال الرقم: نوقف هسه بدون ما ننتظر فحص المدير
+            if (!this.botOnly && (!waNumber(settings.waPhone) || settings.channels?.wa === false)) { this.log('طفّى الواتساب، نوقف'); this.stop(); agents.delete(this.uid); return; }
+          }
           if (r.collection === 'subs') { if (r.deleted) this.subs.delete(r.id); else if (r.data?.id) this.subs.set(r.data.id, r.data); }
           if (r.collection === 'state' && r.id === 'main' && !r.deleted) appSent = r.data.sent || {};
           if (r.collection === 'alerts') { if (!r.deleted && r.data.status === 'pending' && fresh(r.data)) pend.set(r.id, r.data); else pend.delete(r.id); }
         }
-        if (this.botOnly) { if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); } await sleep(120000); continue; }
+        if (this.botOnly) { if (Date.now() - beat > 10 * 60000) { beat = Date.now(); this.push(); } await sleep(90000); continue; }
         if (settings.waLogout && settings.waLogout > (logoutDone || startedAt)) {
           logoutDone = settings.waLogout; this.log('فصل الحساب من التطبيق');
           if (this.ready) { try { await this.wa.logout(); } catch {} } else { this.waStop(true); if (this.waPhone) this.waStart(); }
@@ -305,7 +309,7 @@ class Agent {
         }
         if (this.status.queue !== pend.size) { this.status.queue = pend.size; this.push(); }
       } catch (e) { this.log('الإرسال:', e.message); if (e.auth) { this.set('wa', { state: 'error', error: e.message }); await sleep(5 * 60000); } }
-      await sleep(120000);
+      await sleep(90000);
     }
   }
   // ---------- التذكير التلقائي من السيرفر: قبل الانتهاء وعند الانتهاء، حتى لو محد فاتح التطبيق ----------
@@ -341,6 +345,17 @@ class Agent {
 }
 
 // ---------- المدير: يتابع منو ربط ومنو شال الربط ----------
+let waSeen = new Date().toISOString();
+async function waChanged() {
+  const r = await get(`${ROOT}:runQuery`, { method: 'POST', headers: { Authorization: 'Bearer ' + await adminToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: {
+    from: [{ collectionId: 'accounts' }], select: { fields: [{ fieldPath: 'waAt' }] }, limit: 20,
+    where: { fieldFilter: { field: { fieldPath: 'waAt' }, op: 'GREATER_THAN', value: { timestampValue: waSeen } } }, orderBy: [{ field: { fieldPath: 'waAt' }, direction: 'ASCENDING' }] } }) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(j)) throw new Error(j?.error?.message || j?.[0]?.error?.message || r.status);
+  const hits = j.filter(x => x.document);
+  for (const x of hits) { const t = x.document.fields?.waAt?.timestampValue; if (t && t > waSeen) waSeen = t; }
+  return hits.length > 0;
+}
 const agents = new Map(); let lastWhy = null;
 async function refreshList() {
   if (!await checkVerified()) return;
@@ -382,8 +397,13 @@ async function main() {
   await announce().catch(e => log(e.message));
   await repairBotMeta().catch(e => log('تصليح بوت تيليجرام:', e.message));
   for (;;) {
+    // الفحص الكامل (قراءتين لكل وكيل) كل 10 دقائق. وبينهن كل دقيقة سؤال واحد رخيص (قراءة وحدة):
+    // «أكو وكيل غيّر ربط الواتساب؟» — التطبيق يأشر بحسابه (wa/waAt) من يربط أو يطفي، فيشتغل خلال دقيقة
     try { await refreshList(); } catch (e) { log('خطأ:', e.message); }
-    await sleep(10 * 60000); // كل وكيل = قراءتين كل دورة، فكل 10 دقائق بدل دقيقتين (حصة Firebase)
+    for (const end = Date.now() + 10 * 60000; Date.now() < end;) {
+      await sleep(60000);
+      try { if (await waChanged()) { log('وكيل غيّر ربط الواتساب'); await refreshList(); } } catch (e) { log('فحص الربط:', e.message); }
+    }
   }
 }
 if (require.main === module) main();

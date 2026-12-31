@@ -1677,6 +1677,9 @@ const Cloud = (() => {
     for (const w of [...(mine ? [put(self)] : []), ...emails.map(put), ...before.filter(e => !emails.includes(e) && e !== self && e !== hub).map(e => ({ delete: `${base}/invites/${e}` }))])
       await req(DB() + ':commit', { writes: [w] });
     accessSig = sig;
+    // إشارة لسيرفر الواتساب: «تغيّر الربط عندي» حتى يشتغل خلال دقيقتين بدون ما يفحص كل الوكلاء كل مرة (حصة Firebase)
+    req(DB() + ':commit', { writes: [{ update: { name: `${base}/accounts/${session.uid}`, fields: { wa: { stringValue: viaHub ? 'on' : '' } } },
+      updateMask: { fieldPaths: ['wa'] }, updateTransforms: [{ fieldPath: 'waAt', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: true } }] }).catch(() => {});
   }
 
   // ---------- الأسرار: tenants/{uid}/secrets/main يقراها صاحب الشغل وسيرفره بس ----------
@@ -2141,8 +2144,8 @@ const Cloud = (() => {
   function fast(on) {
     clearInterval(fastTimer); fastTimer = null;
     if (!on) window.PhoneReader?.unwatch();
-    // البث المباشر من السيرفر: كل 8 ثواني، ويطفى وحده بعد 5 دقائق (كل مزامنة = قراءة من حصة Firebase)
-    if (on && active && !window.PhoneReader?.ready()) { const t0 = Date.now(); fastTimer = setInterval(() => { if (Date.now() - t0 > 5 * 60000) return fast(false); if (!document.hidden) sync(); }, 8000); }
+    // البث المباشر من السيرفر: كل 4 ثواني، ويطفى وحده بعد 5 دقائق إذا نسيته مفتوح (كل مزامنة = قراءة من حصة Firebase)
+    if (on && active && !window.PhoneReader?.ready()) { const t0 = Date.now(); fastTimer = setInterval(() => { if (Date.now() - t0 > 5 * 60000) return fast(false); if (!document.hidden) sync(); }, 4000); }
     if (!on) liveId = '';
   }
   // حذف الحساب نهائياً (شرط گوگل بلي): يمسح بيانات صاحب الحساب كلها، وبعدين حسابه من Firebase، ويطلع
