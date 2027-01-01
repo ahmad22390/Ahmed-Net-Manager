@@ -126,6 +126,27 @@ window.PhoneReader = (() => {
     throw err;
   }
 
+  // ---------- المايكروتك الرئيسي: منو متصل عليه (DHCP + PPP + ARP) حتى نربط IPات المشتركين ----------
+  async function mtClients(d) {
+    const c = creds(), own = { user: d.user || '', pass: d.pass || '' }, ip = String(d.ip || ''), host = ip.split(':')[0], full = ip.includes(':') ? ip : host + ':8728';
+    const users = uniq([...list(own.user), ...list(c.mtUser), 'admin']), passes = uniq([...list(own.pass), ...list(c.mtPass)]);
+    if (!passes.length) throw new Error('ماكو باسورد مايكروتك. أضفه من «🔑 باسوردات الأجهزة»');
+    const cmds = [['/ip/dhcp-server/lease/print'], ['/ppp/active/print'], ['/ip/arp/print']];
+    let pairs = users.flatMap(u => passes.map(p => [u, p])); const g = goodMt.get(full);
+    if (g) pairs = [g, ...pairs.filter(x => x[0] !== g[0] || x[1] !== g[1])];
+    let err = new Error('باسورد غلط');
+    for (const pr of pairs) {
+      let r; try { r = (await native('mikrotik', { host, port: +(full.split(':')[1] || 8728), user: pr[0], pass: pr[1], cmds })).replies; } catch (e) { err = e; if (isPw(e)) continue; throw e; }
+      goodMt.set(full, pr);
+      const rows = i => r[i]?.trap ? [] : r[i]?.re || [], out = new Map(), put = (ip, o) => { if (!ip) return; const k = ip.split('/')[0]; out.set(k, { ip: k, ...out.get(k), ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)) }); };
+      for (const x of rows(2)) put(x.address, { mac: x['mac-address'], name: x.comment });
+      for (const x of rows(0)) put(x['active-address'] || x.address, { mac: x['active-mac-address'] || x['mac-address'], name: x.comment || x['host-name'] });
+      for (const x of rows(1)) put(x.address, { name: x.name, user: x.name, mac: x['caller-id'] });
+      return [...out.values()].filter(x => x.name || x.user);
+    }
+    throw err;
+  }
+
   // ---------- قراءة جهاز واحد ----------
   const creds = () => Store.data.devCreds || {};
   const hasCreds = () => !!(creds().nanoPass || creds().mtPass || (Store.data.devices || []).some(d => d.pass));
@@ -579,5 +600,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { mtClients, thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();

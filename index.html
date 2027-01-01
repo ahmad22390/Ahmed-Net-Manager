@@ -3503,7 +3503,7 @@ const Devices = (() => {
       ${chart(st?.hist)}
       ${radio && (d.type === 'sector' || st?.ok) ? `<label class="dv-tog"><span class="grow">عرض المشتركين ${st?.ok ? `(${st.list.length})` : ''}</span><input type="checkbox" class="switch" data-tog="${d.id}" ${on ? 'checked' : ''}></label><div ${on ? '' : 'hidden'} data-cl="${d.id}">${clients(st)}</div>` : ''}
       ${Tune.box(d)}${d.type === 'sector' ? Reboot.box(d.id, 'device') : ''}
-      ${['sector', 'link'].includes(d.type) && can && st?.ok ? `<button class="wide" data-act="linkIps" data-id="${d.id}" style="margin-top:6px">🔗 ربط IPات المشتركين تلقائياً</button>` : ''}
+      ${can && (['sector', 'link'].includes(d.type) ? st?.ok : d.brand !== 'ubnt' && window.PhoneReader?.mtClients) ? `<button class="wide" data-act="linkIps" data-id="${d.id}" style="margin-top:6px">🔗 ${['sector', 'link'].includes(d.type) ? 'ربط IPات المشتركين تلقائياً' : 'سحب IPات المشتركين من الهب'}</button>` : ''}
       ${d.type === 'sector' && can && st?.ok ? `<button class="wide" data-act="secMsg" data-id="${d.id}" style="margin-top:6px">📢 رسالة لمشتركين السكتر</button>` : ''}</section>`;
   }
   // ---------- توجيه الصحن بالصوت: صفير يسرع ويعلى كل ما تقوى الإشارة، توجّه وانت فوك السطح بدون ما تباوع ----------
@@ -3561,19 +3561,28 @@ const Devices = (() => {
   // ربط IPات النانوات بالمشتركين مرة وحدة: كل جهاز متصل على السكتر اسمه (أو اليوزر) يطابق مشترك ← نحفظ IP النانو والـ MAC بصفحته
   const nm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ظ/g, 'ض')
     .replace(/(^|\s)(جديد|تيست|test)(?=\s|$)/gi, ' ').replace(/[@#*_.\-\s]+/g, '').toLowerCase();
-  function linkPlan(id) {
-    const d = Store.data.devices.find(x => x.id === id), st = d && stationsOf(d), subs = Store.data.subs, idx = new Map();
+  function linkPlan(id, given) {
+    const d = Store.data.devices.find(x => x.id === id), st = given ? { ok: true, list: given } : d && stationsOf(d), subs = Store.data.subs, idx = new Map();
     for (const s of subs) for (const k of [s.username, s.name]) { const t = nm(k); if (t) idx.set(t, idx.has(t) && idx.get(t) !== s ? null : s); }
     const mac = m => String(m || '').toLowerCase(), plan = [], lost = [];
     for (const x of st?.ok ? st.list || [] : []) {
-      const ip = String(x.ip || '').split(':')[0], s = subs.find(s => s.mac && x.mac && mac(s.mac) === mac(x.mac)) || idx.get(nm(x.name));
+      const ip = String(x.ip || '').split(':')[0], s = subs.find(s => s.mac && x.mac && mac(s.mac) === mac(x.mac)) || (x.user && idx.get(nm(x.user))) || idx.get(nm(x.name));
       if (!s) { lost.push(x.name || x.mac || ip); continue; }
       if (ip && s.nanoIp !== ip) plan.push({ s, ip, mac: x.mac, name: x.name });
     }
     return { d, plan, lost };
   }
-  function linkIps(id) {
-    const { d, plan, lost } = linkPlan(id);
+  async function linkIps(id) {
+    const dv = Store.data.devices.find(x => x.id === id);
+    let given = null;
+    // المايكروتك الرئيسي (مو سكتر): نقرا منو متصل عليه (DHCP و PPP و ARP) من التليفون
+    if (dv && !['sector', 'link'].includes(dv.type)) {
+      if (!window.PhoneReader?.mtClients) return UI.toast('هاي الميزة تشتغل من تطبيق الأندرويد بس');
+      UI.toast('نقرا المتصلين على ' + dv.name + '…');
+      try { given = await PhoneReader.mtClients(dv); } catch (e) { return UI.modal('ما گدرنا نقرا ' + esc(dv.name), `<p>${esc(e.message)}</p><p class="sub">لازم يكون مايكروتك، وخدمة API (المنفذ 8728) مفعّلة، وباسورده بـ «🔑 باسوردات الأجهزة».</p>`); }
+      if (!given.length) return UI.toast('ما لكيت أجهزة بأسماء على هذا الهب');
+    }
+    const { d, plan, lost } = linkPlan(id, given);
     if (!plan.length) return UI.toast(lost.length ? `ما لكيت مشترك يطابق أسماء الأجهزة (${lost.length} جهاز)` : 'كل المشتركين على هذا السكتر مربوطين ✓');
     UI.confirmBox(`ربط ${plan.length} مشترك بـ IP النانو مالته؟\n${plan.slice(0, 12).map(p => `${p.s.name} ← ${p.ip}`).join('\n')}${plan.length > 12 ? '\n…' : ''}${lost.length ? `\n\n${lost.length} جهاز ما لكيتله مشترك: ${lost.slice(0, 10).join('، ')}${lost.length > 10 ? '…' : ''}` : ''}`, () => {
       for (const p of plan) { p.s.nanoIp = p.ip; if (p.mac && !p.s.mac) p.s.mac = p.mac; }
