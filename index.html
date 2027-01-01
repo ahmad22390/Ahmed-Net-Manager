@@ -3562,12 +3562,21 @@ const Devices = (() => {
   // ربط IPات النانوات بالمشتركين مرة وحدة: كل جهاز متصل على السكتر اسمه (أو اليوزر) يطابق مشترك ← نحفظ IP النانو والـ MAC بصفحته
   const nm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ظ/g, 'ض')
     .replace(/(^|\s)(جديد|تيست|test)(?=\s|$)/gi, ' ').replace(/[@#*_.\-\s]+/g, '').toLowerCase();
+  // أسماء الأجهزة بالإنگليزي (hussein, firas, ali majid) وبالصفحة بالعربي: نحول الاثنين لهيكل حروف ساكنة ونقارن (حسين = hussein = hsn)
+  const AR = { 'ا': 'a', 'أ': 'a', 'إ': 'a', 'آ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'd', 'ج': 'j', 'ح': 'h', 'خ': 'k', 'د': 'd', 'ذ': 'd', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 's', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z',
+    'ع': 'a', 'غ': 'g', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'ة': '', 'و': 'w', 'ي': 'y', 'ى': '', 'ئ': 'y', 'ؤ': 'w', 'ء': '', 'چ': 'j', 'پ': 'b' };
+  const skel = t => [...String(t || '').toLowerCase().replace(/(^|\s)(جديد|تيست|test|new)(?=\s|$)/g, ' ')].map(c => AR[c] ?? c).join('')
+    .replace(/kh/g, 'k').replace(/sh/g, 's').replace(/th/g, 'd').replace(/dh/g, 'd').replace(/gh/g, 'g').replace(/ch/g, 'j').replace(/[qc]/g, 'k').replace(/x/g, 'ks').replace(/v/g, 'f').replace(/p/g, 'b')
+    .replace(/[^a-z]/g, '').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
+  const skels = name => { const w = String(name || '').trim().split(/\s+/).filter(x => !/^(جديد|تيست)$/.test(x)); return [...new Set([w.join(' '), w.slice(0, 2).join(' '), w.slice(0, 3).join(' '), w[0] || ''].map(skel))].filter(k => k.length >= 3); };
   function linkPlan(id, given) {
     const d = Store.data.devices.find(x => x.id === id), st = given ? { ok: true, list: given } : d && stationsOf(d), subs = Store.data.subs, idx = new Map();
     for (const s of subs) for (const k of [s.username, s.name]) { const t = nm(k); if (t) idx.set(t, idx.has(t) && idx.get(t) !== s ? null : s); }
+    const sk = new Map(); for (const s of subs) for (const k of skels(s.name)) sk.set(k, sk.has(k) && sk.get(k) !== s ? null : s);
+    const bySkel = n => /[a-z]/i.test(n || '') ? sk.get(skel(n)) || null : null;
     const mac = m => String(m || '').toLowerCase(), plan = [], lost = [];
     for (const x of st?.ok ? st.list || [] : []) {
-      const ip = String(x.ip || '').split(':')[0], s = subs.find(s => s.mac && x.mac && mac(s.mac) === mac(x.mac)) || (x.user && idx.get(nm(x.user))) || idx.get(nm(x.name));
+      const ip = String(x.ip || '').split(':')[0], s = subs.find(s => s.mac && x.mac && mac(s.mac) === mac(x.mac)) || (x.user && idx.get(nm(x.user))) || idx.get(nm(x.name)) || bySkel(x.name) || bySkel(x.user);
       if (!s) { lost.push(x.name || x.mac || ip); continue; }
       if (ip && s.nanoIp !== ip) plan.push({ s, ip, mac: x.mac, name: x.name });
     }
@@ -3593,7 +3602,8 @@ const Devices = (() => {
   // جهاز على السكتر ما انربط بمشترك: تختار المشترك من قائمة، وينحفظ IP النانو والـ MAC بصفحته
   function cliLink(key) {
     const [ip, mac, dname] = key.split('|'), all = Store.data.subs;
-    const rowsOf = q => { const t = nm(q); return all.filter(s => !t || nm(s.name).includes(t) || nm(s.username).includes(t) || String(s.phone || '').includes(q)).slice(0, 40)
+    const rowsOf = q => { const t = nm(q), k = /[a-z]/i.test(q) ? skel(q) : ''; return all.filter(s => !t || nm(s.name).includes(t) || nm(s.username).includes(t) || String(s.phone || '').includes(q) || (k.length >= 2 && skels(s.name).some(x => x.startsWith(k) || k.startsWith(x))))
+      .slice(0, 40)
       .map(s => `<button type="button" class="row tap" data-act="cliPick" data-id="${esc(s.id + '|' + key)}" style="width:100%;text-align:start"><span class="grow"><b>${esc(s.name)}</b><div class="sub" dir="ltr" style="text-align:end">${esc([s.username, s.nanoIp].filter(Boolean).join(' · '))}</div></span>${s.nanoIp ? '<span class="sub">مربوط</span>' : ''}</button>`).join('') || '<p class="sub">ماكو نتائج</p>'; };
     UI.modal('🔗 ربط جهاز بمشترك', `<p class="sub">الجهاز: <b dir="auto">${esc(dname || '—')}</b> · <bdi dir="ltr">${esc(ip || mac)}</bdi></p>
       <input id="clq" placeholder="ابحث باسم المشترك أو اليوزر" value="${esc(dname || '')}" autocomplete="off"><div id="cll" class="list" style="margin-top:8px">${rowsOf(dname || '')}</div>`);
