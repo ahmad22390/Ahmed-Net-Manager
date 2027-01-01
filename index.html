@@ -4320,18 +4320,23 @@ const More = (() => {
     let table = Logic.readTable('');
     // ملف بيه الأرقام والديون بس (بعد ما تسحب المشتركين من ساس): نربط كل سطر بالمشترك الموجود باليوزر، أو الهاتف، أو الاسم إذا واضح
     const norm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s+/g, '').toLowerCase();
+    let lost = [];
     const records = () => {
       const rows = Logic.toRecords(table), subs = Store.data.subs;
       if (!$('#f-only')?.checked) return rows;
-      const byName = new Map();
-      for (const s of subs) { const k = norm(s.name); if (k) byName.set(k, byName.has(k) ? null : s); }
+      // الاسم بالضبط، وبعدين بدون كلمات زايدة مثل «جديد»، وآخر شي الهاتف (إذا الرقم مو مكرر بالملف)
+      const bare = t => norm(String(t || '').replace(/(^|\s)(جديد|تيست|test)(?=\s|$)/gi, ' ').replace(/[@#*]/g, ''));
+      const byName = new Map(), byBare = new Map(), tel = new Map();
+      for (const s of subs) { const k = norm(s.name), b = bare(s.name); if (k) byName.set(k, byName.has(k) ? null : s); if (b) byBare.set(b, byBare.has(b) ? null : s); }
+      for (const r of rows) if (r.phone) tel.set(r.phone, (tel.get(r.phone) || 0) + 1);
+      lost = [];
       return rows.map(r => {
         const hit = (r.username && subs.find(s => s.username && s.username.toLowerCase() === String(r.username).toLowerCase()))
-          || (r.phone && subs.find(s => s.phone && s.phone === r.phone)) || (r.name && byName.get(norm(r.name)));
-        if (!hit) return null;
+          || (r.name && (byName.get(norm(r.name)) || byBare.get(bare(r.name))))
+          || (r.phone && tel.get(r.phone) === 1 && subs.find(s => s.phone && s.phone === r.phone));
+        if (!hit) { lost.push(r.name || r.phone || '؟'); return null; }
         const out = { ...r }; delete out.name;
-        if (hit.username) out.username = hit.username; else if (hit.phone && !r.phone) out.phone = hit.phone;
-        if (!hit.username && r.phone && hit.phone !== r.phone) return null; // ما نگدر نربطه بأمان
+        if (hit.username) out.username = hit.username; else if (hit.phone) { if (r.phone && hit.phone !== r.phone) { lost.push(r.name || r.phone); return null; } out.phone = hit.phone; } else { lost.push(r.name || '؟'); return null; }
         return out;
       }).filter(Boolean);
     };
@@ -4351,7 +4356,7 @@ const More = (() => {
     const preview = () => {
       const r = Logic.merge(Store.data.subs, records(), { useDebt: $('#f-useDebt').checked, newId: Store.uid });
       const all = Logic.toRecords(table).length, got = records().length;
-      $('#preview').textContent = !table.rows.length ? '' : $('#f-only').checked ? `المعاينة: ${r.updated} مشترك راح يتحدث · ${all - got} سطر ما لكيتله مشترك` : `المعاينة: ${r.added.length} جديد، ${r.updated} تحديث، ${r.skipped} متروك`;
+      $('#preview').textContent = !table.rows.length ? '' : $('#f-only').checked ? `المعاينة: ${r.updated} مشترك راح يتحدث · ${all - got} سطر ما لكيتله مشترك${lost.length ? ': ' + lost.slice(0, 15).join('، ') + (lost.length > 15 ? '…' : '') : ''}` : `المعاينة: ${r.added.length} جديد، ${r.updated} تحديث، ${r.skipped} متروك`;
     };
     const columns = () => {
       const sample = table.rows[table.header ? 1 : 0] || [];
