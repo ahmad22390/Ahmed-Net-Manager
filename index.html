@@ -4318,22 +4318,40 @@ const More = (() => {
 
   function importer() {
     let table = Logic.readTable('');
-    const records = () => Logic.toRecords(table);
+    // ملف بيه الأرقام والديون بس (بعد ما تسحب المشتركين من ساس): نربط كل سطر بالمشترك الموجود باليوزر، أو الهاتف، أو الاسم إذا واضح
+    const norm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s+/g, '').toLowerCase();
+    const records = () => {
+      const rows = Logic.toRecords(table), subs = Store.data.subs;
+      if (!$('#f-only')?.checked) return rows;
+      const byName = new Map();
+      for (const s of subs) { const k = norm(s.name); if (k) byName.set(k, byName.has(k) ? null : s); }
+      return rows.map(r => {
+        const hit = (r.username && subs.find(s => s.username && s.username.toLowerCase() === String(r.username).toLowerCase()))
+          || (r.phone && subs.find(s => s.phone && s.phone === r.phone)) || (r.name && byName.get(norm(r.name)));
+        if (!hit) return null;
+        const out = { ...r }; delete out.name;
+        if (hit.username) out.username = hit.username; else if (hit.phone && !r.phone) out.phone = hit.phone;
+        if (!hit.username && r.phone && hit.phone !== r.phone) return null; // ما نگدر نربطه بأمان
+        return out;
+      }).filter(Boolean);
+    };
     form('استيراد المشتركين',
       `<label>اختر ملف Excel أو CSV<input type="file" id="file" accept=".xlsx,.csv,.txt,.tsv"></label>
        <label>أو انسخ الجدول من صفحة اللوحة والصقه هنا<textarea name="text" id="f-text"></textarea></label>
        <div id="map"></div>
+       <label style="display:flex;gap:8px"><input type="checkbox" name="only" id="f-only" checked> بس حدّث المشتركين الموجودين (ما يضيف جدد) — يربط باليوزر أو الهاتف أو الاسم</label>
        <label style="display:flex;gap:8px"><input type="checkbox" name="useDebt" id="f-useDebt"> استبدل الديون المسجلة بديون الملف</label>
        <p id="preview" class="sub"></p>`,
       v => {
-        if (!records().some(r => r.username || r.phone)) return 'حدد عمود اليوزر أو الهاتف من القائمة';
+        if (!records().some(r => r.username || r.phone)) return $('#f-only').checked ? 'ما لكيت ولا مشترك يطابق. تأكد إن عمود الاسم أو اليوزر محدد صح' : 'حدد عمود اليوزر أو الهاتف من القائمة';
         const r = Store.applySync(records(), 'استيراد جدول', !!v.useDebt);
         UI.toast(`${r.added.length} جديد، ${r.updated} محدّث، ${r.skipped} متروك`);
       }, 'إضافة المشتركين');
 
     const preview = () => {
       const r = Logic.merge(Store.data.subs, records(), { useDebt: $('#f-useDebt').checked, newId: Store.uid });
-      $('#preview').textContent = table.rows.length ? `المعاينة: ${r.added.length} جديد، ${r.updated} تحديث، ${r.skipped} متروك` : '';
+      const all = Logic.toRecords(table).length, got = records().length;
+      $('#preview').textContent = !table.rows.length ? '' : $('#f-only').checked ? `المعاينة: ${r.updated} مشترك راح يتحدث · ${all - got} سطر ما لكيتله مشترك` : `المعاينة: ${r.added.length} جديد، ${r.updated} تحديث، ${r.skipped} متروك`;
     };
     const columns = () => {
       const sample = table.rows[table.header ? 1 : 0] || [];
@@ -4345,7 +4363,7 @@ const More = (() => {
     };
     const load = () => { table = Logic.readTable($('#f-text').value); columns(); };
     $('#f-text').oninput = load;
-    $('#f-useDebt').onchange = preview;
+    $('#f-useDebt').onchange = preview; $('#f-only').onchange = preview;
     $('#file').onchange = async e => {
       const file = e.target.files[0];
       if (!file) return;
