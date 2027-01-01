@@ -594,6 +594,8 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 .cq-n{flex:1;min-width:0}.cq-n b{display:block;font-size:max(10px,calc(13.5px*var(--fs)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cq-n small{color:var(--mute);font-size:max(9px,calc(11px*var(--fs)))}
 .cq-s{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.cq-v{display:flex;align-items:center;gap:6px}.cq-v b{font-size:max(10px,calc(13px*var(--fs)))}.cq-s small{font-size:max(9px,calc(10.5px*var(--fs)))}
 .cq-2{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;padding-inline-start:45px}.cq-2:empty{display:none}
+.tw{display:flex;align-items:center;gap:8px;width:100%;text-align:start;background:transparent;border:0;padding:6px 4px;margin:4px 0 6px;min-height:0;font:inherit;color:inherit}
+.tw b{font-size:max(11px,calc(14px*var(--fs)))}.tw .sub{flex:1;font-size:max(9px,calc(11.5px*var(--fs)))}.tw span:not(.sub){font-size:max(9px,calc(11.5px*var(--fs)));font-weight:700}.tw i{font-style:normal;opacity:.6}
 </style>
 <div id="app" dir="rtl" lang="ar">
   <header id="top"></header>
@@ -3587,7 +3589,7 @@ const Devices = (() => {
     const C = { ok: 'g', warn: 'y', bad: 'r' }, c = (k, t) => `<span class="dr-c ${k}"><bdi>${esc(t)}</bdi></span>`;
     const chips = alive === false ? [c('r', ts ? 'آخر رد ' + when(ts) : 'ما يستجيب')] : [
       radio && cnt != null && c('t', '👥 ' + cnt), ccq != null && c(ccq >= 80 ? 'g' : ccq >= 60 ? 'y' : 'r', 'CCQ ' + ccq + '٪'),
-      d.type !== 'sector' && sig != null && c(C[sigClass(sig)], sig + ' dBm'), d.type === 'sector' && avg != null && c(C[sigClass(avg)], 'معدل ' + avg + ' dBm'),
+      d.type !== 'sector' && sig != null && c(C[sigClass(sig)], sig + ' dBm'), d.type === 'sector' && avg != null && `<span class="dr-c ${C[sigClass(avg)]}">معدل <bdi dir="ltr">${avg} dBm</bdi></span>`,
       tx != null && c('b', '↓ ' + tx + 'M'), rx != null && c('', '↑ ' + rx + 'M'),
       lan != null && c(lan === 0 ? 'r' : lan < 100 ? 'r' : lan >= 1000 ? 'g' : '', lan === 0 ? 'الكيبل مفصول' : 'LAN ' + (lan >= 1000 ? lan / 1000 + 'G' : lan + 'M'))].filter(Boolean);
     const right = alive ? '<span class="ok">يستجيب</span>' : alive === false ? '<span class="bad">فاصل</span>' : '<span class="sub">…</span>';
@@ -3595,6 +3597,20 @@ const Devices = (() => {
       <div class="dr-1"><span class="dr-ic">${icon(radio ? 'antenna' : 'router')}</span><div class="dr-n"><b>${esc(d.name)}</b><small><bdi dir="ltr">${esc(d.ip)}</bdi></small></div>
         ${bars(d.type === 'sector' ? avg : sig ?? (alive ? -60 : null))}<span class="dr-s">${right}</span></div>
       ${chips.length ? `<div class="dr-2">${chips.join('')}</div>` : ''}</button>`;
+  }
+  // كل برج أجهزته وحدها: عنوان البرج (عدد الأجهزة، الي يستجيب، الفاصل، المشتركين) وتحته قائمته. الضغط على العنوان يطوي البرج
+  let folded = new Set();
+  function towers(list, draw) {
+    const names = [...new Set(list.map(d => d.tower || ''))];
+    if (names.length === 1 && !names[0]) return `<div class="dlist">${list.map(draw).join('')}</div>`;
+    names.sort((a, b) => !a - !b || a.localeCompare(b, 'ar'));
+    return names.map(t => {
+      const ds = list.filter(d => (d.tower || '') === t), ok = ds.filter(d => (stationsOf(d)?.ok ? true : up(d)) === true).length, bad = ds.filter(d => !stationsOf(d)?.ok && up(d) === false).length;
+      const subs = ds.reduce((a, d) => a + (stationsOf(d)?.ok ? (stationsOf(d).list || []).length : 0), 0), shut = folded.has(t);
+      return `<button type="button" class="tw" data-act="twFold" data-id="${esc(t)}"><b>🗼 ${esc(t || 'بدون برج')}</b>
+        <span class="sub">${ds.length} جهاز${subs ? ' · 👥 ' + subs : ''}</span>${bad ? `<span class="bad">● ${bad} فاصل</span>` : ok ? `<span class="ok">● ${ok}</span>` : ''}<i>${shut ? '‹' : '⌄'}</i></button>
+        ${shut ? '' : `<div class="dlist">${ds.map(draw).join('')}</div>`}`;
+    }).join('');
   }
   function summary(all) {
     const ok = all.filter(d => (stationsOf(d)?.ok ? true : up(d)) === true).length, bad = all.filter(d => !stationsOf(d)?.ok && up(d) === false).length;
@@ -3628,7 +3644,7 @@ const Devices = (() => {
         ${window.PhoneReader ? PhoneReader.bar() : ''}
         ${list.length ? `<input class="dv-q" id="dvq" type="search" value="${esc(find)}" placeholder="ابحث عن جهاز أو مشترك" aria-label="ابحث عن جهاز أو مشترك">` : ''}
         ${tab === 'sector' ? Tune.panel() : ''}${healthBtn()}${badPwBox(can)}
-        ${list.length ? `<div class="dlist">${list.map(d => d.id === openDev ? row(d) + card(d, can) : row(d)).join('')}</div>` : '<p class="sub">لا توجد أجهزة هنا</p>'}
+        ${list.length ? towers(list, d => d.id === openDev ? row(d) + card(d, can) : row(d)) : '<p class="sub">لا توجد أجهزة هنا</p>'}
         <div class="note">القراءات تتحدث تلقائياً كل دقيقتين، واضغط 🔄 على أي جهاز للقراءة المباشرة كل 4 ثواني من برنامج قارئ النانو (Ubiquiti و MikroTik). للمايكروتك فعّل خدمة API (المنفذ 8728).</div>
         ${can && Cloud.seesSecrets() ? `<button data-act="devCreds" style="width:100%;margin-top:8px">🔑 باسوردات الأجهزة</button>` : ''}
         ${can ? `<button class="fab" data-act="addDev">${icon('plus')} إضافة</button>` : ''}`,
@@ -3645,6 +3661,8 @@ const Devices = (() => {
     form(id ? 'تعديل جهاز' : 'جهاز جديد',
       UI.select('type', 'النوع', Object.entries(TABS), d.type) + UI.select('brand', 'الشركة', BRANDS, d.brand || 'auto') +
       field('name', 'الاسم', d.name) + field('ip', 'عنوان IP (ويا المنفذ إذا مختلف، مثل 10.0.0.5:8728)', d.ip, 'text', 'dir="ltr"') +
+      field('tower', 'البرج (اختياري، حتى تنفصل أجهزة كل برج)', d.tower || '', 'text', 'list="towers" autocomplete="off"') +
+      `<datalist id="towers">${[...new Set(Store.data.devices.map(x => x.tower).filter(Boolean))].map(t => `<option value="${esc(t)}">`).join('')}</datalist>` +
       '<p class="sub">الخانات التالية اختيارية: إذا القارئ شغال تتعبأ تلقائياً.</p>' +
       (!Cloud.seesSecrets() ? '' : `<details style="margin:8px 0"><summary class="sub">🔑 يوزر وباسورد خاص بهذا الجهاز (اختياري)</summary>
         <p class="sub">إذا فارغ يستخدم الباسوردات العامة من «🔑 باسوردات الأجهزة».</p>
@@ -3658,7 +3676,7 @@ const Devices = (() => {
         v.ip = Logic.digits(v.ip).trim();
         for (const [k] of NUMS) v[k] = Logic.toNumber(v[k]);
         v.uptime = v.uptime.trim() || null;
-        v.user = (v.user || '').trim(); v.pass = (v.pass || '').trim();
+        v.user = (v.user || '').trim(); v.pass = (v.pass || '').trim(); v.tower = (v.tower || '').trim();
         if (id) Object.assign(Store.data.devices.find(x => x.id === id), v);
         else Store.data.devices.push({ id: Store.uid(), status: null, ...v });
         if (tab !== 'all') tab = v.type; Store.scan();
@@ -3701,6 +3719,7 @@ const Devices = (() => {
     cliThru: arg => cliThru(arg),
     devTab: k => { tab = k; App.render(); },
     devOpen: id => { openDev = openDev === id ? '' : id; App.render(); },
+    twFold: t => { folded.has(t) ? folded.delete(t) : folded.add(t); App.render(); },
     badPwToggle: () => { badOpen = !badOpen; App.render(); },
     nanoPw: id => nanoPwForm(id),
     align: id => Align.open(id), alignStop: () => { Align.stop(); UI.close(); },
