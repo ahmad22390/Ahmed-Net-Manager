@@ -3439,8 +3439,9 @@ const Devices = (() => {
       const chip = (k, t) => t == null ? '' : `<span class="dr-c ${k}"><bdi>${esc(t)}</bdi></span>`, C = { ok: 'g', warn: 'y', bad: 'r' };
       return `<div class="cl cq ${s ? 'tap' : ''}" ${s ? `tabindex="0" role="button" data-act="open" data-id="${esc(s.id)}"` : ''} data-q="${esc([name, x.name, x.ip, x.mac, s?.username, model, DevPic.name(model)].join(' ').toLowerCase())}">
         <div class="cq-1"><span class="cq-av">${esc(String(name || '?').trim().charAt(0) || '?')}</span>
-          <span class="cq-n"><b>${esc(name)}</b><small dir="ltr">${esc(s?.username || x.ip || x.mac || '')}</small></span>
+          <span class="cq-n"><b>${esc(name)}</b><small dir="ltr">${esc([s?.username, x.ip || (!s && x.mac)].filter(Boolean).join(' · '))}</small>${s ? '' : '<small class="warn" style="display:block">غير مربوط بمشترك</small>'}</span>
           <span class="cq-s"><span class="cq-v"><b class="${sigClass(x.signal)}" dir="ltr">${x.signal ?? '--'}</b>${bars(x.signal)}</span><small class="${x.ccq == null ? 'ok' : x.ccq >= 80 ? 'ok' : x.ccq >= 60 ? 'warn' : 'bad'}">${x.ccq != null ? 'CCQ ' + x.ccq + '٪' : 'متصل'}</small></span>
+          ${!s && (x.ip || x.mac) && Store.can('edit') ? `<button type="button" class="cr-b" data-act="cliLink" data-id="${esc([x.ip || '', x.mac || '', x.name || ''].join('|'))}" aria-label="اربطه بمشترك" style="width:auto;padding:0 10px">🔗 ربط</button>` : ''}
           ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cr-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}" aria-label="السرعة هسه">📈</button>` : ''}</div>
         <div class="cq-2">${chip('b', x.tx != null ? '↓ ' + x.tx + 'M' : null)}${chip('', x.rx != null ? '↑ ' + x.rx + 'M' : null)}${x.lan != null ? chip(x.lan >= 100 ? '' : 'r', x.lan ? 'LAN ' + x.lan + 'M' : 'الكيبل مفصول') : ''}${x.rsig != null && x.rsig < 0 ? chip(C[sigClass(x.rsig)] || '', 'البعيد ' + x.rsig) : ''}${chip('', x.uptime ? '⏱ ' + (x.uptime >= 86400 ? Math.floor(x.uptime / 86400) + ' يوم' : x.uptime >= 3600 ? Math.floor(x.uptime / 3600) + ' ساعة' : Math.max(1, Math.floor(x.uptime / 60)) + ' د') : null)}</div></div>`;
     }).join('')}</div>`;
@@ -3588,6 +3589,22 @@ const Devices = (() => {
       for (const p of plan) { p.s.nanoIp = p.ip; if (p.mac && !p.s.mac) p.s.mac = p.mac; }
       Store.log('edit', `🔗 ربط ${plan.length} مشترك بـ IP النانو من ${d.name}`); Store.save(); UI.toast(`انربط ${plan.length} مشترك ✓`); App.render();
     });
+  }
+  // جهاز على السكتر ما انربط بمشترك: تختار المشترك من قائمة، وينحفظ IP النانو والـ MAC بصفحته
+  function cliLink(key) {
+    const [ip, mac, dname] = key.split('|'), all = Store.data.subs;
+    const rowsOf = q => { const t = nm(q); return all.filter(s => !t || nm(s.name).includes(t) || nm(s.username).includes(t) || String(s.phone || '').includes(q)).slice(0, 40)
+      .map(s => `<button type="button" class="row tap" data-act="cliPick" data-id="${esc(s.id + '|' + key)}" style="width:100%;text-align:start"><span class="grow"><b>${esc(s.name)}</b><div class="sub" dir="ltr" style="text-align:end">${esc([s.username, s.nanoIp].filter(Boolean).join(' · '))}</div></span>${s.nanoIp ? '<span class="sub">مربوط</span>' : ''}</button>`).join('') || '<p class="sub">ماكو نتائج</p>'; };
+    UI.modal('🔗 ربط جهاز بمشترك', `<p class="sub">الجهاز: <b dir="auto">${esc(dname || '—')}</b> · <bdi dir="ltr">${esc(ip || mac)}</bdi></p>
+      <input id="clq" placeholder="ابحث باسم المشترك أو اليوزر" value="${esc(dname || '')}" autocomplete="off"><div id="cll" class="list" style="margin-top:8px">${rowsOf(dname || '')}</div>`);
+    const q = UI.$('#clq'); q.oninput = () => { UI.$('#cll').innerHTML = rowsOf(q.value.trim()); };
+    if (!UI.$('#cll .row')) { q.value = ''; q.oninput(); }
+  }
+  function cliPick(v) {
+    const [id, ip, mac] = v.split('|'), s = Store.sub(id); if (!s) return;
+    const go = () => { if (ip) s.nanoIp = ip; if (mac) s.mac = mac; Store.log('edit', `🔗 ربط ${s.name} بالجهاز ${ip || mac}`, { subId: s.id }); Store.save(); UI.close(); UI.toast(`انربط ${s.name} ✓`); App.render(); };
+    if (s.nanoIp && ip && s.nanoIp !== ip) return UI.confirmBox(`${s.name} مربوط هسه بـ ${s.nanoIp}. تبدله بـ ${ip}؟`, go);
+    go();
   }
   // رسالة لكل مشتركين السكتر (مثلاً صيانة): تنبعث بالواتساب من السيرفر مثل باقي الرسائل
   function sectorSubs(id) {
@@ -3756,7 +3773,7 @@ const Devices = (() => {
     nanoPw: id => nanoPwForm(id),
     align: id => Align.open(id), alignStop: () => { Align.stop(); UI.close(); },
     secMsg: id => sectorMsg(id),
-    linkIps: id => linkIps(id),
+    linkIps: id => linkIps(id), cliLink: k => cliLink(k), cliPick: v => cliPick(v),
     routerPw: id => routerPwForm(id),
     routerWifi: id => routerWifiForm(id),
     routerInfo: id => routerAct(id, 'info'),
