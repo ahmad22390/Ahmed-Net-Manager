@@ -4346,7 +4346,7 @@ const More = (() => {
         if (!records().some(r => r.username || r.phone)) return $('#f-only').checked ? 'ما لكيت ولا مشترك يطابق. تأكد إن عمود الاسم أو اليوزر محدد صح' : 'حدد عمود اليوزر أو الهاتف من القائمة';
         const r = Store.applySync(records(), 'استيراد جدول', !!v.useDebt);
         UI.toast(`${r.added.length} جديد، ${r.updated} محدّث، ${r.skipped} متروك`);
-      }, 'إضافة المشتركين');
+      }, 'تنفيذ');
 
     const preview = () => {
       const r = Logic.merge(Store.data.subs, records(), { useDebt: $('#f-useDebt').checked, newId: Store.uid });
