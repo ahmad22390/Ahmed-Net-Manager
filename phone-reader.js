@@ -147,6 +147,28 @@ window.PhoneReader = (() => {
     throw err;
   }
 
+  // ---------- جيران المايكروتك (IP > Neighbors): الأجهزة الي يشوفها حتى نضيفها للأجهزة ----------
+  async function mtNeighbors(d) {
+    const c = creds(), own = { user: d.user || '', pass: d.pass || '' }, ip = String(d.ip || ''), host = ip.split(':')[0], full = ip.includes(':') ? ip : host + ':8728';
+    const users = uniq([...list(own.user), ...list(c.mtUser), 'admin']), passes = uniq([...list(own.pass), ...list(c.mtPass)]);
+    if (!passes.length) throw new Error('ماكو باسورد مايكروتك. أضفه من «🔑 باسوردات الأجهزة»');
+    let pairs = users.flatMap(u => passes.map(p => [u, p])); const g = goodMt.get(full);
+    if (g) pairs = [g, ...pairs.filter(x => x[0] !== g[0] || x[1] !== g[1])];
+    let err = new Error('باسورد غلط');
+    for (const pr of pairs) {
+      let r; try { r = (await native('mikrotik', { host, port: +(full.split(':')[1] || 8728), user: pr[0], pass: pr[1], cmds: [['/ip/neighbor/print']] })).replies; } catch (e) { err = e; if (isPw(e)) continue; throw e; }
+      goodMt.set(full, pr);
+      const out = new Map();
+      for (const x of (r[0]?.trap ? [] : r[0]?.re || [])) {
+        const a = String(x.address || x.address4 || '').split('/')[0];
+        if (!/^\d+\.\d+\.\d+\.\d+$/.test(a) || a === host) continue;
+        out.set(a, { ip: a, ...out.get(a), ...Object.fromEntries(Object.entries({ name: x.identity, board: x.board, platform: x.platform, mac: x['mac-address'], iface: x.interface }).filter(([, v]) => v)) });
+      }
+      return [...out.values()];
+    }
+    throw err;
+  }
+
   // ---------- قراءة جهاز واحد ----------
   const creds = () => Store.data.devCreds || {};
   const hasCreds = () => !!(creds().nanoPass || creds().mtPass || (Store.data.devices || []).some(d => d.pass));
@@ -600,5 +622,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { mtClients, thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { mtClients, mtNeighbors, thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();

@@ -3511,6 +3511,7 @@ const Devices = (() => {
       ${radio && (d.type === 'sector' || st?.ok) ? `<label class="dv-tog"><span class="grow">عرض المشتركين ${st?.ok ? `(${st.list.length})` : ''}</span><input type="checkbox" class="switch" data-tog="${d.id}" ${on ? 'checked' : ''}></label><div ${on ? '' : 'hidden'} data-cl="${d.id}">${clients(st)}</div>` : ''}
       ${Tune.box(d)}${d.type === 'sector' ? Reboot.box(d.id, 'device') : ''}
       ${can && (['sector', 'link'].includes(d.type) ? st?.ok : d.brand !== 'ubnt' && window.PhoneReader?.mtClients) ? `<button class="wide" data-act="linkIps" data-id="${d.id}" style="margin-top:6px">🔗 ${['sector', 'link'].includes(d.type) ? 'ربط IPات المشتركين تلقائياً' : 'سحب IPات المشتركين من الهب'}</button>` : ''}
+      ${can && !['sector', 'link'].includes(d.type) && d.brand !== 'ubnt' && window.PhoneReader?.mtNeighbors ? `<button class="wide" data-act="nbrs" data-id="${d.id}" style="margin-top:6px">📡 إضافة الأجهزة من الجيران (Neighbors)</button>` : ''}
       ${d.type === 'sector' && can && st?.ok ? `<button class="wide" data-act="secMsg" data-id="${d.id}" style="margin-top:6px">📢 رسالة لمشتركين السكتر</button>` : ''}</section>`;
   }
   // ---------- توجيه الصحن بالصوت: صفير يسرع ويعلى كل ما تقوى الإشارة، توجّه وانت فوك السطح بدون ما تباوع ----------
@@ -3618,6 +3619,32 @@ const Devices = (() => {
       <input id="clq" placeholder="ابحث باسم المشترك أو اليوزر" value="${esc(dname || '')}" autocomplete="off"><div id="cll" class="list" style="margin-top:8px">${rowsOf(dname || '')}</div>`);
     const q = UI.$('#clq'); q.oninput = () => { UI.$('#cll').innerHTML = rowsOf(q.value.trim()); };
     if (!UI.$('#cll .row')) { q.value = ''; q.oninput(); }
+  }
+  // ---------- جيران المايكروتك: نضيف السكترات والأجهزة بضغطة بدل ما تنكتب وحدة وحدة ----------
+  async function nbrs(id) {
+    const dv = Store.data.devices.find(x => x.id === id); if (!dv) return;
+    UI.toast('نقرا الجيران من ' + dv.name + '…');
+    let list; try { list = await PhoneReader.mtNeighbors(dv); } catch (e) { return UI.modal('ما گدرنا نقرا ' + esc(dv.name), `<p>${esc(e.message)}</p><p class="sub">لازم خدمة API (المنفذ 8728) مفعّلة، وباسورده بـ «🔑 باسوردات الأجهزة».</p>`); }
+    const have = new Set(Store.data.devices.map(x => String(x.ip || '').split(':')[0]));
+    const subs = new Set(Store.data.subs.flatMap(s => [s.nanoIp, s.ip]).filter(Boolean));
+    const add = list.filter(x => !have.has(x.ip) && !subs.has(x.ip)).sort((a, b) => a.ip.localeCompare(b.ip, 'en', { numeric: true }));
+    const skipped = list.length - add.length;
+    if (!add.length) return UI.modal('الجيران', `<p>ماكو أجهزة جديدة. ${list.length ? `الـ ${list.length} كلهم مضافين أو مشتركين مربوطين.` : 'المايكروتك ما يشوف جيران.'}</p>`);
+    const apLike = x => /rocket|prism|lap|sector|omni|سكتر|\bap\b|ltu.?rocket|netmetal|basebox|rb9|crs|css|switch/i.test([x.name, x.board].join(' '));
+    nbrs.list = add;
+    UI.form('📡 جيران ' + dv.name, `<div class="note">${add.length} جهاز جديد${skipped ? ` (خفيت ${skipped} مضافين أو مشتركين)` : ''}. اختار الي تريد تضيفه. المعلّم مسبقاً شكله سكتر أو سويچ.</div>
+      ${UI.select('type', 'نوعهم', Object.entries(TABS), 'sector')}
+      ${field('tower', 'البرج (اختياري)', dv.tower || '', 'text', 'list="towers" autocomplete="off"')}
+      <datalist id="towers">${[...new Set(Store.data.devices.map(x => x.tower).filter(Boolean))].map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+      <p><label class="row"><input type="checkbox" id="nball"> <span>حدد الكل</span></label></p>
+      ${add.map((x, i) => `<label class="row cq" style="gap:8px"><input type="checkbox" name="n${i}" ${apLike(x) ? 'checked' : ''}><span class="grow"><b>${esc(x.name || x.ip)}</b><div class="sub" dir="ltr" style="text-align:end">${esc([x.ip, x.board, x.iface].filter(Boolean).join(' · '))}</div></span></label>`).join('')}`, v => {
+      const pick = add.filter((x, i) => v['n' + i]);
+      if (!pick.length) return 'ما اخترت ولا جهاز';
+      const tower = (v.tower || '').trim();
+      for (const x of pick) Store.data.devices.push({ id: Store.uid(), status: null, type: v.type, brand: /mikrotik/i.test(x.platform || '') ? 'mikrotik' : 'auto', name: x.name || x.ip, ip: x.ip, tower, user: '', pass: '' });
+      Store.save(); Store.scan(); UI.toast(`انضاف ${pick.length} جهاز`);
+    }, 'إضافة');
+    const all = UI.$('#nball'); if (all) all.onchange = () => { for (const c of document.querySelectorAll('#modal input[name^="n"]')) c.checked = all.checked; };
   }
   function cliPick(v) {
     const [id, ip0, mac, , dip] = v.split('|'), s = Store.sub(id); if (!s) return;
@@ -3793,7 +3820,7 @@ const Devices = (() => {
     nanoPw: id => nanoPwForm(id),
     align: id => Align.open(id), alignStop: () => { Align.stop(); UI.close(); },
     secMsg: id => sectorMsg(id),
-    linkIps: id => linkIps(id), cliLink: k => cliLink(k), cliPick: v => cliPick(v),
+    linkIps: id => linkIps(id), nbrs: id => nbrs(id), cliLink: k => cliLink(k), cliPick: v => cliPick(v),
     routerPw: id => routerPwForm(id),
     routerWifi: id => routerWifiForm(id),
     routerInfo: id => routerAct(id, 'info'),
