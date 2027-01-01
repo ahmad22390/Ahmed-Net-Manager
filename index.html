@@ -4319,7 +4319,7 @@ const More = (() => {
   function importer() {
     let table = Logic.readTable('');
     // ملف بيه الأرقام والديون بس (بعد ما تسحب المشتركين من ساس): نربط كل سطر بالمشترك الموجود باليوزر، أو الهاتف، أو الاسم إذا واضح
-    const norm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s+/g, '').toLowerCase();
+    const norm = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ظ/g, 'ض').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s+/g, '').toLowerCase();
     let lost = [];
     const records = () => {
       const rows = Logic.toRecords(table), subs = Store.data.subs;
