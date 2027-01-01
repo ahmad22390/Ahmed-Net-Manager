@@ -4316,6 +4316,15 @@ const More = (() => {
   const COLUMNS = [['', 'تجاهل'], ['name', 'الاسم'], ['firstname', 'الاسم الأول'], ['lastname', 'اللقب'], ['username', 'اليوزر'],
     ['phone', 'الهاتف'], ['plan', 'الباقة'], ['price', 'السعر'], ['expiry', 'تاريخ الانتهاء'], ['debt', 'الدين'], ['ip', 'IP'], ['nanoIp', 'IP النانو'], ['manager', 'المدير'], ['online', 'الاتصال']];
 
+  // مشتركين انضافوا بالغلط من استيراد قديم (قبل خيار «بس حدّث الموجودين»): ما عندهم يوزر ولا تاريخ ولا لوحة
+  const junk = () => Store.data.subs.filter(s => !s.username && !s.expiry && !s.panel && !s.card && !(s.paid > 0));
+  UI.actions.impJunk = () => {
+    const bad = junk(); if (!bad.length) return;
+    UI.confirmBox(`حذف ${bad.length} مشترك نهائياً؟ (${bad.slice(0, 20).map(s => s.name).join('، ')}${bad.length > 20 ? '…' : ''})`, () => {
+      for (const s of bad) Store.removeSub(s.id);
+      UI.toast(`انحذف ${bad.length} مشترك`); UI.close(); App.render();
+    });
+  };
   function importer() {
     let table = Logic.readTable('');
     // ملف بيه الأرقام والديون بس (بعد ما تسحب المشتركين من ساس): نربط كل سطر بالمشترك الموجود باليوزر، أو الهاتف، أو الاسم إذا واضح
@@ -4344,6 +4353,8 @@ const More = (() => {
       `<label>اختر ملف Excel أو CSV<input type="file" id="file" accept=".xlsx,.csv,.txt,.tsv"></label>
        <label>أو انسخ الجدول من صفحة اللوحة والصقه هنا<textarea name="text" id="f-text"></textarea></label>
        <div id="map"></div>
+       ${(() => { const bad = junk(); return bad.length ? `<div class="note warn">🧹 لكيت <b>${bad.length}</b> مشترك بدون يوزر ولا تاريخ انتهاء، غالباً انضافوا بالغلط من استيراد سابق.
+         <button type="button" data-act="impJunk" style="margin-top:8px">عرضهم وحذفهم</button></div>` : ''; })()}
        <label style="display:flex;gap:8px"><input type="checkbox" name="only" id="f-only" checked> بس حدّث المشتركين الموجودين (ما يضيف جدد) — يربط باليوزر أو الهاتف أو الاسم</label>
        <label style="display:flex;gap:8px"><input type="checkbox" name="useDebt" id="f-useDebt"> استبدل الديون المسجلة بديون الملف</label>
        <p id="preview" class="sub"></p>`,
