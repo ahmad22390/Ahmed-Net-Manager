@@ -12,6 +12,45 @@ function key() {
 }
 // الملف: AZB1 + iv(12) + tag(16) + البيانات المشفرة (gzip داخلها)
 const seal = (buf, k) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', k, iv), body = Buffer.concat([c.update(buf), c.final()]); return Buffer.concat([Buffer.from('AZB1'), iv, c.getAuthTag(), body]); };
+// ---------- نسخ كل الوكلاء (بمفتاح خدمة السيرفر /root/push/sa.json): كل وكيل بمجلد /root/backups/agents/<رقمه> ----------
+const SA = process.env.B_SA || '/root/push/sa.json';
+async function saToken(sa) {
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), now = Math.floor(Date.now() / 1000);
+  const head = b64({ alg: 'RS256', typ: 'JWT' }), body = b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3000 });
+  const sig = crypto.createSign('RSA-SHA256').update(head + '.' + body).sign(sa.private_key).toString('base64url');
+  const j = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + head + '.' + body + '.' + sig })).json();
+  if (!j.access_token) throw new Error('مفتاح الخدمة مرفوض'); return j.access_token;
+}
+async function readAll(H, path) {
+  const docs = []; let page = '';
+  do {
+    const r = await fetch(`${ROOT}/${path}?pageSize=300${page ? '&pageToken=' + encodeURIComponent(page) : ''}`, { headers: H, signal: AbortSignal.timeout(60000) });
+    const j = await r.json(); if (!r.ok) throw new Error('قراءة: ' + (j.error?.message || r.status));
+    for (const d of j.documents || []) docs.push({ name: d.name.split('/').pop(), fields: d.fields, updateTime: d.updateTime });
+    page = j.nextPageToken || '';
+  } while (page);
+  return docs;
+}
+function saveTenant(dir, T, docs, k) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const day = new Date().toISOString().slice(0, 10), file = path.join(dir, `azonet-${day}.azb`);
+  const out = seal(zlib.gzipSync(JSON.stringify({ tenant: T, at: new Date().toISOString(), docs })), k);
+  fs.writeFileSync(file + '.tmp', out, { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
+  for (const f of fs.readdirSync(dir).filter(f => /^azonet-.*\.azb$/.test(f)).sort().slice(0, -KEEP)) fs.unlinkSync(path.join(dir, f));
+  return out.length;
+}
+async function agents(k, skip) {
+  if (!fs.existsSync(SA)) return null;
+  const H = { Authorization: 'Bearer ' + await saToken(JSON.parse(fs.readFileSync(SA, 'utf8'))) };
+  const acc = await readAll(H, 'accounts'), res = { ok: 0, fail: 0, docs: 0 };
+  for (const a of acc) {
+    const T = 'tenants/' + a.name; if (T === skip) continue;
+    try { const docs = await readAll(H, T + '/docs'); if (!docs.length) continue; saveTenant(path.join(DIR, 'agents', a.name), T, docs, k); res.ok++; res.docs += docs.length; }
+    catch (e) { res.fail++; console.log('✗ وكيل', a.fields?.email?.stringValue || a.name, e.message); }
+  }
+  return res;
+}
+
 async function main() {
   const cfg = JSON.parse(fs.readFileSync('/root/nano-agent/config.json', 'utf8')), k = key();
   const s = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${APP.apiKey}`, { method: 'POST',
@@ -36,8 +75,10 @@ async function main() {
   const old = fs.readdirSync(DIR).filter(f => /^azonet-.*\.(azb|json\.gz)$/.test(f)).sort().slice(0, -KEEP);
   for (const f of old) fs.unlinkSync(path.join(DIR, f));
   const n = {}; for (const d of docs) { const c = d.fields?.collection?.stringValue || '?'; n[c] = (n[c] || 0) + 1; }
-  status({ ok: true, tenant: T, docs: docs.length, kb: Math.round(out.length / 1024), file: path.basename(file) });
   console.log(`✓ نسخة ${day}: ${docs.length} سجل (${Object.entries(n).map(([a, b]) => a + ' ' + b).join('، ')}) · ${(out.length / 1024).toFixed(0)} KB مشفرة`);
+  let ag = null; try { ag = await agents(k, T); } catch (e) { console.log('✗ نسخ الوكلاء:', e.message); ag = { ok: 0, fail: 1, docs: 0 }; }
+  if (ag) console.log(`✓ الوكلاء: ${ag.ok} وكيل انحفظ (${ag.docs} سجل)${ag.fail ? ` · ✗ ${ag.fail} فشل` : ''}`);
+  status({ ok: !ag?.fail, tenant: T, docs: docs.length, kb: Math.round(out.length / 1024), file: path.basename(file), agents: ag, err: ag?.fail ? `${ag.fail} وكيل ما انحفظ` : '' });
 }
 if (require.main === module) main().catch(e => { let T = ''; try { T = JSON.parse(fs.readFileSync(STATUS, 'utf8')).tenant || ''; } catch {} status({ ok: false, tenant: T, err: String(e.message).slice(0, 200) }); console.log('✗ النسخة فشلت:', e.message); process.exit(1); });
 module.exports = { seal };
