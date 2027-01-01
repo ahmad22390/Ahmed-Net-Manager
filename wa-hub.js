@@ -334,7 +334,10 @@ class Agent {
       if (!text) continue; // التطبيق ما حدّث الإعدادات بعد
       done[k] = now;
       if (!s.phone) continue;
-      const id = 'auto-' + type + '-' + s.id + '-' + exp, a = { id, ts: now, type, subId: s.id, name: s.name || '', phone: s.phone, text: fill(text, s, settings), status: 'pending', error: '', auto: 1 };
+      let body = fill(text, s, settings);
+      const url = s.card ? 'https://ahmad22390.github.io/Ahmed-Net-Manager/my.html#' + s.card : '';
+      if (url && settings.linkInMsg !== false && !body.includes(url)) body = body.trimEnd() + '\n\n🔗 صفحة اشتراكك: ' + url;
+      const id = 'auto-' + type + '-' + s.id + '-' + exp, a = { id, ts: now, type, subId: s.id, name: s.name || '', phone: s.phone, text: body, status: 'pending', error: '', auto: 1 };
       await this.writeDoc('alerts', id, a); pend.set(id, a); made++;
     }
     for (const x of Object.keys(done)) if (done[x] < now - 10 * DAY) delete done[x];
