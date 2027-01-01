@@ -106,7 +106,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   try { const pv = val(await get('portal-' + tenant)); P = { brand: pv('brand'), phone: String(pv('phone') || ''), zain: pv('zain'), zainQr: pv('zainQr'), mc: pv('mc'), mcQr: pv('mcQr'), note: pv('note'), ad: pv('ad'), services: pv('services'), offers: json(pv('offers'), []), links: json(pv('links'), []), plans: json(pv('plans'), []), show: json(pv('show'), {}) }; } catch { }
   const sh = P.show || {}, on = (k, d = true) => sh[k] ?? d;
   const brand = P.brand || c.brand || 'اشتراك الإنترنت', phone = P.phone || c.phone;
-  document.title = 'اشتراك ' + c.name;
+  document.title = 'اشتراك ' + (on('name', false) ? c.name : c.user || '');
 
   const D = 864e5, left = c.expiry - Date.now(), days = Math.max(0, Math.ceil(left / D));
   const expired = c.expiry && left <= 0, soon = !expired && left < 3 * D;
@@ -150,7 +150,7 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     <div class="brand"><div class="logo">${esc([...brand][0] || 'ن')}</div><div><b>${esc(brand)}</b><small>وكيلك · مشغّل بـ أزو نت</small></div></div>
     <div id="inst"></div>
     <section id="me" class="card">
-      <div class="hi">${hour < 12 ? 'صباح الخير' : 'مساء الخير'} 🌹</div><p class="name">${esc(c.name)}</p>${c.user ? `<div class="user">${esc(c.user)}</div>` : ''}
+      <div class="hi">${hour < 12 ? 'صباح الخير' : 'مساء الخير'} 🌹</div>${on('name', false) ? `<p class="name">${esc(c.name)}</p>${c.user ? `<div class="user">${esc(c.user)}</div>` : ''}` : `<p class="name" dir="auto">${esc(c.user || 'أهلاً بيك')}</p>`}
       <div class="ringrow">
         <div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="50"/><circle cx="60" cy="60" r="50" stroke="${color}" stroke-dasharray="${pct * C} ${C}"/></svg>
           <div>${expired ? '<b class="bad" style="font-size:24px">منتهي</b>' : left < D && c.expiry ? `<b style="color:${color}">${Math.max(1, Math.ceil(left / 36e5))}</b><small>ساعة باقية</small>` : `<b style="color:${color}">${days}</b><small>يوم باقي</small>`}</div></div>

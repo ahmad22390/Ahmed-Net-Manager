@@ -4096,7 +4096,7 @@ const More = (() => {
           ${UI.field('note', 'ملاحظة للمشترك (اختياري)', P.note || '', 'text', 'placeholder="مثلاً: حوّل باسم علي واكتب يوزرك"')}
           <button class="primary">حفظ</button></div></form>
         <h2>شنو يشوف المشترك</h2><div class="list">
-          ${tg('online', 'حالة الاتصال', 'متصل أو لا، ومن متى')}${tg('ip', 'الآي بي', 'آي بي جلسته', false)}
+          ${tg('name', 'اسم المشترك', 'يطلع اسمه فوك بالصفحة. إذا طافي يطلعله اليوزر بس', false)}${tg('online', 'حالة الاتصال', 'متصل أو لا، ومن متى')}${tg('ip', 'الآي بي', 'آي بي جلسته', false)}
           ${tg('dev', 'جهازه وإشارته', 'نوع الجهاز، والإشارة، والكيبل، وإذا أكو خلل يطلعله تنبيه')}${tg('usage', 'التحميل والرفع', 'شكد حمّل ورفع خلال اتصاله، يتحدث كل ساعة')}${tg('tx', 'الحركات المالية', 'آخر التجديدات والتسديدات والديون')}${tg('plans', 'الباقات', 'باقاتك وأسعارها (من الإعدادات ← الأسعار)')}
           ${tg('pay', 'التحويل والدفع', 'أرقام زين كاش والماستر والباركود')}${tg('renew', 'زر طلب التجديد', 'يدزلك رسالة واتساب جاهزة')}</div>
         <p class="sub" style="text-align:center">التغييرات توصل لمشتركينك خلال دقيقة</p>`,
@@ -4173,7 +4173,7 @@ const More = (() => {
   const shrinkImg = (f, max = 420, type = 'image/jpeg') => new Promise((ok, no) => { const r = new FileReader(); r.onerror = no; r.onload = () => { const im = new Image(); im.onerror = no; im.onload = () => {
     const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
     const g = c.getContext('2d'); if (type === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL(type, .72)); }; im.src = r.result; }; r.readAsDataURL(f); });
-  UI.actions.portalTg = k => { const d = Store.data, P = d.portal || {}, sh = { ...(P.show || {}) }, def = k !== 'ip'; sh[k] = !(sh[k] ?? def); d.portal = { ...P, show: sh }; Store.save(); App.render(); };
+  UI.actions.portalTg = k => { const d = Store.data, P = d.portal || {}, sh = { ...(P.show || {}) }, def = !['ip', 'name'].includes(k); sh[k] = !(sh[k] ?? def); d.portal = { ...P, show: sh }; Store.save(); App.render(); };
   UI.actions.portalQrDel = k => { const d = Store.data; d.portal = { ...(d.portal || {}), [k]: '' }; Store.save(); App.render(); };
   function render() {
     if (page) return pages[page]();
