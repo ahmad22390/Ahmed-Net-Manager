@@ -3441,7 +3441,7 @@ const Devices = (() => {
         <div class="cq-1"><span class="cq-av">${esc(String(name || '?').trim().charAt(0) || '?')}</span>
           <span class="cq-n"><b>${esc(name)}</b><small dir="ltr">${esc([s?.username, x.ip || (!s && x.mac)].filter(Boolean).join(' · '))}</small>${s ? '' : '<small class="warn" style="display:block">غير مربوط بمشترك</small>'}</span>
           <span class="cq-s"><span class="cq-v"><b class="${sigClass(x.signal)}" dir="ltr">${x.signal ?? '--'}</b>${bars(x.signal)}</span><small class="${x.ccq == null ? 'ok' : x.ccq >= 80 ? 'ok' : x.ccq >= 60 ? 'warn' : 'bad'}">${x.ccq != null ? 'CCQ ' + x.ccq + '٪' : 'متصل'}</small></span>
-          ${!s && (x.ip || x.mac) && Store.can('edit') ? `<button type="button" class="cr-b" data-act="cliLink" data-id="${esc([x.ip || '', x.mac || '', x.name || ''].join('|'))}" aria-label="اربطه بمشترك" style="width:auto;padding:0 10px">🔗 ربط</button>` : ''}
+          ${!s && (x.ip || x.mac) && Store.can('edit') ? `<button type="button" class="cr-b" data-act="cliLink" data-id="${esc([x.ip || '', x.mac || '', x.name || '', (Store.data.devices.find(v => v.id === st.id) || {}).ip || ''].join('|'))}" aria-label="اربطه بمشترك" style="width:auto;padding:0 10px">🔗 ربط</button>` : ''}
           ${x.mac && window.PhoneReader?.thru ? `<button type="button" class="cr-b" data-act="cliThru" data-id="${esc(st.id + '|' + x.mac + '|' + name)}" aria-label="السرعة هسه">📈</button>` : ''}</div>
         <div class="cq-2">${chip('b', x.tx != null ? '↓ ' + x.tx + 'M' : null)}${chip('', x.rx != null ? '↑ ' + x.rx + 'M' : null)}${x.lan != null ? chip(x.lan >= 100 ? '' : 'r', x.lan ? 'LAN ' + x.lan + 'M' : 'الكيبل مفصول') : ''}${x.rsig != null && x.rsig < 0 ? chip(C[sigClass(x.rsig)] || '', 'البعيد ' + x.rsig) : ''}${chip('', x.uptime ? '⏱ ' + (x.uptime >= 86400 ? Math.floor(x.uptime / 86400) + ' يوم' : x.uptime >= 3600 ? Math.floor(x.uptime / 3600) + ' ساعة' : Math.max(1, Math.floor(x.uptime / 60)) + ' د') : null)}</div></div>`;
     }).join('')}</div>`;
@@ -3567,8 +3567,10 @@ const Devices = (() => {
     'ع': 'a', 'غ': 'g', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'ة': '', 'و': 'w', 'ي': 'y', 'ى': '', 'ئ': 'y', 'ؤ': 'w', 'ء': '', 'چ': 'j', 'پ': 'b' };
   const skel = t => [...String(t || '').toLowerCase().replace(/(^|\s)(جديد|تيست|test|new)(?=\s|$)/g, ' ')].map(c => AR[c] ?? c).join('')
     .replace(/kh/g, 'k').replace(/sh/g, 's').replace(/th/g, 'd').replace(/dh/g, 'd').replace(/gh/g, 'g').replace(/ch/g, 'j').replace(/[qc]/g, 'k').replace(/x/g, 'ks').replace(/v/g, 'f').replace(/p/g, 'b')
-    .replace(/[^a-z]/g, '').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
-  const skels = name => { const w = String(name || '').trim().split(/\s+/).filter(x => !/^(جديد|تيست)$/.test(x)); return [...new Set([w.join(' '), w.slice(0, 2).join(' '), w.slice(0, 3).join(' '), w[0] || ''].map(skel))].filter(k => k.length >= 3); };
+    .replace(/7/g, 'h').replace(/5/g, 'k').replace(/6/g, 't').replace(/9/g, 's').replace(/8/g, 'g').replace(/[^a-z]/g, '').replace(/[aeiouwy]/g, '').replace(/(.)\1+/g, '$1');
+  // IP يصلح للقراءة: مو 169.254 (بدون عنوان)، ومن نفس شبكة السكتر (مثلاً 10.77.x.x). غير هيچ هو IP داخلي للنانو نفسه (192.168.1.1) فنحفظ الـ MAC بس
+  const usable = (ip, dip) => { const b = String(dip || '').split(':')[0].split('.').slice(0, 2).join('.') + '.'; return !!ip && !/^169\.254\./.test(ip) && (b === '.' || ip.startsWith(b)); };
+  const skels = name => { const w = String(name || '').trim().split(/\s+/).filter(x => !/^(جديد|تيست)$/.test(x)); return [...new Set([w.join(' '), w.slice(0, 2).join(' '), w.slice(0, 3).join(' '), w[0] || ''].map(skel))].filter(k => k.length >= 2); };
   function linkPlan(id, given) {
     const d = Store.data.devices.find(x => x.id === id), st = given ? { ok: true, list: given } : d && stationsOf(d), subs = Store.data.subs, idx = new Map();
     for (const s of subs) for (const k of [s.username, s.name]) { const t = nm(k); if (t) idx.set(t, idx.has(t) && idx.get(t) !== s ? null : s); }
@@ -3578,7 +3580,8 @@ const Devices = (() => {
     for (const x of st?.ok ? st.list || [] : []) {
       const ip = String(x.ip || '').split(':')[0], s = subs.find(s => s.mac && x.mac && mac(s.mac) === mac(x.mac)) || (x.user && idx.get(nm(x.user))) || idx.get(nm(x.name)) || bySkel(x.name) || bySkel(x.user);
       if (!s) { lost.push(x.name || x.mac || ip); continue; }
-      if (ip && s.nanoIp !== ip) plan.push({ s, ip, mac: x.mac, name: x.name });
+      const ok = usable(ip, d?.ip);
+      if ((ok && s.nanoIp !== ip) || (x.mac && !s.mac)) plan.push({ s, ip: ok ? ip : '', mac: x.mac, name: x.name });
     }
     return { d, plan, lost };
   }
@@ -3594,8 +3597,8 @@ const Devices = (() => {
     }
     const { d, plan, lost } = linkPlan(id, given);
     if (!plan.length) return UI.toast(lost.length ? `ما لكيت مشترك يطابق أسماء الأجهزة (${lost.length} جهاز)` : 'كل المشتركين على هذا السكتر مربوطين ✓');
-    UI.confirmBox(`ربط ${plan.length} مشترك بـ IP النانو مالته؟\n${plan.slice(0, 12).map(p => `${p.s.name} ← ${p.ip}`).join('\n')}${plan.length > 12 ? '\n…' : ''}${lost.length ? `\n\n${lost.length} جهاز ما لكيتله مشترك: ${lost.slice(0, 10).join('، ')}${lost.length > 10 ? '…' : ''}` : ''}`, () => {
-      for (const p of plan) { p.s.nanoIp = p.ip; if (p.mac && !p.s.mac) p.s.mac = p.mac; }
+    UI.confirmBox(`ربط ${plan.length} مشترك بـ IP النانو مالته؟\n${plan.slice(0, 12).map(p => `${p.s.name} ← ${p.ip || 'MAC ' + p.mac}`).join('\n')}${plan.length > 12 ? '\n…' : ''}${lost.length ? `\n\n${lost.length} جهاز ما لكيتله مشترك: ${lost.slice(0, 10).join('، ')}${lost.length > 10 ? '…' : ''}` : ''}`, () => {
+      for (const p of plan) { if (p.ip) p.s.nanoIp = p.ip; if (p.mac && !p.s.mac) p.s.mac = p.mac; }
       Store.log('edit', `🔗 ربط ${plan.length} مشترك بـ IP النانو من ${d.name}`); Store.save(); UI.toast(`انربط ${plan.length} مشترك ✓`); App.render();
     });
   }
@@ -3611,8 +3614,9 @@ const Devices = (() => {
     if (!UI.$('#cll .row')) { q.value = ''; q.oninput(); }
   }
   function cliPick(v) {
-    const [id, ip, mac] = v.split('|'), s = Store.sub(id); if (!s) return;
-    const go = () => { if (ip) s.nanoIp = ip; if (mac) s.mac = mac; Store.log('edit', `🔗 ربط ${s.name} بالجهاز ${ip || mac}`, { subId: s.id }); Store.save(); UI.close(); UI.toast(`انربط ${s.name} ✓`); App.render(); };
+    const [id, ip0, mac, , dip] = v.split('|'), s = Store.sub(id); if (!s) return;
+    const ip = usable(ip0, dip) ? ip0 : '';
+    const go = () => { if (ip) s.nanoIp = ip; if (mac) s.mac = mac; Store.log('edit', `🔗 ربط ${s.name} بالجهاز ${ip || mac}`, { subId: s.id }); Store.save(); UI.close(); UI.toast(`انربط ${s.name} ✓${ip ? '' : ' (بالـ MAC، لأن IP النانو داخلي)'}`); App.render(); };
     if (s.nanoIp && ip && s.nanoIp !== ip) return UI.confirmBox(`${s.name} مربوط هسه بـ ${s.nanoIp}. تبدله بـ ${ip}؟`, go);
     go();
   }
