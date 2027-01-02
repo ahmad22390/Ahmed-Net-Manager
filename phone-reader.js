@@ -223,8 +223,10 @@ window.PhoneReader = (() => {
     return { status, text: t };
   }
   async function router(ip) {
-    const host = ip.split(':')[0];
-    for (const base of ['http://' + host, 'https://' + host]) {
+    const host = ip.split(':')[0], port = ip.split(':')[1];
+    // الإدارة عن بعد (Remote Management): Tenda عادةً على 8080، وTP-Link على 80 أو 443 أو بورت يختاره صاحبه
+    const bases = [...(port ? ['http://' + host + ':' + port, 'https://' + host + ':' + port] : []), 'http://' + host, 'https://' + host, 'http://' + host + ':8080', 'https://' + host + ':8443'];
+    for (const base of bases) {
       const r = await routerPage(base);
       if (!r || !r.status) continue;
       const t = String(r.text || '').slice(0, 40000);
