@@ -1418,6 +1418,8 @@ const UI = (() => {
   };
 
   function toast(msg) {
+    // الجديدة: بياناتك بـ Supabase، فرسالة حصة Firebase ما تخصك (تخص الباسوردات القديمة والخطة بس)
+    if (/حصة Firebase/.test(String(msg))) return;
     const t = $('#toast'); t.textContent = msg; t.hidden = false;
     clearTimeout(timer); timer = setTimeout(() => (t.hidden = true), 3500);
   }
