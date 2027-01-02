@@ -1953,6 +1953,8 @@ const Cloud = (() => {
     const t = session.tenant || session.uid, mine = owner();
     try {
       let [acc, lic, conf, nt] = await Promise.all([getDoc('accounts/' + t), getDoc('licenses/' + t), getDoc('config/main'), getDoc('config/notice').catch(() => ({}))]);
+      // Firebase ما يرد (حصة أو انقطاع): نستعمل آخر خطة محفوظة، ما نمسحها
+      if ([acc, lic].some(x => !x.status || x.status === 429 || x.status >= 500)) throw new Error('plan-offline');
       if (nt.f) notice = { id: txt(nt.f.id), title: txt(nt.f.title), text: txt(nt.f.text), at: ms(nt.f.at) };
       if (acc.status === 403) { plan = null; return; } // القواعد الجديدة بعدها ما منشورة: ماكو اشتراكات
       if (mine && lic.status === 404) { // ينجح لمدير التطبيق بس
@@ -3202,7 +3204,8 @@ const Tune = (() => {
   const isMt = d => d.brand === 'mikrotik' || (d.brand !== 'ubnt' && /^\d+\.\d+/.test(st(d.id)?.info?.fw || ''));
   const isUb = d => !isMt(d) && /(?:^|v)6\.\d/.test(st(d.id)?.info?.fw || '');
   const mins = d => isUb(d) ? 4 : 3;
-  const can = () => !!Cloud.isAdmin?.();
+  // مدير التطبيق، أو (بالجديدة) صاحب شغل سيرفره يقرا سكتراته هسه: السيرفر هو الي ينفذ الفحص والتغيير
+  const can = () => !!Cloud.isAdmin?.() || (SB && Store.can('devices') && (Store.data.stations || []).some(x => Date.now() - (x.ts || 0) < 3600e3));
   // التردد الحالي: الأحدث بين قراءة السكتر وآخر فحص أو تغيير
   function freqOf(d) {
     const s = st(d.id), a = rec(d.id, 'apply'), c = rec(d.id, 'scan'), x = [];
