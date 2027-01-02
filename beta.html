@@ -1311,7 +1311,8 @@ const Store = (() => {
       }
       for (const r of rows) {
         const ip = ips.get(String(r.username || '').toLowerCase());
-        if (ip) { r.online = true; if (!r.ip) r.ip = ip; }
+        // المتصل هسه: IP الجلسة الحالي هو الصح (حتى لو بساس IP ثابت قديم)، حتى القراءة والراوتر يروحون للعنوان الحقيقي
+        if (ip) { r.online = true; r.ip = ip; }
         const from = starts.get(String(r.username || '').toLowerCase());
         if (from) r.since = from;
       }
