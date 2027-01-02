@@ -562,6 +562,14 @@ async function runApplyUb(q, set) {
   const after = new Map(((await tries(read))?.list || []).map(x => [x.mac, x]));
   return { status: 'kept', ...st, saved, rows: before.map(b => ({ name: b.name || b.mac, b: row(b), a: after.has(b.mac) ? row(after.get(b.mac)) : null })).slice(0, 60) };
 }
+// فحص الترددات: 3 سكترات بنفس الوكت بس (السيرفر والـ VPN ما يتحملون 12 سوا)، وإذا طلع timeout نعيده مرة
+let scanning = 0; const scanWait = [];
+async function scanSlot(f) {
+  if (scanning >= 3) await new Promise(r => scanWait.push(r));
+  scanning++;
+  try { return await f(); } finally { scanning--; scanWait.shift()?.(); }
+}
+const scanRetry = q => scanSlot(async () => { try { return await runScan(q); } catch (e) { if (!/timeout|ETIMEDOUT|ECONNRESET/i.test(e.message)) throw e; log('ترتيب: نعيد فحص', q.name, '(' + e.message + ')'); await sleep(5000); return runScan(q); } });
 async function takeTune(doc, q) {
   const item = { id: q.id, dev: q.dev, act: q.act, req: q.req, name: q.name, by: q.by, freq: q.freq ?? null, from: q.from ?? null, ...(q.act === 'rates' && { mcs: q.mcs }), ts: Date.now(), status: 'run' };
   const bad = Date.now() - Date.parse(doc.updateTime) > REBOOT_MAX_AGE ? 'الطلب قديم، أرسله من جديد' : !['scan', 'apply', 'rates'].includes(q.act) || !q.dev ? 'طلب غير معروف' : tuning.has(q.dev) || (q.act !== 'scan' && tuning.has('*')) ? 'أكو شغل ثاني على السكترات، انتظر يخلص' : '';
@@ -571,7 +579,7 @@ async function takeTune(doc, q) {
   let chain = Promise.resolve(); // الكتابات بالترتيب
   const set = (status, more = {}) => (chain = chain.then(() => writeDocs('tunes', [Object.assign(item, more, { status, ts: Date.now() })])).catch(e => log('خطأ:', e.message)));
   log('ترتيب', q.act, q.name, q.freq || '', '—', q.by);
-  (q.act === 'scan' ? runScan(q).then(r => set('done', r)) : runApply(q, set).then(({ status, ...r }) => { log('ترتيب', q.name, status); return set(status, r); }))
+  (q.act === 'scan' ? scanRetry(q).then(r => set('done', r)) : runApply(q, set).then(({ status, ...r }) => { log('ترتيب', q.name, status); return set(status, r); }))
     .catch(e => { log('✗ ترتيب', q.name, e.message); return set('fail', { error: unreachable(e) ? 'ما يوصل' : e.message }); })
     .finally(() => keys.forEach(k => tuning.delete(k)));
 }
