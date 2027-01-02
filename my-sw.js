@@ -1,5 +1,5 @@
 // بوابة المشترك: حتى تتثبت مثل التطبيق، وتفتح آخر نسخة إذا النت مقطوع
-const CACHE = 'my-v8';
+const CACHE = 'my-v9';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./my.html', './my.webmanifest', './icon-192.png'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

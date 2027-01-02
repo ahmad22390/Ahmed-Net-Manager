@@ -92,7 +92,12 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
   const iqd = n => Number(n || 0).toLocaleString('en-US') + ' د.ع';
   const fail = t => { $.innerHTML = `<div class="msg">${esc(t)}</div>`; };
   if (key.length < 20 || key.startsWith('portal-')) return fail('الرابط ناقص. اطلب رابط جديد من وكيل الإنترنت مالك.');
-  const get = async k => { const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents/cards/${k}?key=${APP.apiKey}`); if (!r.ok) throw r.status; return (await r.json()).fields || {}; };
+  // الجديد (Supabase) أول، وإذا البطاقة ما موجودة بيه: Firebase
+  const SBC = { url: 'https://iqyjuolgfrnwbuvakyqi.supabase.co', key: 'sb_publishable_wzL1OxkBNKV6JaNYcvYVBw_5M4fm_UW' }; let viaSb = false;
+  const sbRpc = (fn, body) => fetch(`${SBC.url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SBC.key, Authorization: 'Bearer ' + SBC.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const typed = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v ?? '') }]));
+  const getFb = async k => { const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents/cards/${k}?key=${APP.apiKey}`); if (!r.ok) throw r.status; return (await r.json()).fields || {}; };
+  const get = async k => { try { const r = await sbRpc('card', { k }); if (r.ok) { const j = await r.json(); if (j && typeof j === 'object') { viaSb = true; return typed(j); } } } catch {} if (viaSb) throw 404; return getFb(k); };
   const val = f => k => { const x = f[k] || {}; return x.stringValue ?? (x.integerValue != null ? +x.integerValue : x.doubleValue ?? ''); };
   const json = (t, d) => { try { return JSON.parse(t || '') ?? d; } catch { return d; } };
   let f;
@@ -239,9 +244,12 @@ footer{text-align:center;font-size:12px;color:#6f8f8c;margin-top:16px}
     if (lastSpeed) fields.speed = { stringValue: lastSpeed.slice(0, 80) };
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     try {
+      if (viaSb) { const r = await sbRpc('card_request', { k: key, kind, txt: text, speed: (lastSpeed || '').slice(0, 80) }); if (!r.ok || !(await r.json())) throw 0; }
+      else {
       const r = await fetch(`https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents:commit?key=${APP.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ writes: [{ update: { name: `projects/${APP.projectId}/databases/(default)/documents/requests/${id}`, fields }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) });
       if (!r.ok) throw 0;
+      }
       try { localStorage.setItem('azoReqAt', String(Date.now())); } catch {}
       msg.textContent = '✓ وصل طلبك للوكيل، راح يتواصل وياك قريباً'; document.getElementById('rqText').value = '';
     } catch { msg.textContent = 'ما گدر يرسل هسه. جرّب مرة ثانية أو اتصل بالوكيل.'; btn.disabled = false; }

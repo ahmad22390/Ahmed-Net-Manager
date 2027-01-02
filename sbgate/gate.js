@@ -146,7 +146,17 @@ async function handle(req, body) {
     return { json: { documents: j.map(toDoc), ...(j.length === size && { nextPageToken: String(off + size) }) } };
   }
   if (req.method === 'POST' && path === DOCS + ':commit') {
-    const b = json(), ws = b.writes || [], isMine = w => mine(w.update?.name || w.delete || '');
+    const b = json(), all = b.writes || [];
+    // استهلاك بوابة المشترك (cards/K): بطاقات صاحب الشغل صارت بالجديد
+    const cw = all.filter(w => w.update && /\/documents\/cards\/[^/]+$/.test(w.update.name));
+    let myCards = new Set();
+    if (cw.length) { const ks = cw.map(w => w.update.name.split('/cards/')[1]);
+      for (let i = 0; i < ks.length; i += 80) for (const x of await rest(`cards?select=key&key=in.(${encodeURIComponent(ks.slice(i, i + 80).map(q).join(','))})`)) myCards.add(x.key); }
+    for (const w of cw) { const k = w.update.name.split('/cards/')[1]; if (!myCards.has(k)) continue;
+      const u = Object.fromEntries(Object.entries(w.update.fields || {}).map(([x, v]) => [x, val(v)]));
+      await rest(`cards?key=eq.${encodeURIComponent(k)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ u }) }); }
+    const ws = all.filter(w => !(w.update && myCards.has(w.update.name.split('/cards/')[1]))), isMine = w => mine(w.update?.name || w.delete || '');
+    if (!ws.length) { const now = new Date().toISOString(); return { json: { writeResults: all.map(() => ({ updateTime: now })), commitTime: now } }; }
     const a = ws.filter(isMine), rest_ = ws.filter(w => !isMine(w));
     const now = new Date().toISOString();
     let other = { writeResults: [] };

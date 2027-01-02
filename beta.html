@@ -2051,7 +2051,7 @@ const Cloud = (() => {
   async function syncCards(force) {
     if (!active || expired()) return;
     const d = Store.data, t = session.tenant || session.uid, writes = [], next = {};
-    if (!cardHash) { const c = read('isp-cards'); cardHash = c?.t === t ? c.h || {} : {}; }
+    if (!cardHash) { const c = read(SB ? 'isp-cards-sb' : 'isp-cards'); cardHash = c?.t === t ? c.h || {} : {}; }
     const num = v => Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: +v || 0 };
     for (const s of d.subs) {
       if (!s.card || s.card.length < 20) continue;
@@ -2075,6 +2075,15 @@ const Cloud = (() => {
       const k = 'portal-' + t, h = H(JSON.stringify(pc)); next[k] = h;
       if (cardHash[k] !== h) writes.push({ update: { name: ref('cards/' + k), fields: Object.fromEntries(Object.entries(pc).map(([x, v]) => [x, { stringValue: String(v) }])) } }); }
     for (const k of Object.keys(cardHash)) if (!next[k]) writes.push({ delete: ref('cards/' + k) }); // المشترك انمسح: صفحته تنمسح وياه
+    if (SB && writes.length) { // الجديدة: جدول cards بـ Supabase
+      const plain = fl => Object.fromEntries(Object.entries(fl).map(([k, v]) => [k, v.stringValue ?? (v.integerValue != null ? +v.integerValue : +v.doubleValue || 0)]));
+      const keyOf = n => n.split('/cards/')[1];
+      const up = writes.filter(w => w.update).map(w => ({ key: keyOf(w.update.name), tenant: sbs.uid, f: plain(w.update.fields) })), del = writes.filter(w => w.delete).map(w => keyOf(w.delete));
+      for (let i = 0; i < up.length; i += 300) { const r = await net(`${SBC.url}/rest/v1/cards`, { method: 'POST', headers: sbH(await sbTok(), { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(up.slice(i, i + 300)) });
+        if (!r.ok) throw new Error('ما انحفظت صفحة المشترك (Supabase ' + r.status + '). لازم تلصق ملف portal.sql بـ Supabase'); }
+      for (let i = 0; i < del.length; i += 80) await net(`${SBC.url}/rest/v1/cards?key=in.(${encodeURIComponent(del.slice(i, i + 80).map(k => '"' + k + '"').join(','))})`, { method: 'DELETE', headers: sbH(await sbTok()) });
+      cardHash = next; write('isp-cards-sb', { t, h: cardHash }); return;
+    }
     for (let i = 0; i < writes.length; i += 300) {
       const r = await req(DB() + ':commit', { writes: writes.slice(i, i + 300) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`ما انحفظت صفحة المشترك (${r.status}) ${j?.error?.message || ''} · v2 · ${writes.map(w => (w.update?.name || w.delete || '').split('/').pop().length + (w.delete ? 'd' : '')).join(',')} · ${t === session.uid ? 'owner' : 'member'}`); }
