@@ -206,14 +206,28 @@ window.PhoneReader = (() => {
   // sub: النانو من IP ثابت، أو IP الجلسة إذا المشترك متصل هسه (لأن بعد ما يفصل ممكن يصير لغيره)
   const targetOf = s => String(s.nanoIp || (s.online ? s.ip : '') || '').trim();
   // راوتر مو نانو: نفتح صفحته الرئيسية ونعرف نوعه من كلامها
-  const ROUTERS = [['TP-Link', /tp-?link|archer|tl-wr|deco/i], ['Tenda', /tenda/i], ['Mercusys', /mercusys/i], ['Huawei', /huawei|hg8|echolife/i], ['ZTE', /\bzte\b|zxhn/i],
+  const ROUTERS = [['TP-Link', /tp-?link|archer|tl-wr|deco|tplinkwifi|userrpm|loginrpm|\/webpages\//i], ['Tenda', /tenda|tendawifi|\/goform\/|reasy/i], ['Mercusys', /mercusys/i], ['Huawei', /huawei|hg8|echolife/i], ['ZTE', /\bzte\b|zxhn/i],
     ['MikroTik', /routeros|mikrotik|webfig/i], ['D-Link', /d-?link|dir-\d/i], ['Netis', /netis/i], ['Xiaomi', /xiaomi|miwifi|redmi/i], ['Totolink', /totolink/i], ['Cudy', /cudy/i], ['Asus', /asus|rt-[an]/i], ['Nokia', /nokia|g-240/i]];
+  // الصفحة الرئيسية لهواية راوترات (Tenda و TP-Link الجديدة) فارغة وتحوّل لصفحة الدخول بالجافاسكربت: نلحكها
+  const hop = t => (String(t).match(/http-equiv=["']?refresh[^>]*url=([^"'>\s]+)/i) || String(t).match(/(?:window\.|top\.|self\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']/i) || [])[1] || '';
+  const RPATHS = ['/login.html', '/index.html', '/webpages/login.html', '/main.html', '/login.asp'];
+  async function routerPage(base) {
+    const r = await http(base + '/').catch(() => null);
+    if (!r || !r.status) return null;
+    let t = String(r.text || '').slice(0, 20000), status = r.status;
+    const known = x => (ROUTERS.find(([, re]) => re.test(x)) || [])[0] || /airos|ubnt|ubiquiti/i.test(x);
+    if (!known(t)) {
+      const next = hop(t), paths = [...(next && !/^https?:|^\/\//i.test(next) ? ['/' + next.replace(/^\.?\//, '')] : []), ...RPATHS];
+      for (const p of [...new Set(paths)].slice(0, 5)) { const x = await http(base + p).catch(() => null); if (x?.status && x.status < 400 && x.text) { t += '\n' + String(x.text).slice(0, 20000); if (known(t)) break; } }
+    }
+    return { status, text: t };
+  }
   async function router(ip) {
     const host = ip.split(':')[0];
     for (const base of ['http://' + host, 'https://' + host]) {
-      const r = await http(base + '/').catch(() => null);
+      const r = await routerPage(base);
       if (!r || !r.status) continue;
-      const t = String(r.text || '').slice(0, 20000);
+      const t = String(r.text || '').slice(0, 40000);
       if (/airos|ubnt|ubiquiti/i.test(t)) return { nano: true }; // هذا نانو فعلاً
       const brand = (ROUTERS.find(([, re]) => re.test(t)) || [])[0] || '';
       const title = ((t.match(/<title[^>]*>([^<]{1,60})/i) || [])[1] || '').trim();
