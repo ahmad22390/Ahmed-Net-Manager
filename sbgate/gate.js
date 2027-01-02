@@ -45,8 +45,8 @@ const rest = async (q, init = {}) => {
 // ---------- تحويل سجل ⇄ مستند فايربيس ----------
 const iso = t => String(t).replace(' ', 'T').replace(/\+00(:00)?$/, 'Z');
 const docName = (coll, id) => `${NAMEBASE}/${TP}/docs/${(coll + '__' + id).replace(/\//g, '_')}`;
-const toDoc = x => { const at = iso(x.updated_at), id = x.id.slice(x.coll.length + 1);
-  return { name: docName(x.coll, id), fields: { collection: { stringValue: x.coll }, id: { stringValue: id }, data: { stringValue: JSON.stringify(x.data ?? {}) },
+const toDoc = x => { const at = iso(x.updated_at), k = x.id.indexOf('/'), id = x.id.slice(k + 1);
+  return { name: docName(x.id.slice(0, k), id), fields: { collection: { stringValue: x.coll }, id: { stringValue: id }, data: { stringValue: JSON.stringify(x.data ?? {}) },
     deleted: { booleanValue: !!x.deleted }, updated_at: { timestampValue: at } }, createTime: at, updateTime: at }; };
 const val = v => v == null ? null : 'stringValue' in v ? v.stringValue : 'booleanValue' in v ? v.booleanValue : 'timestampValue' in v ? v.timestampValue
   : 'integerValue' in v ? +v.integerValue : 'doubleValue' in v ? v.doubleValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(val) : 'nullValue' in v ? null : undefined;
@@ -102,7 +102,9 @@ async function writeMine(ws) {
     const [c0, id0] = split(w.update.name), f = w.update.fields || {}, mask = w.updateMask?.fieldPaths;
     const old = cur.get(c0 + '/' + id0), has = k => !mask || mask.includes(k);
     const data = has('data') && f.data ? (() => { try { return JSON.parse(val(f.data)); } catch { return {}; } })() : old?.data ?? {};
-    up.push({ tenant: ss.uid, id: c0 + '/' + id0, coll: c0, data, deleted: has('deleted') && f.deleted ? !!val(f.deleted) : !!old?.deleted });
+    // اسم المستند (reboots__x) هو المفتاح، وحقل collection (rebootq) هو الي ينبحث بي
+    const coll = has('collection') && f.collection ? val(f.collection) : old?.coll || c0;
+    up.push({ tenant: ss.uid, id: c0 + '/' + id0, coll, data, deleted: has('deleted') && f.deleted ? !!val(f.deleted) : !!old?.deleted });
   }
   // نفس السجل أكثر من مرة بنفس الطلب: الأخير يغلب
   const last = [...new Map(up.map(x => [x.id, x])).values()];

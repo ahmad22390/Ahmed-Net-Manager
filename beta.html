@@ -1849,6 +1849,12 @@ const Cloud = (() => {
       after = j[j.length - 1].updated_at;
     }
   }
+  // أوامر السيرفر (بث مباشر، ريبوت، تردد): بالجديد تنكتب بـ Supabase حتى السيرفر (عن طريق البوابة) يشوفها
+  async function sbCmd(name, coll, id, data) {
+    const r = await net(`${SBC.url}/rest/v1/docs`, { method: 'POST', headers: sbH(await sbTok(), { Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify([{ tenant: sbs.uid, id: name + '/' + id, coll, data, deleted: false }]) });
+    return { ok: r.ok, status: r.status, json: () => r.json() };
+  }
   async function sbPush(part) {
     const body = part.map(({ row }) => ({ tenant: sbs.uid, id: row.collection + '/' + row.id, coll: row.collection, data: JSON.parse(row.data || '{}'), deleted: row.deleted }));
     const r = await net(`${SBC.url}/rest/v1/docs`, { method: 'POST', headers: sbH(await sbTok(), { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(body) });
@@ -2249,7 +2255,7 @@ const Cloud = (() => {
     if (id === liveId && Date.now() - liveAt < 120000) return true;
     liveId = id; liveAt = Date.now();
     const data = JSON.stringify({ id, until: Date.now() + 180000 });
-    const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('live', 'req'), fields: {
+    const r = SB ? await sbCmd('live', 'live', 'req', JSON.parse(data)).catch(() => null) : await req(DB() + ':commit', { writes: [{ update: { name: docName('live', 'req'), fields: {
       collection: { stringValue: 'live' }, id: { stringValue: 'req' }, data: { stringValue: data }, deleted: { booleanValue: false } } },
       updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }).catch(() => null);
     return !!r?.ok;
@@ -2257,7 +2263,7 @@ const Cloud = (() => {
   // طلب ريبوت: ينحط بالطابور، والسيرفر ياخذه خلال 30 ثانية وينفذه مرة وحدة
   async function reboot(item) {
     if (!active) throw new Error('سجّل الدخول للقاعدة أولاً');
-    const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('reboots', item.id), fields: {
+    const r = SB ? await sbCmd('reboots', 'rebootq', item.id, item) : await req(DB() + ':commit', { writes: [{ update: { name: docName('reboots', item.id), fields: {
       collection: { stringValue: 'rebootq' }, id: { stringValue: item.id }, data: { stringValue: JSON.stringify(item) }, deleted: { booleanValue: false } } },
       updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] });
     if (!r.ok) throw await fail(r, 'ما انرسل الأمر');
@@ -2265,7 +2271,7 @@ const Cloud = (() => {
   // طلب فحص أو تغيير تردد سكتر: نفس طابور الريبوت
   async function tune(item) {
     if (!active) throw new Error('سجّل الدخول للقاعدة أولاً');
-    const r = await req(DB() + ':commit', { writes: [{ update: { name: docName('tunes', item.id), fields: {
+    const r = SB ? await sbCmd('tunes', 'tuneq', item.id, item) : await req(DB() + ':commit', { writes: [{ update: { name: docName('tunes', item.id), fields: {
       collection: { stringValue: 'tuneq' }, id: { stringValue: item.id }, data: { stringValue: JSON.stringify(item) }, deleted: { booleanValue: false } } },
       updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] });
     if (!r.ok) throw await fail(r, 'ما انرسل الأمر');
