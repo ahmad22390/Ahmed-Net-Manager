@@ -5377,7 +5377,7 @@ const App = (() => {
     $('#top').innerHTML = view.title || view.top ? `<h1>${view.title}</h1>${view.top}` : '';
     $('#top').hidden = !(view.title || view.top);
     $('#view').innerHTML =
-      '<div class="note" style="text-align:center">🧪 النسخة التجريبية (Supabase) · الأصلية ما تتأثر</div>' + (Store.data.demo ? '<div class="note">البيانات الحالية أمثلة. للبدء ببياناتك: المزيد ← الإعدادات ← مسح.</div>' : '') +
+      '<div class="note" style="text-align:center">🧪 النسخة التجريبية (Supabase)</div>' + (Store.data.demo ? '<div class="note">البيانات الحالية أمثلة. للبدء ببياناتك: المزيد ← الإعدادات ← مسح.</div>' : '') +
       Plan.banner() +
       (Cloud.offline() ? (n => `<div class="note offline">📴 <b>ماكو نت هسه.</b> اشتغل عادي، كلشي تسجّله ينحفظ بالتليفون${n ? ` (<b>${n}</b> تغيير بالانتظار)` : ''} ويترفع وحده أول ما يرجع النت.</div>`)(Cloud.pending())
         : Cloud.error ? `<div class="note bad">${UI.esc(Cloud.error)}. سيُعاد الحفظ تلقائياً.</div>` : '') +
