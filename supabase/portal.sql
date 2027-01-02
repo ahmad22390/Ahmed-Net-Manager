@@ -9,7 +9,8 @@ create table if not exists public.cards (
 alter table public.cards enable row level security;
 drop policy if exists cards_owner on public.cards;
 create policy cards_owner on public.cards for all to authenticated
-  using (tenant = auth.uid()) with check (tenant = auth.uid() and octet_length(f::text) < 20000);
+  using (tenant = auth.uid()) with check (tenant = auth.uid() and octet_length(f::text) < 500000);
+grant select, insert, update, delete on public.cards to authenticated;
 
 -- صفحة المشترك (بدون حساب) تقرا بطاقة وحدة بس بمفتاحها الطويل
 create or replace function public.card(k text) returns jsonb language sql stable security definer set search_path = public as $$
