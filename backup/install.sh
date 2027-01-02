@@ -26,4 +26,5 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 systemctl enable --now azo-backup.timer >/dev/null 2>&1
-node /root/backup/backup.js
+# النسخة تصرف قراءات: نسويها بالتنصيب بس إذا ماكو نسخة اليوم
+if ls /root/backups/azonet-$(date -u +%F).azb >/dev/null 2>&1; then echo "✓ نسخة اليوم موجودة (الجاية الساعة 4 الصبح)"; node -e "const s=require('/root/backups/status.json');console.log(s.ok?'✓ آخر نسخة سليمة':'✗ آخر نسخة: '+s.err)" 2>/dev/null || true; else node /root/backup/backup.js; fi

@@ -110,7 +110,8 @@ const ms = t => Date.parse(t) || 0;
 // أول مرة: نقارن الجهتين كامل، والأحدث يغلب
 async function first() {
   log('أول تشغيل: نقارن Firebase و Supabase كامل…');
-  const [a, b] = [await fbQuery(''), await sbQuery('')];
+  // Supabase أول (مجاني): إذا الدخول فشل ما نصرف قراءات Firebase على الفاضي
+  const b = await sbQuery(''), a = await fbQuery('');
   const A = new Map(a.map(x => [key(x), x])), B = new Map(b.map(x => [key(x), x]));
   const toSb = [], toFb = [], known = {};
   for (const k of new Set([...A.keys(), ...B.keys()])) {
@@ -149,7 +150,7 @@ async function main() {
   fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
   if (process.argv.includes('--login')) return login();
   log('جسر أزو نت (Firebase ⇄ Supabase) — Firebase كل', FB_EVERY / 1000, 'ثانية، Supabase كل', SB_EVERY / 1000);
-  for (;;) { try { if (!st) await first(); break; } catch (e) { log('✗', e.message); await sleep(60000); } }
+  for (let wait = 60000; ; wait = Math.min(wait * 2, 3600e3)) { try { if (!st) await first(); break; } catch (e) { log('✗', e.message); await sleep(wait); } }
   let fbAt = 0;
   for (;;) {
     try { await pass('sb'); } catch (e) { log('✗ Supabase:', e.message); }
