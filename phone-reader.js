@@ -494,8 +494,76 @@ window.PhoneReader = (() => {
       } finally { await logout(S); }
       return { list: out, ...extra };
     }
-    return { wifi, info, reboot, devices };
+    return { wifi, info, reboot, devices, md5 };
   })();
+
+  // ---------- راوتر Tenda (AC و F و N الجديدة: صفحة /goform): دخول بالباسورد بس ----------
+  const TD = (() => {
+    const FORMH = { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' };
+    const J = t => { try { return JSON.parse(String(t || '').trim()); } catch { return null; } };
+    async function login(ip, cred) {
+      const host = String(ip).split(':')[0], port = String(ip).split(':')[1], pass = String(cred.pass || '');
+      const bases = [...(port ? ['http://' + host + ':' + port] : []), 'http://' + host, 'http://' + host + ':8080', 'https://' + host];
+      let last = new Error('ما يوصل للراوتر');
+      for (const base of bases) {
+        const page = await http(base + '/').catch(() => null); if (!page?.status) continue;
+        // كل موديل يشفر الباسورد بطريقة: MD5 (الأغلب)، Base64 (القديمة)، أو بدون
+        for (const pw of [TP.md5(pass), btoa(unescape(encodeURIComponent(pass))), pass]) {
+          const jar = {}; take(page, jar);
+          const r = await http(base + '/login/Auth', { method: 'POST', headers: { ...FORMH, Referer: base + '/', ...(Object.keys(jar).length && { Cookie: cookie(jar) }) }, body: 'username=' + encodeURIComponent(cred.user || 'admin') + '&password=' + encodeURIComponent(pw) }).catch(() => null);
+          if (!r?.status) continue; take(r, jar);
+          const w = await http(base + '/goform/WifiBasicGet?' + Math.random(), { headers: { Referer: base + '/', Cookie: cookie(jar) } }).catch(() => null), j = J(w?.text);
+          if (j && ('wrlSsid' in j || 'wrlEn' in j)) return { base, jar, wifi: j };
+          last = new Error(r.status === 404 ? 'موديل تيندا هذا ما مدعوم بعد' : 'باسورد الراوتر غلط، أو موديل تيندا ما مدعوم بعد');
+        }
+      }
+      throw last;
+    }
+    const hd = S => ({ Referer: S.base + '/', Cookie: cookie(S.jar) });
+    async function wifi(ip, cred, next) {
+      const S = await login(ip, cred), cur = S.wifi, out = [];
+      if (cur.wrlSsid != null) out.push({ band: '2.4G', ssid: cur.wrlSsid });
+      if (cur.wrlSsid_5g != null || cur.wrlSsid5g != null) out.push({ band: '5G', ssid: cur.wrlSsid_5g ?? cur.wrlSsid5g });
+      if (!out.length) throw new Error('دخلنا للراوتر بس ما لگينا إعدادات الواي فاي');
+      if (next) {
+        // نرجع نفس الإعدادات كلها، ونبدل الباسورد بس
+        const body = Object.entries(cur).filter(([, v]) => v == null || typeof v !== 'object').map(([k, v]) => [k, /^wrlPwd(_?5g)?$/i.test(k) ? next : v]);
+        const r = await http(S.base + '/goform/WifiBasicSet', { method: 'POST', headers: { ...FORMH, ...hd(S) }, body: body.map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v ?? '')).join('&') });
+        const j = J(r.text); if (r.status !== 200 || (j && String(j.errCode ?? 0) !== '0')) throw new Error('الراوتر رفض تغيير الباسورد' + (j?.errCode != null ? ' (' + j.errCode + ')' : ''));
+      }
+      return out;
+    }
+    async function devices(ip, cred) {
+      const S = await login(ip, cred);
+      for (const path of ['/goform/getOnlineList', '/goform/GetOnlineList', '/goform/getQos']) {
+        const r = await http(S.base + path + '?' + Math.random(), { headers: hd(S) }).catch(() => null), j = J(r?.text);
+        const arr = Array.isArray(j) ? j : Array.isArray(j?.onlineList) ? j.onlineList : Array.isArray(j?.qosList) ? j.qosList : null;
+        if (!arr) continue;
+        const f = (x, re) => { const k = Object.keys(x).find(k => re.test(k)); return k ? String(x[k] || '') : ''; };
+        return { list: arr.filter(x => x && typeof x === 'object').map(x => ({ name: f(x, /hostname|devname|name$/i), ip: f(x, /ip$/i), mac: f(x, /mac$/i), conn: /wire|lan|eth/i.test(f(x, /connect|type|access/i)) ? 'wired' : /5g/i.test(f(x, /band|connect|type/i)) ? 'wifi5' : 'wifi' })) };
+      }
+      throw new Error('دخلنا للراوتر بس هذا الموديل ما يطلّع قائمة المربوطين');
+    }
+    async function info(ip, cred) {
+      const S = await login(ip, cred);
+      for (const path of ['/goform/GetSysStatus', '/goform/SysToolGetStatus', '/goform/getStatus', '/goform/GetRouterStatus']) {
+        const r = await http(S.base + path + '?' + Math.random(), { headers: hd(S) }).catch(() => null), j = J(r?.text);
+        if (!j || typeof j !== 'object') continue;
+        const f = re => { for (const [k, v] of Object.entries(j)) if (re.test(k) && v) return String(v); return ''; };
+        return { gen: 'Tenda', model: f(/model|product/i), hw: f(/hard|hw/i), fw: f(/soft|firm|fw|version/i) };
+      }
+      return { gen: 'Tenda', model: '', hw: '', fw: '' };
+    }
+    async function reboot(ip, cred) {
+      const S = await login(ip, cred);
+      const r = await http(S.base + '/goform/SysToolReboot', { method: 'POST', headers: { ...FORMH, ...hd(S) }, body: 'action=0' }).catch(() => null);
+      if (!r || r.status >= 400) await http(S.base + '/goform/SysToolReboot?' + Math.random(), { headers: hd(S) }).catch(() => null);
+      return true;
+    }
+    return { wifi, devices, info, reboot };
+  })();
+  // نختار حسب نوع الراوتر: تيندا بطريقتها، والباقي TP-Link
+  const RT = k => async (ip, ...a) => { const b = (await router(ip).catch(() => null))?.brand; return (b === 'Tenda' ? TD : TP)[k](ip, ...a); };
 
   // ---------- ريبوت: نفس خطوات السيرفر ----------
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -639,5 +707,5 @@ window.PhoneReader = (() => {
 
   window.print = () => N.print();
   window.__azoBack ||= () => { if (UI.$('#modal').hidden) return false; UI.close(); return true; };
-  return { mtClients, mtNeighbors, thru, tpDevices: TP.devices, tpWifi: TP.wifi, tpInfo: TP.info, tpReboot: TP.reboot, ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
+  return { mtClients, mtNeighbors, thru, tpDevices: RT('devices'), tpWifi: RT('wifi'), tpInfo: RT('info'), tpReboot: RT('reboot'), ready, liveReady, reboot, nano, station, watch, unwatch, bar, sweep, readSub, readDevice, earthlink, vpn: vpnOn, hasEarthlink: () => typeof N.earthlink === 'function' };
 })();

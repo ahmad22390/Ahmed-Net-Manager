@@ -3505,7 +3505,7 @@ const Devices = (() => {
         Store.log?.('edit', `غيّر باسورد الواي فاي لـ ${s.name}`);
         UI.modal('تغيّر باسورد الواي فاي ✓', `<p>الشبكات اللي تغيّرت:</p><div class="list">${list.map(x => `<div class="row"><span class="grow"><b dir="auto">${esc(x.ssid)}</b><div class="sub">${x.band}</div></span></div>`).join('')}</div>
           <p class="sub">الباسورد الجديد: <b dir="ltr">${esc(pw)}</b></p>`);
-      }).catch(e => UI.modal('ما تغيّر الباسورد', `<p>${esc(e.message)}</p><p class="sub">تأكد إن الراوتر TP-Link، وإن صفحته تنفتح من زر الترس، وباسوردها صحيح.</p>`));
+      }).catch(e => UI.modal('ما تغيّر الباسورد', `<p>${esc(e.message)}</p><p class="sub">مدعوم: TP-Link وTenda. تأكد إن صفحة الراوتر تنفتح من زر الترس، وباسوردها صحيح.</p>`));
     }, 'غيّر الباسورد');
   }
   function routerAct(id, what) {
