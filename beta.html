@@ -1769,6 +1769,12 @@ const Cloud = (() => {
       const r = await net(`${DB()}/${secPath()}`, { headers: { Authorization: 'Bearer ' + session.idToken } }).catch(() => ({ ok: false, status: 0 }));
       if (!r.ok && r.status !== 404) {
         // الجديدة وFirebase ما يرد: إذا الباسوردات موجودة بهذا الجهاز نرفعها للجديدة
+        // وإذا هذا الجهاز الجديدة بيه بدون باسوردات: ناخذها من الأصلية المحفوظة بنفس الجهاز (تطبيق الأندرويد)
+        if (SB && !Object.keys(secretsOf(d).dev).length) { const o = read('isp-manager-v1'); if (o?.devices) {
+          const so = secretsOf(o); if (Object.keys(so.dev).length) {
+            for (const x of d.devices || []) { x.user ||= so.dev[x.id]?.user || ''; x.pass ||= so.dev[x.id]?.pass || ''; }
+            Object.assign(d, { tgToken: d.tgToken || so.tgToken, tgRelay: d.tgRelay || so.tgRelay, devCreds: { ...so.devCreds, ...d.devCreds }, routerCreds: { ...so.router, ...d.routerCreds }, pushKey: d.pushKey || so.pushKey });
+            d.nanoCreds = { ...nanoCredsFrom(so, d), ...d.nanoCreds }; } } }
         if (SB && Object.keys(secretsOf(d).dev).length) { await writeSecrets(d, d.secAt || Date.now()); Store.saveLocal(); }
         return;
       }
