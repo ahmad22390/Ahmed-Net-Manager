@@ -4,6 +4,7 @@ set -e
 DIR=/root/bridge; mkdir -p "$DIR"; chmod 700 "$DIR"
 curl -fsSL "https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/${REF:-main}/bridge/bridge.js" -o "$DIR/bridge.new.js"
 node --check "$DIR/bridge.new.js" && mv "$DIR/bridge.new.js" "$DIR/bridge.js"
+curl -fsSL "https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/${REF:-main}/bridge/switch.sh" -o "$DIR/switch.sh" && bash -n "$DIR/switch.sh"
 N=$(command -v node)
 cat > /etc/systemd/system/azonet-bridge.service <<EOF
 [Unit]
@@ -18,6 +19,8 @@ RestartSec=20
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
+# إذا رجعت للقديم بـ switch.sh old: التحديث ما يشغّل الجسر وحده
+if [ -f "$DIR/state.json" ] && ! systemctl is-enabled azonet-bridge >/dev/null 2>&1; then echo "الجسر مطفّي (رجعت للقديم). حتى ترجع للجديد: bash $DIR/switch.sh new"; exit 0; fi
 systemctl enable azonet-bridge >/dev/null 2>&1
 systemctl restart azonet-bridge
 sleep 25
