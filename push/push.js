@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const DIR = __dirname, KEY = path.join(DIR, 'sa.json'), STATE = path.join(DIR, 'state.json'), LOG = path.join(DIR, 'push.log');
 const EVERY = 4 * 60000, DAY = 86400000, SOON = 3 * DAY, TZ = 3 * 3600000; // بغداد UTC+3
 const sa = JSON.parse(fs.readFileSync(KEY, 'utf8')), PROJECT = sa.project_id;
-const DB = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const DB = (process.env.FB_DB || 'https://firestore.googleapis.com') + `/v1/projects/${PROJECT}/databases/(default)/documents`;
 const log = (...a) => { const l = new Date(Date.now() + TZ).toISOString().slice(5, 19).replace('T', ' ') + ' ' + a.join(' '); console.log(l); try { fs.appendFileSync(LOG, l + '\n'); if (fs.statSync(LOG).size > 2e6) fs.writeFileSync(LOG, l + '\n'); } catch { } };
 
 // ---------- مفتاح الخدمة → توكن گوگل ----------

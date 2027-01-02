@@ -7,7 +7,7 @@ process.env.TZ = process.env.TZ || 'Asia/Baghdad';
 const fs = require('fs'), path = require('path');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 const BASE = `projects/${APP.projectId}/databases/(default)/documents`;
-const ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
+const ROOT = (process.env.FB_DB || 'https://firestore.googleapis.com') + '/v1/' + BASE;
 const VERSION = 'hub-1.5';
 // نفس متغيرات قوالب التطبيق ({الاسم} {الدين} ...)، للتذكير التلقائي
 const DAY = 864e5;
@@ -143,7 +143,7 @@ class Agent {
     return out;
   }
   async writeDoc(col, id, data) {
-    const r = await get(`https://firestore.googleapis.com/v1/${BASE}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await this.token() },
+    const r = await get(`${ROOT.slice(0, -BASE.length)}${BASE}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await this.token() },
       body: JSON.stringify({ writes: [{ update: { name: `${BASE}/${this.tp}/docs/${(col + '__' + id).replace(/\//g, '_')}`, fields: {
         collection: { stringValue: col }, id: { stringValue: id }, data: { stringValue: JSON.stringify(data) }, deleted: { booleanValue: false } } },
         updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }] }] }) });

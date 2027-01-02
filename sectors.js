@@ -5,7 +5,7 @@ process.env.TZ = process.env.TZ || 'Asia/Baghdad';
 const { execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), https = require('https'), net = require('net'), crypto = require('crypto');
 const APP = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
-const ROOT = `https://firestore.googleapis.com/v1/projects/${APP.projectId}/databases/(default)/documents`;
+const ROOT = (process.env.FB_DB || 'https://firestore.googleapis.com') + `/v1/projects/${APP.projectId}/databases/(default)/documents`;
 const cfg = JSON.parse(fs.readFileSync(process.env.AGENT_CFG || '/root/nano-agent/config.json', 'utf8'));
 const EVERY = 2 * 60000;
 const log = (...a) => console.log(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad' }), ...a);

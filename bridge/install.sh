@@ -1,6 +1,8 @@
 #!/bin/bash
 # جسر أزو نت: نفس بياناتك بالأصلية (Firebase) والتجريبية (Supabase) + كل خدمات السيرفر
 set -e
+# السيرفر على الجديد (البوابة): الجسر مو محتاج
+if [ "$(cat /root/sbgate/mode 2>/dev/null)" = new ]; then echo "✓ السيرفر على الجديد، الجسر مطفّي"; exit 0; fi
 DIR=/root/bridge; mkdir -p "$DIR"; chmod 700 "$DIR"
 curl -fsSL "https://raw.githubusercontent.com/ahmad22390/Ahmed-Net-Manager/${REF:-main}/bridge/bridge.js" -o "$DIR/bridge.new.js"
 node --check "$DIR/bridge.new.js" && mv "$DIR/bridge.new.js" "$DIR/bridge.js"

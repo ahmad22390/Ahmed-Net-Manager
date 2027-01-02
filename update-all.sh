@@ -8,4 +8,5 @@ echo "=== 2) الإشعارات"; curl -fsSL "$R/push/install.sh" | bash -s "$S"
 echo "=== 3) النسخة الاحتياطية"; curl -fsSL "$R/backup/install.sh" | REF="$S" bash
 echo "=== 4) قواعد فايربيس"; curl -fsSL "$R/push/deploy-rules.js" -o /root/push/deploy-rules.js && node /root/push/deploy-rules.js "$S"
 echo "=== 5) جسر التجريبية"; curl -fsSL "$R/bridge/install.sh" | REF="$S" bash
+echo "=== 6) تحويل السيرفر للجديد"; curl -fsSL "$R/sbgate/install.sh" | REF="$S" bash
 echo "=== خلص. صوّر الشاشة ودزها"

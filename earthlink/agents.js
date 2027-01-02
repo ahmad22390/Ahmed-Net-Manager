@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const EL = require('./earthlink');
 const APP = { projectId: 'ahmed-f644f' };
-const BASE = `projects/${APP.projectId}/databases/(default)/documents`, ROOT = 'https://firestore.googleapis.com/v1/' + BASE;
+const BASE = `projects/${APP.projectId}/databases/(default)/documents`, ROOT = (process.env.FB_DB || 'https://firestore.googleapis.com') + '/v1/' + BASE;
 const KEY = path.join(__dirname, 'el-key.pem');
 const get = (u, init = {}) => fetch(u, { signal: AbortSignal.timeout(60000), ...init });
 
