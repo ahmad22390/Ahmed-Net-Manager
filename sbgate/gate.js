@@ -134,6 +134,11 @@ async function handle(req, body) {
       const x = (await getRows([[c, id]])).get(c + '/' + id); return { json: x ? toDoc(x) : {} };
     }
   }
+  // باسوردات صاحب الشغل: من جدول secrets بالجديد (إذا ما موجودة بعد، من Firebase)
+  if (req.method === 'GET' && path === own + '/secrets/main') {
+    const j = await rest(`secrets?select=data,updated_at&tenant=eq.${ss.uid}`);
+    if (j[0]?.data) return { json: { name: `${NAMEBASE}/${TP}/secrets/main`, fields: { data: { stringValue: JSON.stringify(j[0].data) } }, updateTime: iso(j[0].updated_at) } };
+  }
   // قائمة مستنداته
   if (req.method === 'GET' && path === own + '/docs') {
     const size = Math.min(+u.searchParams.get('pageSize') || 300, 1000), off = +(u.searchParams.get('pageToken') || 0);

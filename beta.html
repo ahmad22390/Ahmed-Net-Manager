@@ -1749,7 +1749,11 @@ const Cloud = (() => {
   const secPath = () => TP() + '/secrets/main';
   async function writeSecrets(d, at) {
     const v = JSON.stringify(secretsOf(d));
-    if (SB) { d.secAt = secLoaded = at; secHash = H(v); return; } // التجريبية تقرا الباسوردات من الأصلية بس، ما تكتبها
+    if (SB) { // الجديدة: الباسوردات بجدول secrets (صاحب الشغل بس يقراها، والسيرفر عن طريق البوابة)
+      const r = await net(`${SBC.url}/rest/v1/secrets`, { method: 'POST', headers: sbH(await sbTok(), { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify([{ tenant: sbs.uid, data: JSON.parse(v) }]) });
+      if (!r.ok) throw new Error('تعذر حفظ الباسوردات (Supabase ' + r.status + ')');
+      d.secAt = secLoaded = at; secHash = H(v); return;
+    }
     const r = await req(DB() + ':commit', { writes: [{ update: { name: `projects/${cfg.projectId}/databases/(default)/documents/${secPath()}`, fields: { data: { stringValue: v } } } }] });
     if (!r.ok) throw await fail(r, 'تعذر حفظ الباسوردات');
     d.secAt = secLoaded = at; secHash = H(v);
@@ -1757,10 +1761,21 @@ const Cloud = (() => {
   async function loadSecrets() {
     const d = Store.data;
     if (!owner() || (d.secAt && d.secAt === secLoaded)) return;
-    const r = await net(`${DB()}/${secPath()}`, { headers: { Authorization: 'Bearer ' + session.idToken } });
-    if (!r.ok && r.status !== 404) return; // ما وصلنا للأسرار: نخلي كل شي مثل ما هو
-    let s = null;
-    if (r.ok) try { s = JSON.parse((await r.json()).fields.data.stringValue); } catch { return; }
+    let s = null, fromSb = false;
+    if (SB) { const j = await (await net(`${SBC.url}/rest/v1/secrets?select=data&tenant=eq.${sbs.uid}`, { headers: sbH(await sbTok()) })).json().catch(() => []); if (j?.[0]?.data) { s = j[0].data; fromSb = true; } }
+    if (!fromSb) {
+      const r = await net(`${DB()}/${secPath()}`, { headers: { Authorization: 'Bearer ' + session.idToken } }).catch(() => ({ ok: false, status: 0 }));
+      if (!r.ok && r.status !== 404) {
+        // الجديدة وFirebase ما يرد: إذا الباسوردات موجودة بهذا الجهاز نرفعها للجديدة
+        if (SB && Object.keys(secretsOf(d).dev).length) { await writeSecrets(d, d.secAt || Date.now()); Store.saveLocal(); }
+        return;
+      }
+      if (r.ok) try { s = JSON.parse((await r.json()).fields.data.stringValue); } catch { return; }
+      if (SB && s) { Object.assign(d, { tgToken: s.tgToken || d.tgToken || '', tgRelay: s.tgRelay || d.tgRelay || '', devCreds: { ...s.devCreds, ...d.devCreds } });
+        for (const x of d.devices || []) { x.user ||= s.dev?.[x.id]?.user || ''; x.pass ||= s.dev?.[x.id]?.pass || ''; }
+        d.nanoCreds = { ...nanoCredsFrom(s, d), ...d.nanoCreds }; d.routerCreds = { ...s.router, ...d.routerCreds }; d.pushKey ||= s.pushKey || '';
+        await writeSecrets(d, d.secAt || Date.now()); Store.saveLocal(); return; }
+    }
     if (s && d.secAt) {
       Object.assign(d, { tgToken: s.tgToken || '', tgRelay: s.tgRelay || '', devCreds: s.devCreds || {} });
       for (const x of d.devices || []) Object.assign(x, { user: s.dev?.[x.id]?.user || '', pass: s.dev?.[x.id]?.pass || '' });
@@ -1779,7 +1794,7 @@ const Cloud = (() => {
   }
   async function pushSecrets() {
     const d = Store.data;
-    if (SB || !owner() || !secHash || d.secAt === 0) return;
+    if (!owner() || !secHash || d.secAt === 0) return;
     if (!d.secAt || H(JSON.stringify(secretsOf(d))) !== secHash) await writeSecrets(d, Date.now());
   }
 
