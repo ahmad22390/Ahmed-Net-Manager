@@ -2187,7 +2187,8 @@ const Cloud = (() => {
     }
     let rows = await fetchRows(''), migrated = false, imported = false;
     // التجريبية فارغة: ننسخ بياناتك من الأصلية (فايربيس) مرة وحدة
-    if (SB && !rows.length && owner()) { rows = await fbRows(''); imported = rows.length > 0; }
+    let fbMiss = false;
+    if (SB && !rows.length && owner()) { try { rows = await fbRows(''); } catch { rows = []; fbMiss = true; } imported = rows.length > 0; }
     // نقل البيانات القديمة لمساحة صاحبها (مرة وحدة)
     if (!rows.length && owner() && legacyOwner()) {
       try { rows = await fetchRows('', true); migrated = rows.length > 0; } catch { rows = []; }
@@ -2219,6 +2220,7 @@ const Cloud = (() => {
     active = true;
     if (migrated) { snap = new Map(); since = ''; note = 'تم نقل بياناتك لمساحتك الخاصة ✓'; }
     if (imported) { snap = new Map(); since = ''; note = 'النسخة التجريبية: انسخت بياناتك من الأصلية ✓'; }
+    if (fbMiss) note = 'ما گدرنا نجيب بياناتك من Firebase هسه. انسخها من التطبيق الأصلي: الإعدادات ← نسخة احتياطية ← نسخ، وهنا: الإعدادات ← استعادة';
     await loadSecrets(); await pushNow();
     if (!SB) await syncAccess().catch(() => {});
     saveSync(); Store.saveLocal();
