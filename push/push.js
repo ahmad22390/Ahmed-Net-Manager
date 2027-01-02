@@ -159,9 +159,17 @@ async function requestsOnce() {
 async function once() {
   await requestsOnce().catch(e => log('✗ طلبات الصيانة —', e.message));
   if (!tenants.length || Date.now() - tenantsAt > 3600e3) {
-    const res = await api(`${DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'accounts' }], select: { fields: [{ fieldPath: 'email' }] } } });
-    tenants = res.filter(x => x.document).map(x => 'tenants/' + x.document.name.split('/').pop());
-    tenantsAt = Date.now();
+    try {
+      const res = await api(`${DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'accounts' }], select: { fields: [{ fieldPath: 'email' }] } } });
+      tenants = res.filter(x => x.document).map(x => 'tenants/' + x.document.name.split('/').pop());
+      tenantsAt = Date.now();
+    } catch (e) {
+      // Firebase ما يرد (حصة): على الأقل صاحب الشغل الي بياناته بالجديد (البوابة) توصله إشعاراته
+      if (!tenants.length && process.env.FB_DB) { const o = await (await fetch(process.env.FB_DB + '/azo/owner')).json().catch(() => null); if (o?.tp) tenants = [o.tp]; }
+      if (!tenants.length) throw e;
+      log('✗ قائمة الوكلاء —', e.message, '· نكمل بالي عندنا');
+      tenantsAt = Date.now() - 3000e3; // نعيد المحاولة بعد 10 دقايق
+    }
   }
   // وكيل ما عنده تليفون مسجل للإشعارات: نفحصه كل نص ساعة بس، مو كل 4 دقائق (كل فحص = قراءة)
   for (const tp of tenants) {

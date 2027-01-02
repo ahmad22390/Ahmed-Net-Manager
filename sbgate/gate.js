@@ -121,6 +121,8 @@ async function pass(req, body, path) {
 async function handle(req, body) {
   await owner(); await sbTok();
   const u = new URL(req.url, 'http://x'), path = u.pathname, json = () => JSON.parse(body.toString() || '{}');
+  // الخدمات تسأل: منو صاحب الشغل الي بياناته بالجديد؟
+  if (path === '/azo/owner') return { json: { tp: TP } };
   const own = DOCS + '/' + TP;
   // استعلام على مستندات صاحب الشغل
   if (req.method === 'POST' && path === own + ':runQuery') { const b = json(); if (b.structuredQuery?.from?.[0]?.collectionId === 'docs') return { json: await runQuery(b.structuredQuery) }; }
