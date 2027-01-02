@@ -206,7 +206,7 @@ window.PhoneReader = (() => {
   // sub: النانو من IP ثابت، أو IP الجلسة إذا المشترك متصل هسه (لأن بعد ما يفصل ممكن يصير لغيره)
   const targetOf = s => String(s.nanoIp || (s.online ? s.ip : '') || '').trim();
   // راوتر مو نانو: نفتح صفحته الرئيسية ونعرف نوعه من كلامها
-  const ROUTERS = [['TP-Link', /tp-?link|archer|tl-wr|deco|tplinkwifi|userrpm|loginrpm|\/webpages\//i], ['Tenda', /tenda|tendawifi|\/goform\/|reasy/i], ['Mercusys', /mercusys/i], ['Huawei', /huawei|hg8|echolife/i], ['ZTE', /\bzte\b|zxhn/i],
+  const ROUTERS = [['TP-Link', /tp-?link|\barcher\b|tl-wr|\bdeco\b|tplinkwifi|userrpm|loginrpm|\/webpages\//i], ['Tenda', /tenda|tendawifi|\/goform\/|reasy/i], ['Mercusys', /mercusys/i], ['Huawei', /huawei|hg8|echolife/i], ['ZTE', /\bzte\b|zxhn/i],
     ['MikroTik', /routeros|mikrotik|webfig/i], ['D-Link', /d-?link|dir-\d/i], ['Netis', /netis/i], ['Xiaomi', /xiaomi|miwifi|redmi/i], ['Totolink', /totolink/i], ['Cudy', /cudy/i], ['Asus', /asus|rt-[an]/i], ['Nokia', /nokia|g-240/i]];
   // الصفحة الرئيسية لهواية راوترات (Tenda و TP-Link الجديدة) فارغة وتحوّل لصفحة الدخول بالجافاسكربت: نلحكها
   const hop = t => (String(t).match(/http-equiv=["']?refresh[^>]*url=([^"'>\s]+)/i) || String(t).match(/(?:window\.|top\.|self\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']/i) || [])[1] || '';
@@ -231,8 +231,9 @@ window.PhoneReader = (() => {
       if (!r || !r.status) continue;
       const t = String(r.text || '').slice(0, 40000);
       if (/airos|ubnt|ubiquiti/i.test(t)) return { nano: true }; // هذا نانو فعلاً
-      const brand = (ROUTERS.find(([, re]) => re.test(t)) || [])[0] || '';
       const title = ((t.match(/<title[^>]*>([^<]{1,60})/i) || [])[1] || '').trim();
+      // العنوان أول (أدق)، بعدين كلام الصفحة. مثلاً «text-decoration» بصفحة تيندا جان ينحسب TP-Link (deco)
+      const brand = (ROUTERS.find(([, re]) => re.test(title)) || ROUTERS.find(([, re]) => re.test(t)) || [])[0] || '';
       // شنو يطلب الدخول: باسورد بس، لو يوزر وباسورد
       let login = '';
       if (brand === 'TP-Link') { const k = await http(base + '/cgi-bin/luci/;stok=/login?form=keys&operation=read', { method: 'POST' }).catch(() => null); if (k && /"password"\s*:\s*\[/.test(k.text || '')) login = 'pass'; }
@@ -245,10 +246,10 @@ window.PhoneReader = (() => {
   }
   async function routerInfo(ip, prev) {
     const p = await native('ping', { host: ip.split(':')[0] }).catch(() => ({ alive: false }));
-    if (prev && prev.ip === ip && prev.known && 'login' in prev) return { ...prev, ok: !!p.alive };
+    if (prev && prev.ip === ip && prev.known && 'login' in prev && prev.rv === 2) return { ...prev, ok: !!p.alive };
     const rt = p.alive ? await router(ip).catch(() => null) : null;
     if (rt?.nano) return null; // IP الجلسة طلع نانو مو راوتر: ما نبيّن سطر راوتر
-    return { ip, ok: !!p.alive, known: !!rt, brand: rt?.brand || '', login: rt?.login || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
+    return { ip, ok: !!p.alive, known: !!rt, rv: 2, brand: rt?.brand || '', login: rt?.login || '', model: rt ? [rt.brand, rt.title].filter(Boolean).join(' · ') : '' };
   }
   // سرعة كل مشترك على السكتر هسه: من فرق البايتات بين قراءة وقراءة (آخر 3 دقايق، بالذاكرة بس)
   const thruMap = new Map();
@@ -273,16 +274,16 @@ window.PhoneReader = (() => {
     const ip = targetOf(s), base = { id: s.id, ip, ts: Date.now(), via: 'phone' }, old = readings.get(s.id) || nanoSaved(s.id);
     let r;
     // عرفناه راوتر قبل: بس نتأكد يستجيب، وما نجرب باسوردات النانو عليه
-    if (old?.kind === 'router' && old.ip === ip) {
+    if (old?.kind === 'router' && old.ip === ip && old.rv === 2) {
       const p = await native('ping', { host: ip.split(':')[0] }).catch(() => ({ alive: false }));
-      r = { ...base, ok: !!p.alive, error: p.alive ? '' : 'ما يوصل', kind: 'router', brand: old.brand, model: old.model };
+      r = { ...base, ok: !!p.alive, error: p.alive ? '' : 'ما يوصل', kind: 'router', rv: 2, brand: old.brand, model: old.model, login: old.login };
       r.ts = Date.now(); readings.set(s.id, r); return r;
     }
     try { const { info: i } = await readHost(ip, 'auto', (Store.data.nanoCreds || {})[s.id] || {}, false);
       r = { ...base, ok: true, error: '', signal: i.signal, ccq: i.ccq, lan: i.lan, lanSpeed: i.lan, plugged: i.lan == null ? undefined : i.lan > 0, duplex: i.duplex ?? undefined, model: i.model, ap: String(i.ssid || '').replace(/&amp;/g, '&'), hostname: i.hostname, noise: i.noise };
     } catch (e) {
       const rt = await router(ip).catch(() => null);
-      r = rt && !rt.nano ? { ...base, ok: true, error: '', kind: 'router', brand: rt.brand, login: rt.login || '', model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
+      r = rt && !rt.nano ? { ...base, ok: true, error: '', kind: 'router', rv: 2, brand: rt.brand, login: rt.login || '', model: [rt.brand, rt.title].filter(Boolean).join(' · ') || 'راوتر' } : { ...base, ok: false, error: e.message };
     }
     // عنده IP نانو مضاف، و IP الجلسة من ساس غيره: هذا الراوتر، نشوف يستجيب ونوعه
     const sip = String(s.online && s.ip || '').trim();
