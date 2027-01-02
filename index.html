@@ -605,6 +605,10 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 <div id="modal" dir="rtl" lang="ar" hidden></div>
 <div id="toast" dir="rtl" role="status" hidden></div>
 <script>
+// هذا الجهاز اختار النسخة الجديدة (Supabase): نفتحها بدل الأصلية
+try { if (localStorage.getItem('azo-use-new') === '1' && !/[?&]old=1/.test(location.search)) location.replace('beta.html' + location.hash); } catch {}
+</script>
+<script>
 // إعدادات Firebase لمشروع ahmed-f644f (مفتاح الويب عام ومحمي بقواعد Firestore)
 window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 </script>
@@ -4191,6 +4195,7 @@ const More = (() => {
         <div class="row"><span class="grow">قارئ النانو<div class="sub">${(() => { const a = (Store.data.nano || []).find(n => n.id === '_agent');
           return a ? `آخر تشغيل ${when(a.ts)} · ${a.ok || 0} يستجيب · ${a.fail || 0} لا يستجيب` : 'غير مشغّل'; })()}</div></span></div>
         ${Cloud.isActive() ? '' : '<div class="row"><span class="grow">ربط الخادم</span><button data-act="token">إدخال الرمز</button></div>'}
+        <div class="row"><span class="grow">🆕 النسخة الجديدة<div class="sub">هذا الجهاز يفتح الجديدة دائماً</div></span><button data-act="useNew">افتح</button></div>
         <div class="row"><span class="grow">نسخة احتياطية</span><button data-act="backup">نسخ</button><button data-act="restore">استعادة</button></div>
         ${Store.can('settings') ? '<div class="row"><span class="grow">مسح كل البيانات</span><button class="danger" data-act="reset">مسح</button></div>' : ''}</div>`
     })
@@ -4697,6 +4702,7 @@ const More = (() => {
     copyLog: () => UI.copy(['التاريخ\tالنوع\tالتفاصيل\tالمبلغ\tالموظف',
       ...filtered().map(l => [when(l.ts), TYPES[l.type], l.text, l.amount || '', l.userName].join('\t'))].join('\n')),
     token: () => form('ربط الخادم', field('token', 'الرمز المكتوب في config.json', UI.server.token, 'password'), v => { connect(v.token.trim()); }),
+    useNew: () => { try { localStorage.setItem('azo-use-new', '1'); } catch {} location.replace('beta.html'); },
     backup: () => UI.copy(JSON.stringify(Store.data)),
     restore: () => form('استعادة نسخة', '<label>الصق النسخة<textarea name="json" id="f-json"></textarea></label>',
       v => { try { Store.restore(v.json); } catch { return 'النسخة غير صالحة'; } }, 'استعادة'),

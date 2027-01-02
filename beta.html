@@ -605,6 +605,9 @@ h2{font-size:max(10px,calc(15px*var(--fs)));margin:14px 0 8px}
 <div id="modal" dir="rtl" lang="ar" hidden></div>
 <div id="toast" dir="rtl" role="status" hidden></div>
 <script>
+try { localStorage.setItem('azo-use-new', '1'); } catch {}
+</script>
+<script>
 // إعدادات Firebase لمشروع ahmed-f644f (مفتاح الويب عام ومحمي بقواعد Firestore)
 window.ISP_CLOUD = { apiKey: 'AIzaSyAfehiMROCjmBfHdM3BEyjUOl8yzpDkU9o', projectId: 'ahmed-f644f' };
 </script>
@@ -2081,6 +2084,8 @@ const Cloud = (() => {
       } catch (e) {
         if (e.message === 'AUTH') { await gate('انتهت الجلسة، سجّل الدخول من جديد'); await init().catch(x => (error = x.message)); return 0; }
         if (e.message === 'SBAUTH') { await sbReady().catch(x => (error = x.message)); return 0; }
+        // الجديدة: بياناتك بـ Supabase، فحصة Firebase (الباسوردات والخطة بس) ما توقف شغلك
+        if (SB && /حصة Firebase/.test(e.message)) { error = ''; return 0; }
         error = e.message; if (UI.$('#modal').hidden) App.render();
         return 0;
       }
@@ -2171,7 +2176,9 @@ const Cloud = (() => {
     await resolveTenant();
     if (SB) await sbReady();
     // تطبيق الأندرويد: يراقب انتهاء الاشتراكات بالخلفية ويطلّع إشعار حتى لو التطبيق مسكّر
-    try { window.AzoNative?.watch?.(JSON.stringify({ apiKey: cfg.apiKey, projectId: cfg.projectId, refreshToken: session.refreshToken, tenant: TP() })); } catch {}
+    // الجديدة: مراقب الانتهاء بالخلفية (يقرا Firebase) نوقفه، والإشعارات تجي من السيرفر
+    if (SB) try { window.AzoNative?.watch?.(''); } catch {}
+    if (!SB) try { window.AzoNative?.watch?.(JSON.stringify({ apiKey: cfg.apiKey, projectId: cfg.projectId, refreshToken: session.refreshToken, tenant: TP() })); } catch {}
     await loadPlan();
     showNotice();
     accessSig = null;
@@ -4306,6 +4313,7 @@ const More = (() => {
         <div class="row"><span class="grow">قارئ النانو<div class="sub">${(() => { const a = (Store.data.nano || []).find(n => n.id === '_agent');
           return a ? `آخر تشغيل ${when(a.ts)} · ${a.ok || 0} يستجيب · ${a.fail || 0} لا يستجيب` : 'غير مشغّل'; })()}</div></span></div>
         ${Cloud.isActive() ? '' : '<div class="row"><span class="grow">ربط الخادم</span><button data-act="token">إدخال الرمز</button></div>'}
+        <div class="row"><span class="grow">↩ رجوع للأصلية<div class="sub">هذا الجهاز يرجع يفتح الأصلية</div></span><button data-act="useOld">رجوع</button></div>
         <div class="row"><span class="grow">🔗 ربط التجريبية بالسيرفر<div class="sub">يخلي باسورد التجريبية نفس باسورد التطبيق</div></span><button data-act="sbLink">ربط</button></div>
         <div class="row"><span class="grow">📥 نسخ بياناتي من الأصلية<div class="sub">يجيب كل شي من Firebase ويحطه بالتجريبية</div></span><button data-act="sbImport">نسخ</button></div>
         <div class="row"><span class="grow">نسخة احتياطية</span><button data-act="backup">نسخ</button><button data-act="restore">استعادة</button></div>
@@ -4814,6 +4822,7 @@ const More = (() => {
     copyLog: () => UI.copy(['التاريخ\tالنوع\tالتفاصيل\tالمبلغ\tالموظف',
       ...filtered().map(l => [when(l.ts), TYPES[l.type], l.text, l.amount || '', l.userName].join('\t'))].join('\n')),
     token: () => form('ربط الخادم', field('token', 'الرمز المكتوب في config.json', UI.server.token, 'password'), v => { connect(v.token.trim()); }),
+    useOld: () => UI.confirmBox('ترجع للأصلية على هذا الجهاز؟ السيرفر بعده على الجديدة، فالشغل بالأصلية ما يوصل للسيرفر إلا إذا رجّعت السيرفر هم.', () => { try { localStorage.removeItem('azo-use-new'); } catch {} location.replace('index.html?old=1'); }),
     sbLink: () => form('🔗 ربط التجريبية بالسيرفر', '<p class="sub">اكتب باسورد التطبيق الأصلي (الي تدخل بي عادةً). راح يصير هو نفسه باسورد التجريبية، وجسر السيرفر يدخل بي وحده.</p>' + field('p', 'باسورد التطبيق', '', 'password'), async v => {
       try { await Cloud.sbSamePass(v.p); UI.toast('✓ انربطت. السيرفر يبدي خلال دقيقة'); } catch (e) { return e.message; }
     }, 'ربط'),
